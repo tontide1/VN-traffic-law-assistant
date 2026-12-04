@@ -1,121 +1,121 @@
-# Vietnamese Road Traffic Law Assistant
+# Từ điển miền — Trợ lý Pháp luật Giao thông Đường bộ Việt Nam
 
-Domain vocabulary for a citation-grounded legal Q&A assistant covering Vietnamese road traffic order, safety, and road operations law.
+Từ điển thuật ngữ chuẩn cho trợ lý hỏi–đáp pháp luật giao thông đường bộ Việt Nam có kiểm trích dẫn. Dùng đúng tên chuẩn trong tài liệu, ticket và code.
 
-## Legal Corpus
+## Kho văn bản pháp luật
 
 **Corpus** (*Kho văn bản*):
-A versioned snapshot of Vietnamese road-traffic **Legal Documents**, their structured **Provisions**, **Chunks**, and **Legal Relations** captured at a specific point in time.
-_Avoid_: Dataset, knowledge base
+Bản chụp theo phiên bản gồm các **Văn bản pháp luật**, **Điều khoản**, **Đoạn trích** và **Quan hệ pháp lý** về giao thông đường bộ tại một thời điểm xác định.
+_Tránh dùng_: Dataset, knowledge base
 
 **Legal Document** (*Văn bản pháp luật*):
-A single normative legal instrument (Law, Decree, Circular, or **Consolidated Document**) identified by its official document number and bearing a **Validity Status**.
-_Avoid_: File, source doc
+Một văn bản quy phạm pháp luật đơn lẻ (Luật, Nghị định, Thông tư hoặc **Văn bản hợp nhất**) được định danh bằng số hiệu chính thức và mang **Trạng thái hiệu lực**.
+_Tránh dùng_: File, source doc
 
 **Consolidated Document** (*Văn bản hợp nhất*):
-A **Legal Document** that merges an original instrument with its subsequent amendments into one unified text indexed in place of the original.
-_Avoid_: Merged doc, VBHN file
+**Văn bản pháp luật** gộp văn bản gốc cùng các văn bản sửa đổi, bổ sung sau đó thành một văn bản thống nhất để lập chỉ mục thay thế cho văn bản gốc.
+_Tránh dùng_: Merged doc, VBHN file
 
 **Provision** (*Điều khoản / Dòng nút*):
-A structural node in a **Legal Document**'s hierarchy (Chapter, Section, Article, Clause, Point, or Annex) carrying its text, parent link, and **Validity Status**.
-_Avoid_: Node, paragraph, line
+Một nút cấu trúc trong cây phân cấp của **Văn bản pháp luật** (Chương, Mục, Điều, Khoản, Điểm hoặc Phụ lục) mang nội dung, liên kết nút cha và **Trạng thái hiệu lực**.
+_Tránh dùng_: Node, paragraph, line
 
 **Legal Address** (*Địa chỉ pháp lý*):
-The canonical structural identifier locating a **Provision** within a **Legal Document** (Document number or alias to its **Consolidated Document**, Article, Clause including suffixed forms like `Khoản 2a`, and Point).
-_Avoid_: Citation path, reference key
+Định danh cấu trúc chuẩn xác định vị trí một **Điều khoản** trong **Văn bản pháp luật** (số hiệu văn bản hoặc alias sang **Văn bản hợp nhất**, Điều, Khoản kể cả dạng hậu tố như `Khoản 2a`, và Điểm).
+_Tránh dùng_: Citation path, reference key
 
 **Legal Relation** (*Quan hệ pháp lý*):
-A directed link between two **Provisions** or two **Legal Documents** recording amendment, replacement, supplementation, repeal, consolidation, or cross-reference.
-_Avoid_: Edge, link
+Liên kết có hướng giữa hai **Điều khoản** hoặc hai **Văn bản pháp luật** ghi nhận quan hệ sửa đổi, thay thế, bổ sung, bãi bỏ, hợp nhất hoặc tham chiếu chéo.
+_Tránh dùng_: Edge, link
 
 **Validity Status** (*Trạng thái hiệu lực*):
-The legal force of a **Legal Document** or **Provision** evaluated at the query date (Vietnam time): currently in force, amended in part, or repealed.
-_Avoid_: Active flag, state
+Hiệu lực pháp lý của **Văn bản pháp luật** hoặc **Điều khoản** tại ngày truy vấn (giờ Việt Nam): đang còn hiệu lực (`con_hieu_luc`), bị sửa đổi một phần (`bi_sua_doi`), hoặc bị bãi bỏ (`bi_bai_bo`).
+_Tránh dùng_: Active flag, state
 
 **Consolidated Amendment** (*Sửa đổi đã hợp nhất*):
-An amendment link whose amending instrument is already merged into the target **Consolidated Document**, serving as provenance rather than an unapplied change.
-_Avoid_: Active amendment, stale `via`
+Liên kết sửa đổi mà văn bản sửa đổi đã được hợp nhất vào **Văn bản hợp nhất** đích, chỉ đóng vai trò ghi nhận xuất xứ (provenance) chứ không phải thay đổi chưa áp dụng.
+_Tránh dùng_: Active amendment, stale `via`
 
 **Active Amendment** (*Sửa đổi hậu văn bản*):
-An amendment link from an amending instrument issued after the target **Legal Document** (or **Consolidated Document**) that must be retrieved alongside the amended **Provision**.
-_Avoid_: Consolidated amendment, footnote
+Liên kết sửa đổi từ văn bản ban hành sau **Văn bản pháp luật** (hoặc **Văn bản hợp nhất**) đích, bắt buộc phải kéo kèm khi truy xuất **Điều khoản** bị sửa đổi.
+_Tránh dùng_: Consolidated amendment, footnote
 
 **Future Effectivity** (*Hiệu lực tương lai*):
-A scheduled effective date after the query date attached to an enacted **Provision** and the substantive **Provisions** it governs.
-_Avoid_: Pending status, draft law
+Mốc ngày có hiệu lực nằm sau ngày truy vấn, gắn lên **Điều khoản** quy định hiệu lực và các **Điều khoản** nội dung chịu sự chi phối của nó.
+_Tránh dùng_: Pending status, draft law
 
-## Retrieval & Verification
+## Truy hồi và Kiểm chứng
 
 **Chunk** (*Đoạn trích*):
-A self-contained retrieval unit built from a **Provision** and its sub-tree within token bounds, prefixed with its ancestor **Lead-in**.
-_Avoid_: Segment, window, passage
+Đơn vị truy hồi độc lập tạo từ một **Điều khoản** và cây con của nó trong giới hạn token, luôn ghép kèm **Lời dẫn** của các nút cha.
+_Tránh dùng_: Segment, window, passage
 
 **Lead-in** (*Lời dẫn*):
-The inherited structural header prepended to a **Chunk** — document label, Article title, and parent Clause lead-ins — so the **Chunk** remains legally intelligible in isolation.
-_Avoid_: Prefix, metadata header
+Phần đầu cấu trúc kế thừa gắn trước mỗi **Đoạn trích** — nhãn văn bản, tiêu đề Điều và lời dẫn Khoản cha — để đọc tách rời vẫn hiểu đúng ngữ cảnh pháp lý.
+_Tránh dùng_: Prefix, metadata header
 
 **Input Gate** (*Cổng vào*):
-The mandatory entry stage of a **Turn** that rejects over-length, off-topic, or prompt-injection inputs, answers greetings directly, rewrites multi-turn follow-ups into standalone queries, and extracts explicit **Legal Addresses**.
-_Avoid_: Router, classifier
+Chặng bắt buộc đầu mỗi **Lượt hỏi** nhằm từ chối câu quá dài, ngoài chủ đề hoặc prompt injection; trả lời trực tiếp câu xã giao; viết lại câu hỏi nối tiếp đa lượt thành truy vấn độc lập; và trích **Địa chỉ pháp lý** tường minh.
+_Tránh dùng_: Router, classifier
 
 **Query Normalization** (*Chuẩn hoá truy vấn*):
-The curated mapping from everyday Vietnamese terms and abbreviations to verbatim legal terminology used to expand keyword retrieval without altering semantic queries.
-_Avoid_: Synonym replacement, stemming
+Bảng ánh xạ đã kiểm duyệt từ cách gọi đời thường và từ viết tắt sang thuật ngữ pháp lý nguyên văn, dùng để mở rộng nhánh tìm kiếm từ khoá mà không làm sai lệch truy vấn ngữ nghĩa.
+_Tránh dùng_: Synonym replacement, stemming
 
 **Legal Structure Step** (*Bước cấu trúc pháp lý*):
-The deterministic post-ranking stage that pins explicitly requested **Legal Addresses**, pulls **Active Amendments**, suppresses repealed **Provisions**, and attaches **Future Effectivity** notes within the hard **Evidence** cap.
-_Avoid_: Post-processing, metadata filter
+Chặng hậu xếp hạng tất định dùng để ghim **Địa chỉ pháp lý** được hỏi đích danh, kéo **Sửa đổi hậu văn bản**, chặn **Điều khoản** đã bãi bỏ và gắn ghi chú **Hiệu lực tương lai** trong trần cứng **Bằng chứng**.
+_Tránh dùng_: Post-processing, metadata filter
 
 **Degraded Mode** (*Chế độ vận hành hạn chế*):
-A fallback execution state of a **Turn** when a non-critical retrieval or reranking stage is unavailable, allowing the pipeline to proceed with reduced recall while keeping **Citation Check** enforced.
-_Avoid_: Partial failure, soft error
+Trạng thái dự phòng của **Lượt hỏi** khi một chặng truy hồi hoặc xếp hạng lại không khả dụng, cho phép đường ống tiếp tục chạy với độ phủ giảm nhưng vẫn giữ nguyên bắt buộc **Kiểm trích dẫn**.
+_Tránh dùng_: Partial failure, soft error
 
 **Evidence** (*Bằng chứng*):
-The hard-capped, ordered list of **Chunks** selected after ranking and the **Legal Structure Step** that forms the sole factual basis permitted for answer generation.
-_Avoid_: Context, retrieved docs, sources
+Danh sách **Đoạn trích** có thứ tự và trần cứng (tối đa 10) được chốt sau bước xếp hạng và **Bước cấu trúc pháp lý**, là nguồn dữ kiện duy nhất được phép dùng để sinh câu trả lời.
+_Tránh dùng_: Context, retrieved docs, sources
 
 **Citation Check** (*Kiểm trích dẫn*):
-A deterministic verification matching a draft answer's citations and numbers against the verbatim text of its **Evidence**, yielding a verified answer, a **Warning Answer**, or a **Refusal**.
-_Avoid_: Fact check, LLM judge
+Bước đối chiếu tất định giữa bản nháp câu trả lời (chỉ số trích dẫn và con số) với nguyên văn **Bằng chứng**, cho ra câu trả lời đạt chuẩn, **Trả lời có cảnh báo**, hoặc **Từ chối trả lời**.
+_Tránh dùng_: Fact check, LLM judge
 
 **Warning Answer** (*Trả lời có cảnh báo*):
-An answer returned after retry when localized numeric or citation mismatches persist, explicitly marked with error spans for user verification against verbatim **Evidence**.
-_Avoid_: Soft refusal, partial answer
+Câu trả lời trả về sau khi đã thử sinh lại mà vẫn còn sai lệch/thiếu trích dẫn con số cục bộ, được đánh dấu rõ vị trí lỗi để người dùng tự đối chiếu với **Bằng chứng** nguyên văn.
+_Tránh dùng_: Soft refusal, partial answer
 
 **Refusal** (*Từ chối trả lời*):
-A deliberate non-answer returned when a question is out of scope, unsafe, over budget, or fails **Citation Check** due to fabricated citations, ungrounded claims, or repealed **Provisions**.
-_Avoid_: Error, fallback
+Phản hồi không trả lời có chủ đích khi câu hỏi ngoài phạm vi, không an toàn, vượt ngân sách, hoặc trượt **Kiểm trích dẫn** do bịa chỉ số, khẳng định không căn cứ hay trích **Điều khoản** đã bãi bỏ.
+_Tránh dùng_: Error, fallback
 
-## Interaction, Governance & Audit
+## Tương tác, Quản trị và Kiểm toán
 
 **Turn** (*Lượt hỏi*):
-A single user question paired with its **Evidence**, resulting answer or **Refusal**, and optional user feedback within a **Conversation**.
-_Avoid_: Message, request
+Một câu hỏi của người dùng đi kèm **Bằng chứng**, câu trả lời hoặc **Từ chối trả lời**, và phản hồi đánh giá (nếu có) trong một **Hội thoại**.
+_Tránh dùng_: Message, request
 
 **Conversation** (*Hội thoại*):
-An ordered sequence of **Turns** belonging to a guest session or registered account.
-_Avoid_: Chat, thread, session
+Chuỗi **Lượt hỏi** có thứ tự thuộc về một phiên khách (guest) hoặc tài khoản đã đăng ký.
+_Tránh dùng_: Chat, thread, session
 
 **Trace** (*Nhật ký truy vết*):
-An immutable audit record of a **Turn** capturing executed stages, selected **Evidence**, **Citation Check** outcome, latency, and cost.
-_Avoid_: Log, telemetry
+Bản ghi kiểm toán bất biến của một **Lượt hỏi**, lưu các chặng đã chạy, **Bằng chứng** đã chọn, kết quả **Kiểm trích dẫn**, độ trễ và chi phí.
+_Tránh dùng_: Log, telemetry
 
 **Citation Report** (*Báo lỗi trích dẫn*):
-A user-submitted flag against a specific **Chunk** cited in a **Turn**, categorizing an alleged document number, article/clause, text mismatch, or expiry error for admin review.
-_Avoid_: Bug report, feedback ticket
+Báo cáo do người dùng gửi gắn vào một **Đoạn trích** cụ thể trong **Lượt hỏi**, phân loại lỗi số hiệu văn bản, điều/khoản, sai nội dung hoặc hết hiệu lực để quản trị viên xem xét.
+_Tránh dùng_: Bug report, feedback ticket
 
 **Usage Quota** (*Hạn mức sử dụng*):
-A per-client request cap (hourly per guest IP, daily per registered account) protecting capacity independently of monetary spend.
-_Avoid_: Budget Guard
+Giới hạn số lượt yêu cầu theo từng client (theo giờ/IP cho khách, theo ngày cho tài khoản) để bảo vệ năng lực phục vụ, độc lập với chi phí tiền.
+_Tránh dùng_: Budget Guard
 
 **Budget Guard** (*Giới hạn ngân sách*):
-A pre-turn monetary spend ceiling evaluated atomically against recorded and reserved **Trace** spend that blocks external model calls and returns a budget **Refusal** once reached.
-_Avoid_: Usage Quota, rate limit
+Trần chi tiêu tiền theo ngày được kiểm tra và đặt giữ nguyên tử trước mỗi lượt gọi model dựa trên tổng chi phí **Nhật ký truy vết** đã ghi và đang đặt giữ; chạm trần sẽ trả **Từ chối trả lời** do hết ngân sách.
+_Tránh dùng_: Usage Quota, rate limit
 
 **Role** (*Vai trò*):
-The authorization tier assigned to an account — `user` (chat only), `admin` (read-only operations visibility), or `super_admin` (account management and provider key configuration).
-_Avoid_: Permission flag, group
+Cấp phân quyền gắn cho tài khoản — `user` (chỉ hỏi đáp), `admin` (xem vận hành, chỉ đọc) hoặc `super_admin` (quản lý tài khoản và cấu hình khoá nhà cung cấp).
+_Tránh dùng_: Permission flag, group
 
 **Admin Session** (*Phiên quản trị*):
-An isolated, time-bounded authentication session scoped exclusively to administrative operations and separate from standard chat login.
-_Avoid_: User session, login token
+Phiên xác thực tách biệt, giới hạn thời gian, chỉ có hiệu lực cho các thao tác quản trị và độc lập với phiên đăng nhập chat thông thường.
+_Tránh dùng_: User session, login token

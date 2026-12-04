@@ -1,14 +1,14 @@
-# Package AITeamVN/Vietnamese_Embedding as a CPU ONNX OpenAI-Compatible Service
+# Đóng gói `AITeamVN/Vietnamese_Embedding` thành dịch vụ ONNX CPU chuẩn OpenAI
 
-We serve `AITeamVN/Vietnamese_Embedding` (XLM-RoBERTa / `bge-m3` architecture, 568M parameters, 1024-dim cosine, `max_seq_length = 2048`) on CPU via ONNX Runtime behind a standalone FastAPI service exposing the OpenAI-compatible `/v1/embeddings` endpoint, using the model's pre-published Hugging Face `/onnx` artifacts (pinned by revision and checksum) or an equivalent export. The service explicitly applies **CLS pooling** (`last_hidden_state[:, 0]`, matching `1_Pooling/config.json: pooling_mode_cls_token = true`) followed by **L2 normalization** so query vectors live in the exact vector space of `corpus_v2/embeddings/chunks.npy` without requiring a local GPU, while isolating the ~2.27 GB FP32 model memory and runtime from the main API workers.
+Chúng ta phục vụ `AITeamVN/Vietnamese_Embedding` (kiến trúc XLM-RoBERTa / `bge-m3`, 568M tham số, 1024 chiều cosine, `max_seq_length = 2048`) trên CPU qua ONNX Runtime phía sau một dịch vụ FastAPI độc lập cung cấp endpoint chuẩn OpenAI `/v1/embeddings`, sử dụng artifact `/onnx` đã phát hành sẵn trên Hugging Face (ghim theo revision và checksum) hoặc bản export tương đương. Dịch vụ bắt buộc áp dụng **CLS pooling** (`last_hidden_state[:, 0]`, khớp `1_Pooling/config.json: pooling_mode_cls_token = true`) rồi **chuẩn hoá L2** để vector truy vấn nằm đúng trong không gian vector của `corpus_v2/embeddings/chunks.npy` mà không cần GPU nội bộ, đồng thời cô lập ~2,27 GB RAM của mô hình FP32 khỏi các worker API chính.
 
-## Considered Options
+## Các phương án đã cân nhắc
 
-- **In-process PyTorch / `sentence-transformers` inside the main API**: Simpler deployment, but duplicates heavy PyTorch dependencies and ~2.3 GB RAM across API workers and increases CPU contention with FastAPI/Argon2id.
-- **Re-embed the corpus with a hosted embedding API**: Eliminates local inference, but discards validated `corpus_v2` embeddings and adds external network latency, cost, and availability coupling to every retrieval call.
+- **Chạy PyTorch / `sentence-transformers` trực tiếp trong process API chính**: Triển khai đơn giản hơn, nhưng nhân bản bộ thư viện PyTorch nặng và ~2,3 GB RAM trên mỗi worker API, đồng thời gây tranh chấp CPU với FastAPI/Argon2id.
+- **Nhúng lại toàn bộ corpus bằng API bên ngoài**: Không cần suy luận cục bộ, nhưng bỏ phí vector đã kiểm chứng của `corpus_v2` và phát sinh độ trễ mạng, chi phí, phụ thuộc tính sẵn sàng bên ngoài cho mọi lượt truy hồi.
 
-## Consequences
+## Hệ quả và ràng buộc
 
-- Before deployment or after any quantization change (e.g. dynamic INT8), an automated verification gate must compare ONNX outputs against `corpus_v2/embeddings/chunks.npy` across the full 3,190 chunks (or stratified sample reporting min and p01) and assert `cosine >= 0.995`; using mean pooling or omitting L2 normalization is a fatal defect.
-- The service must pin ONNX Runtime thread pools (`intra_op_num_threads` / `inter_op_num_threads`), enforce bounded request concurrency/micro-batching, warm up on startup, and expose a readiness health check.
-- If `/v1/embeddings` fails or exceeds its query timeout, the online pipeline degrades gracefully to BM25-only (`Degraded Mode`, `degraded_reason = "dense_khong_kha_dung"`).
+- Trước khi phát hành hoặc sau mỗi thay đổi lượng tử hoá (ví dụ dynamic INT8), cổng kiểm tự động phải so sánh vector đầu ra ONNX với `corpus_v2/embeddings/chunks.npy` trên toàn bộ 3.190 chunk (hoặc mẫu phân tầng báo cáo min và p01) và đạt `cosine >= 0.995`; dùng mean pooling hoặc bỏ chuẩn hoá L2 là lỗi nghiêm trọng.
+- Dịch vụ phải ghim thread pool ONNX Runtime (`intra_op_num_threads` / `inter_op_num_threads`), giới hạn đồng thời/micro-batching, warmup khi khởi động và có endpoint readiness health check.
+- Khi `/v1/embeddings` lỗi hoặc quá timeout, đường ống trực tuyến chuyển sang chế độ hạn chế chỉ dùng BM25 (`Degraded Mode`, `degraded_reason = "dense_khong_kha_dung"`).

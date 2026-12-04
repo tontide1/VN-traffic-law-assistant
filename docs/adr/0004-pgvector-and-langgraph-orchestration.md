@@ -1,16 +1,16 @@
-# Use PostgreSQL with pgvector and LangGraph Without Heavy LangChain Wrappers
+# Dùng PostgreSQL + pgvector và LangGraph không kèm wrapper nặng của LangChain
 
-We store documents, provisions, chunks, 1024-dim embeddings, legal relations, conversations (with SSE replay payloads), accounts, encrypted settings, and JSONB traces in a single PostgreSQL instance with `pgvector` (using an async `psycopg` connection pool), and we orchestrate the online pipeline with `LangGraph` while keeping direct `httpx`, `psycopg`, and pure-Python BM25 code inside graph nodes instead of `LangChain` retriever/chain wrappers. For 3,190 chunks (~13 MB float32), `pgvector` executes **exact cosine scans** without premature HNSW/IVFFlat indexes (< 5 ms on CPU with 100% exact recall), while `LangGraph` preserves a structured state graph for future agentic extensions without surrendering low-level control over OpenRouter billing fields or `typesafe/jev-1.14` calls.
+Chúng ta lưu trữ văn bản, điều khoản, chunk, vector 1024 chiều, quan hệ pháp lý, hội thoại (kèm `payload.events` để replay), tài khoản, cấu hình mã hoá và `traces` JSONB trong một instance PostgreSQL duy nhất có `pgvector` (qua pool async `psycopg`), đồng thời điều phối đường ống trực tuyến bằng `LangGraph` nhưng giữ nguyên lời gọi `httpx`, `psycopg` và BM25 thuần Python bên trong các node thay cho các wrapper `LangChain` (`BaseRetriever`, `LCEL`, `ChatOpenAI`). Với 3.190 chunk (~13 MB float32), `pgvector` thực hiện **quét cosine chính xác** mà không cần tạo sớm chỉ mục HNSW/IVFFlat (< 5 ms trên CPU với recall 100%), trong khi `LangGraph` vẫn giữ được đồ thị trạng thái chuẩn để mở rộng agentic về sau mà không đánh mất quyền kiểm soát chi tiết trường billing của OpenRouter hay API `typesafe/jev-1.14`.
 
-## Considered Options
+## Các phương án đã cân nhắc
 
-- **Standalone Qdrant (as drawn in `RAG-PIPELINE.svg`)**: Clean separation at large scale, but adds a container and RAM overhead on a CPU-first host for 13 MB of vectors.
-- **Plain async Python generator instead of `LangGraph`**: Slightly lighter and more direct for a mostly linear pipeline with one retry loop, but gives up standard graph-state visualization and extensibility if multi-step legal tool-calling is added later.
-- **Full `LangChain` stack (`BaseRetriever`, `LCEL`, `ChatOpenAI`)**: Obscures OpenRouter-specific usage/cost fields, per-turn dynamic DB keys, and `typesafe/jev-1.14` decision API calls.
+- **Qdrant độc lập (như bản vẽ cũ trong `RAG-PIPELINE.svg`)**: Tách biệt tốt ở quy mô lớn, nhưng tăng thêm container và RAM trên máy chủ CPU-first chỉ cho 13 MB vector.
+- **Async Python generator thuần thay cho `LangGraph`**: Nhẹ hơn một chút cho pipeline gần như tuyến tính với 1 vòng lặp retry, nhưng mất khả năng trực quan hoá state-graph và mở rộng tool-calling đa bước sau này.
+- **Full stack `LangChain` (`BaseRetriever`, `LCEL`, `ChatOpenAI`)**: Che khuất các trường usage/cost đặc thù của OpenRouter, cơ chế nạp API key động theo từng lượt từ DB, và lời gọi Decisions API của `typesafe/jev-1.14`.
 
-## Consequences
+## Hệ quả và ràng buộc
 
-- Keep a `VectorStore` port around `pgvector` so Qdrant or HNSW can be introduced later if corpus size exceeds ~50,000 chunks.
-- `LangGraph` graph nodes map explicitly to both frontend SSE stage events (`analyzing`, `retrieving`, `evidence`, `generating`, `checking`) and admin trace `detail.ms` keys (`analyzer`, `retrieval`, `jev`, `generator`, `check`, `generator_retry`, `check_retry`).
-- Because `LangGraph` sits between FastAPI SSE and `httpx` calls, automated integration tests must verify immediate task cancellation and downstream OpenRouter abort when a client disconnects or clicks "Dừng tạo".
-- For accent-insensitive conversation search (`/api/conversations?q=`), define an `IMMUTABLE` SQL function `replace(unaccent(lower(s)), 'đ', 'd')` indexed with `pg_trgm` so server search matches `frontend/src/lib/search.ts`'s `foldVietnamese`.
+- Bọc `pgvector` sau một port `VectorStore` để có thể chuyển sang HNSW hoặc Qdrant nếu quy mô kho vượt ~50.000 chunk trong tương lai.
+- Các node của `LangGraph` phải ánh xạ tường minh sang cả sự kiện SSE của frontend (`analyzing`, `retrieving`, `evidence`, `generating`, `checking`) và key `detail.ms` của trace quản trị (`analyzer`, `retrieval`, `jev`, `generator`, `check`, `generator_retry`, `check_retry`).
+- Vì `LangGraph` nằm giữa FastAPI SSE và các lời gọi `httpx`, bắt buộc phải có integration test kiểm chứng việc hủy task ngay lập tức và ngắt request OpenRouter khi client đóng kết nối hoặc bấm "Dừng tạo".
+- Phục vụ tìm kiếm hội thoại không dấu (`/api/conversations?q=`), định nghĩa hàm SQL `IMMUTABLE` `replace(unaccent(lower(s)), 'đ', 'd')` đánh index `pg_trgm` để kết quả phía server khớp với hàm `foldVietnamese` trong `frontend/src/lib/search.ts`.

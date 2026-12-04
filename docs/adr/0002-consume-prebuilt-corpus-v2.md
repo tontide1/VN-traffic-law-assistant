@@ -1,13 +1,13 @@
-# Consume Pre-Built Corpus v2 Artifacts Directly in the Offline Lane
+# Tiêu thụ trực tiếp bộ dữ liệu dựng sẵn `corpus_v2` ở làn ngoại tuyến
 
-The offline indexing pipeline consumes the pre-built structured artifacts in `corpus_v2/data/*.jsonl`, `corpus_v2/embeddings/*`, and `corpus_v2/provenance/*.toml` directly — verifying `MANIFEST.sha256`, pinning a shared dataset version across indexes, and asserting known errata invariants (the 3 Decree 168/2024 HTML errata fixes) — rather than re-parsing raw HTML/PDF files from `corpus_v2/sources/`. Those pre-built artifacts already incorporate manual errata fixes and vision-extracted tables, so rebuilding raw parsers upfront would delay online RAG delivery while introducing fragile PDF/HTML edge cases.
+Đường ống lập chỉ mục ngoại tuyến tiêu thụ trực tiếp các sản phẩm đã cấu trúc sẵn trong `corpus_v2/data/*.jsonl`, `corpus_v2/embeddings/*` và `corpus_v2/provenance/*.toml` — kiểm tra toàn vẹn `MANIFEST.sha256`, đóng dấu chung một mã `dataset_version` giữa các chỉ mục, và assert các bản vá errata đã biết (3 bản sửa lỗi HTML của Nghị định `168/2024/NĐ-CP`) — thay vì parse lại HTML/PDF thô từ `corpus_v2/sources/`. Bộ dữ liệu dựng sẵn này đã tích hợp các bản sửa errata thủ công và bảng trích xuất bằng vision, nên việc dựng lại parser thô ngay từ đầu sẽ làm chậm tiến độ đưa RAG trực tuyến vào hoạt động và phát sinh rủi ro sai sót từ PDF/HTML.
 
-## Considered Options
+## Các phương án đã cân nhắc
 
-- **Build the full HTML/PDF parser and provision-tree chunker from `sources/` upfront**: Enables self-service ingestion of newly issued laws immediately, but carries high parsing fragility (scanned PDFs, multi-part Cong Bao PDFs, source errata) before the online product is validated.
+- **Dựng đầy đủ parser HTML/PDF và bộ cắt đoạn theo cây quy phạm từ `sources/` ngay từ đầu**: Cho phép tự nạp văn bản luật mới ngay lập tức, nhưng độ mong manh cao (PDF scan không có text layer, PDF Công báo nhiều phần, lỗi chính tả nguồn) trước khi sản phẩm trực tuyến được kiểm chứng.
 
-## Consequences
+## Hệ quả và ràng buộc
 
-- **Known coverage gap (QCVN 41:2024 / `51/2024/TT-BGTVT`)**: Because `corpus_v2` does not chunk `annex` nodes (15,573 nodes across the corpus), `51/2024/TT-BGTVT` has only 2 chunks out of 4,337 provisions. Detailed traffic-sign/road-marking questions from QCVN 41 are out of current chunk coverage and must be accounted for in the golden set and product messaging until a dedicated annex chunker is built.
-- Both keyword (BM25) and vector (`pgvector`) indexes must stamp and verify the exact same dataset version identifier from `corpus_v2/dataset.json` + manifest checksum before serving traffic.
-- Updating the corpus with new laws requires either shipping a new `corpus_vX` bundle or building the raw-source parser/chunker as a separate future pipeline.
+- **Giới hạn độ phủ đã biết (QCVN 41:2024 / `51/2024/TT-BGTVT`)**: Vì `corpus_v2` chưa cắt đoạn các nút `annex` (15.573 nút trên toàn bộ corpus), `51/2024/TT-BGTVT` chỉ có 2 chunk trên tổng số 4.337 provision. Các câu hỏi chi tiết về biển báo/vạch kẻ đường từ QCVN 41 hiện nằm ngoài độ phủ và cần được tính đến trong golden set cũng như thông điệp sản phẩm cho tới khi có chunker phụ lục riêng.
+- Cả chỉ mục từ khoá (BM25) lẫn vector (`pgvector`) phải đóng dấu và kiểm tra khớp tuyệt đối cùng một `dataset_version` từ `corpus_v2/dataset.json` + checksum manifest trước khi phục vụ truy vấn.
+- Việc cập nhật văn bản luật mới về sau đòi hỏi phát hành một gói `corpus_vX` mới hoặc xây dựng pipeline parser/chunker nguồn thô ở một luồng tách biệt.

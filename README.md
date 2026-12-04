@@ -1,0 +1,32 @@
+# VN Traffic Law Assistant
+
+Trợ lý AI tra cứu pháp luật Việt Nam về **trật tự, an toàn giao thông đường bộ** và **hoạt động đường bộ**, dựa trên kho văn bản cấu trúc theo cây quy phạm (`corpus_v2`), bước cấu trúc pháp lý (VBHN/sửa đổi/bãi bỏ/hiệu lực tương lai), và kiểm trích dẫn tất định phân tầng.
+
+![Pipeline](RAG-PIPELINE.png)
+
+## Kiến trúc & Công nghệ
+
+- **Backend (`backend/`, `traffic_law_chatbot`)**: FastAPI, async `psycopg`, PostgreSQL + `pgvector` (exact cosine scan), BM25 Python thuần trong RAM, điều phối trực tuyến bằng LangGraph. Quản lý môi trường bằng `uv`.
+- **Embedding (`embedding-service/`)**: `AITeamVN/Vietnamese_Embedding` chạy ONNX Runtime CPU (CLS pooling + L2 normalize) sau API chuẩn OpenAI `/v1/embeddings`.
+- **LLM & Decision Models (OpenRouter)**: `typesafe/jev-1.14` (`/api/alpha/decisions`) cho Input Gate + Rerank; `deepseek/deepseek-v4.1-flash` cho Generator + Rewriter có điều kiện.
+- **Frontend (`frontend/`)**: React + Vite + Tailwind (Chat SPA + Admin SPA), quản lý bằng `bun`.
+
+## Khởi chạy nhanh (Frontend)
+
+```bash
+cd frontend
+bun install
+bun run test
+bun run build
+bun run mock                      # Mock SSE server (port 8001)
+API_TARGET=http://127.0.0.1:8001 bun run dev
+```
+
+## Tài liệu
+
+- [AGENTS.md](AGENTS.md) — Điểm vào, tooling và ràng buộc cho AI agent.
+- [ARCHITECTURE.md](ARCHITECTURE.md) — Kiến trúc hai làn, bất biến hệ thống, mục lục 8 ADR ([docs/adr/](docs/adr/)).
+- [GLOSSARY.md](GLOSSARY.md) — Từ điển thuật ngữ miền.
+- [CONTEXT.md](CONTEXT.md) — Bản đồ monorepo, lưu ý `corpus_v2`, hợp đồng HTTP/SSE và lệnh chạy.
+- [ROADMAP.md](ROADMAP.md) — Lộ trình M0–M4 và checklist triển khai P0–P9.
+- [HANDOFF.md](HANDOFF.md) — Ghi chú bàn giao giữa các phiên làm việc lớn.

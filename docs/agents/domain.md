@@ -1,35 +1,36 @@
-# Domain Docs
+# Tài liệu miền và ADR
 
-How the engineering skills should consume this repo's domain documentation when exploring the codebase.
+Quy tắc sử dụng từ điển miền và các quyết định kiến trúc (ADR) của repo.
 
-## Before exploring, read these
+## Trước khi sửa logic miền hoặc kiến trúc, cần đọc
 
-- **`GLOSSARY.md`** at the repo root.
-- **`docs/adr/`**: read ADRs that touch the area you're about to work in.
+- `GLOSSARY.md` ở thư mục gốc repo.
+- Các ADR liên quan trong `docs/adr/` cho phân hệ bạn sắp chạm vào.
 
-If any of these files don't exist, **proceed silently**. Don't flag their absence; don't suggest creating them upfront. The `/domain-modeling` skill (reached via `/grill-with-docs` and `/improve-codebase-architecture`) creates them lazily when terms or decisions actually get resolved.
+## Bố cục repo
 
-## File structure
+Monorepo một ngữ cảnh:
 
-Single-context repo:
-
-```
+```text
 /
 ├── GLOSSARY.md
 ├── docs/adr/
 │   ├── 0001-onnx-openai-embedding-service.md
-│   └── 0004-pgvector-and-langgraph-orchestration.md
-└── frontend/
+│   └── ...
+├── corpus_v2/            # Bộ dữ liệu đóng băng chỉ đọc
+├── frontend/             # Chat + Admin SPA
+├── backend/              # traffic_law_chatbot (P1+)
+├── embedding-service/    # CPU ONNX /v1/embeddings (P2+)
+└── deploy/               # Docker Compose + Nginx (P8+)
 ```
 
-## Use the glossary's vocabulary
+## Kỷ luật từ vựng
 
-When your output names a domain concept (in an issue title, a refactor proposal, a hypothesis, a test name), use the term as defined in `GLOSSARY.md`. Don't drift to synonyms the glossary explicitly avoids.
+- Dùng đúng thuật ngữ chuẩn trong `GLOSSARY.md` cho code, test, ticket và tài liệu. Không dùng các từ đồng nghĩa bị liệt kê ở mục `_Tránh dùng_`.
+- Nếu phát sinh khái niệm miền mới thực sự cần thiết, bổ sung vào `GLOSSARY.md` thay vì tự đặt tên tuỳ tiện.
 
-If the concept you need isn't in the glossary yet, that's a signal: either you're inventing language the project doesn't use (reconsider) or there's a real gap (note it for `/domain-modeling`).
+## Quy tắc xử lý xung đột ADR
 
-## Flag ADR conflicts
-
-If your output contradicts an existing ADR, surface it explicitly rather than silently overriding:
-
-> _Contradicts ADR-0007 (event-sourced orders), but worth reopening because…_
+- Tuyệt đối không âm thầm ghi đè một ADR đã được chấp nhận. Nếu yêu cầu mới mâu thuẫn với ADR hiện hành, phải nêu rõ trước khi viết code:
+  > _Mâu thuẫn với ADR-0007 (phân giải cấu trúc pháp lý và hiệu lực lúc nạp kho), nhưng đáng mở lại vì…_
+- Thay đổi kiến trúc bắt buộc phải tạo ADR mới trong `docs/adr/`; không sửa lịch sử ADR cũ.

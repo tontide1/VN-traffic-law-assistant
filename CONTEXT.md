@@ -1,131 +1,109 @@
-# Ngữ cảnh dự án
+# Ngữ cảnh vận hành và hợp đồng dự án
 
-Tài liệu định hướng cho AI agent và người mới: đọc file này trước, rồi mở tài liệu chuyên sâu khi cần. Cập nhật lần cuối: 2026-12-05.
+Tài liệu tham chiếu vận hành cho AI agent: trạng thái repo, bản đồ monorepo, lưu ý dữ liệu `corpus_v2`, hợp đồng HTTP/SSE mà `frontend/` đang tiêu thụ, và lệnh chạy chuẩn. Cập nhật lần cuối: 2026-12-05.
 
-## 1. Dự án là gì
+- Thiết kế hai làn, bất biến hệ thống và danh sách 8 ADR: xem [ARCHITECTURE.md](ARCHITECTURE.md) và [docs/adr/](docs/adr/).
+- Từ điển thuật ngữ miền: xem [GLOSSARY.md](GLOSSARY.md).
+- Lộ trình và checklist triển khai: xem [ROADMAP.md](ROADMAP.md).
 
-Trợ lý AI tra cứu pháp luật Việt Nam về **trật tự, an toàn giao thông đường bộ** và **hoạt động đường bộ**. Hệ thống trả lời câu hỏi dựa trên một kho văn bản luật đã được cấu trúc, bắt buộc trích dẫn đến đúng điều/khoản/điểm, và kiểm tra trích dẫn một cách tất định trước khi trả lời.
+## 1. Trạng thái repo & bản đồ monorepo
 
-Điểm khác biệt so với một pipeline RAG mặc định:
-- Cắt đoạn theo **cây quy phạm** (provision-tree), mỗi đoạn mang lời dẫn của nút cha.
-- Có **bước cấu trúc pháp lý** tra hiệu lực, sửa đổi, bãi bỏ, địa chỉ pháp lý.
-- **Kiểm trích dẫn tất định** phân tầng: lỗi nặng → `refusal`, lỗi số liệu cục bộ → `answer_warning`.
+| Thành phần | Đường dẫn | Trạng thái |
+|---|---|---|
+| Tài liệu kiến trúc, ADR, từ điển | `ARCHITECTURE.md`, `GLOSSARY.md`, `docs/adr/` | Hoàn chỉnh |
+| Sơ đồ pipeline | `RAG-PIPELINE.svg`, `RAG-PIPELINE.png` | Hoàn chỉnh (đã khớp pgvector / ONNX CPU / kiểm trích dẫn phân tầng) |
+| Corpus đóng băng | `corpus_v2/` | Hoàn chỉnh, xác minh bằng `MANIFEST.sha256` (chỉ đọc) |
+| Frontend Chat + Admin SPA | `frontend/` | Hoàn chỉnh, 21 tệp / 115 test pass, build pass |
+| Backend FastAPI + PG/pgvector + LangGraph | `backend/` (`traffic_law_chatbot`) | **Chưa khởi tạo (P1)** |
+| Dịch vụ embedding ONNX CPU | `embedding-service/` | **Chưa khởi tạo (P2)** |
+| Triển khai (compose, nginx) | `deploy/` | **Chưa khởi tạo (P8)** |
+| Golden set 100 câu & eval harness | `backend/eval/` | **Chưa khởi tạo (P7)** |
 
-## 2. Trạng thái repo
-
-| Phần | Trạng thái |
-|---|---|
-| Tài liệu kiến trúc, ADR, glossary | Có |
-| Corpus v2 | Có, đã kiểm toàn vẹn bằng `MANIFEST.sha256` |
-| Frontend chat (React + Vite) | Có, test và build pass |
-| Frontend quản trị | Có, test và build pass |
-| Backend FastAPI + PostgreSQL/pgvector + LangGraph | **Chưa có trong repo** |
-| Dịch vụ embedding ONNX CPU | **Chưa có** |
-| Docker compose / nginx / CI | **Chưa có** (chỉ có `frontend/Dockerfile`) |
-| Golden set và báo cáo đánh giá | **Chưa có** |
-
-Frontend đang được thiết kế để chạy với backend thật qua proxy `/api` (mặc định `http://127.0.0.1:8000`), và có thể chạy độc lập bằng mock SSE (`frontend/dev/mock-sse.mjs`).
-
-## 3. Kiến trúc trong một hình dung
-
-Hai làn nối nhau bằng một kho chỉ mục dùng chung (xem `RAG-PIPELINE.svg`):
-
-**Làn ngoại tuyến** — chạy một lần khi dựng kho:
-1. Chuẩn hoá và phân rã văn bản thành cây: văn bản → Điều → Khoản → Điểm.
-2. Cắt đoạn theo cây, trần token mềm/cứng, luôn kèm lời dẫn nút cha.
-3. Lập chỉ mục song song: BM25 (Python thuần) và vector 1024 chiều (pgvector).
-
-**Kho chỉ mục dùng chung**: PostgreSQL + `pgvector` (quét cosine chính xác vì chỉ 3.190 chunk), BM25 dựng lại trong RAM lúc khởi động, cùng một `dataset_version`.
-
-**Làn trực tuyến** — mỗi lượt hỏi:
-4. Cổng vào (Input Gate): phân loại Jev, chặn injection/ngoài chủ đề/quá dài, trả lời xã giao, chuẩn hoá và trích địa chỉ pháp lý.
-5. Truy hồi lai BM25 + dense, gộp RRF, lấy nhóm ứng viên rộng.
-6. Rerank bằng Jev, cắt còn 10 đoạn trích bằng chứng.
-7. Bước cấu trúc pháp lý: ghim địa chỉ, kéo sửa đổi hậu văn bản, chặn điều bị bãi bỏ, gắn cảnh báo hiệu lực tương lai — trong cùng trần 10.
-8. Sinh câu trả lời có trích dẫn `[n]`.
-9. Kiểm trích dẫn tất định; sai thì sinh lại tối đa 1 lần; sau đó `refusal` hoặc `answer_warning` theo mức lỗi.
-10. Trả lời kèm nguyên văn bằng chứng và ghi trace.
-
-Chi tiết đầy đủ: [ARCHITECTURE.md](ARCHITECTURE.md). Quyết định: [docs/adr/](docs/adr/).
-
-## 4. Bản đồ thư mục
-
-```
+```text
 /
-├── AGENTS.md                  # Quy ước cho agent trong repo
-├── ARCHITECTURE.md            # Kiến trúc hệ thống (nguồn sự thật)
-├── GLOSSARY.md                # Từ điển miền
-├── ROADMAP.md                 # Lộ trình hoàn thiện
-├── TODO.md                    # Việc cần làm
-├── HANDOFF.md                 # Bàn giao cuối phiên
-├── CONTEXT.md                 # File này
-├── RAG-PIPELINE.svg/.png      # Sơ đồ pipeline
+├── AGENTS.md                  # Điểm vào và ràng buộc cho AI agent
+├── README.md                  # Giới thiệu tổng quan
+├── ARCHITECTURE.md            # Kiến trúc, bất biến, mục lục ADR (nguồn sự thật)
+├── GLOSSARY.md                # Từ điển miền (nguồn sự thật)
+├── CONTEXT.md                 # File này: hợp đồng wire-level, gotchas, lệnh chạy
+├── ROADMAP.md                 # Lộ trình M1–M4 + checklist theo phase P0–P9
+├── HANDOFF.md                 # Bàn giao giữa các phiên làm việc lớn
+├── .env.example               # Danh sách biến môi trường chuẩn
+├── RAG-PIPELINE.svg/.png      # Sơ đồ đường ống
 ├── docs/
-│   ├── adr/                   # 8 quyết định kiến trúc
-│   └── agents/                # Cấu hình issue tracker / triage / domain docs
-├── corpus_v2/                 # Bộ dữ liệu đóng băng (xem mục 5)
-└── frontend/                  # React + Vite: chat và quản trị
+│   ├── adr/                   # 8 quyết định kiến trúc (0001–0008)
+│   └── agents/                # Quy ước domain docs và issue tracker cục bộ
+├── corpus_v2/                 # Kho dữ liệu đóng băng (chỉ đọc)
+├── frontend/                  # React + Vite + Tailwind (Chat + Admin SPA)
+├── backend/                   # (P1+) Python package quản lý bằng uv
+│   ├── pyproject.toml
+│   ├── migrations/            # SQL migrations (corpus, bảng tra cứu ADR-0007, nghiệp vụ/auth/traces)
+│   ├── src/traffic_law_chatbot/
+│   │   ├── api/               # create_app(), routers HTTP/SSE, tách schema wire tiếng Việt khỏi domain
+│   │   ├── config.py          # Đọc biến môi trường khớp .env.example
+│   │   ├── db/                # Async psycopg pool, VectorStore (pgvector exact scan), BudgetGuard
+│   │   ├── corpus/            # Offline loader corpus_v2 + tiền tính toán 4 bảng tra cứu (ADR-0002, ADR-0007)
+│   │   ├── retrieval/         # Tokenizer pháp lý, BM25 stdlib, RRF, LegalStructureStep (ADR-0006, ADR-0007)
+│   │   ├── providers/         # DecisionClient (Jev + fallback), LLM client (DeepSeek), Embedding client
+│   │   ├── pipeline/          # Đồ thị trạng thái LangGraph + CitationCheck tất định (ADR-0003, ADR-0004)
+│   │   └── security/          # Argon2id, dual-cookie sessions, CSRF, hạn mức, AEAD SETTINGS_KEY (ADR-0008)
+│   ├── tests/                 # Test hợp đồng & ranh giới hệ thống (pytest)
+│   └── eval/                  # (P7) Golden set 100 câu + harness 13 metrics
+├── embedding-service/         # (P2+) FastAPI + ONNX Runtime CPU (/v1/embeddings)
+└── deploy/                    # (P8+) docker-compose.yml + nginx.conf
 ```
 
-## 5. Corpus v2 (dữ liệu đóng băng)
+Frontend gọi backend thật qua proxy `/api` (mặc định `http://127.0.0.1:8000`, đổi bằng `API_TARGET`), hoặc chạy độc lập với mock SSE (`frontend/dev/mock-sse.mjs`).
 
-Nguồn số liệu chuẩn: `corpus_v2/dataset.json`; mô tả trường: `corpus_v2/SCHEMA.md`.
+## 2. Lưu ý bắt buộc khi tiêu thụ `corpus_v2`
 
-| Số liệu | Giá trị |
-|---|---|
-| Văn bản | 50 (38 đã dựng provision, 28 được index) |
-| Provision | 32.040 |
-| Chunk | 3.190 |
-| Quan hệ pháp lý | 4.947 |
-| Vector | 3.190 × 1024, float32, cosine, đã chuẩn hoá |
-| Model nhúng | `AITeamVN/Vietnamese_Embedding`, `max_seq_length=2048` |
-| Ngày tải nguồn | 06/10/2026 |
-| Ngày đóng gói | 2026-12-04 |
+Số liệu gốc: `corpus_v2/dataset.json` (50 văn bản, 38 đã dựng provision, 28 được index, 32.040 provision, 3.190 chunk, 4.947 quan hệ, vector `3190 × 1024` float32 L2-normalized). Định nghĩa trường: `corpus_v2/SCHEMA.md`. Chi tiết xử lý: [ADR-0002](docs/adr/0002-consume-prebuilt-corpus-v2.md) và [ADR-0007](docs/adr/0007-legal-structure-and-effectivity-resolution.md).
 
-Tệp chính:
-- `corpus_v2/data/{documents,provisions,chunks,relations}.jsonl`
-- `corpus_v2/embeddings/chunks.npy` + `chunks.jsonl` (cùng thứ tự hàng)
-- `corpus_v2/provenance/{sources.md,units.toml,effectivity_future.toml,query_normalization.toml}`
-- `corpus_v2/MANIFEST.sha256` (kiểm bằng `sha256sum -c MANIFEST.sha256`)
+- Tệp chính: `corpus_v2/data/{documents,provisions,chunks,relations}.jsonl`, `corpus_v2/embeddings/{chunks.npy,chunks.jsonl}` (cùng thứ tự hàng), `corpus_v2/provenance/{sources.md,units.toml,effectivity_future.toml,query_normalization.toml}`, `corpus_v2/MANIFEST.sha256`.
+- **Không cắt lại** `chunks.jsonl` (đã mang lời dẫn nút cha); nếu cần chunk lại phải đọc cây `parent` từ `provisions.jsonl`.
+- **Văn bản bãi bỏ / chỉ có metadata**: `160/2024/NĐ-CP` và `100/2019/NĐ-CP` có `loaded=false` (chỉ có metadata); 20 chunk chứa dấu hiệu `"(Được bãi bỏ)"` gồm 3 stub rỗng thân cần loại khỏi truy hồi thường.
+- **Độ phủ phụ lục**: phụ lục chưa được chunk — QCVN 41 (`51/2024/TT-BGTVT`) chỉ có 2 chunk trên 4.337 provision, câu hỏi về biển báo/vạch kẻ hiện nằm ngoài độ phủ.
+- **Chuẩn hoá hậu tố**: tách chunk dùng `~1` (không phải `#~2` như lỗi chính tả trong `SCHEMA.md`); 8 văn bản gốc quan trọng nằm dưới VBHN (`index=false`) cần bảng alias ở [ADR-0007](docs/adr/0007-legal-structure-and-effectivity-resolution.md).
 
-Lưu ý bắt buộc:
-- Văn bản đã bãi bỏ vẫn nằm trong bộ để tra cứu lịch sử (`160/2024/NĐ-CP`).
-- `100/2019/NĐ-CP` chỉ có metadata, không có provision.
-- 3 PDF scan không có text layer; bản dựng dùng HTML vbpl.
-- Chunk đã mang lời dẫn; **không cắt lại** `chunks.jsonl`, muốn chunk lại thì dùng `provisions.jsonl` (có cây `parent`).
-- Phụ lục chưa được chunk: QCVN 41 (`51/2024/TT-BGTVT`) chỉ có 2 chunk trên 4.337 provision → câu hỏi biển báo/vạch kẻ nằm ngoài độ phủ.
+## 3. Hợp đồng HTTP Frontend ↔ Backend
 
-## 6. Hợp đồng frontend ↔ backend
+Chỉ mục tệp hợp đồng gốc phía client (đọc trực tiếp tệp tương ứng khi code endpoint, không đoán):
+- Chat SSE, feedback, báo lỗi trích dẫn: [frontend/src/lib/sse.ts](frontend/src/lib/sse.ts), [frontend/src/lib/types.ts](frontend/src/lib/types.ts), [frontend/src/lib/turn.ts](frontend/src/lib/turn.ts)
+- Render câu trả lời & offset highlight: [frontend/src/lib/answerText.ts](frontend/src/lib/answerText.ts)
+- Văn bản pháp luật: [frontend/src/lib/documents.ts](frontend/src/lib/documents.ts)
+- Tài khoản, hội thoại & tìm kiếm không dấu: [frontend/src/lib/account.ts](frontend/src/lib/account.ts), [frontend/src/lib/search.ts](frontend/src/lib/search.ts)
+- Quản trị, chi tiết trace & thống kê 30 ngày: [frontend/src/admin/lib/api.ts](frontend/src/admin/lib/api.ts), [frontend/src/admin/lib/session.ts](frontend/src/admin/lib/session.ts), [frontend/src/admin/lib/admin.ts](frontend/src/admin/lib/admin.ts), [frontend/src/admin/lib/trace-detail.ts](frontend/src/admin/lib/trace-detail.ts), [frontend/src/admin/lib/stats.ts](frontend/src/admin/lib/stats.ts)
 
-Frontend gọi các endpoint sau; backend phải khớp đúng đường dẫn, mã lỗi và payload.
-
-**Chat và nội dung**
-- `POST /api/chat` → SSE (xem mục 7)
+**Chat và văn bản**
+- `POST /api/chat` → SSE (mục 4)
 - `POST /api/feedback` `{ trace_id, rating: 1|-1, note? }`
-- `POST /api/citation-reports` `{ trace_id, chunk_id, reason, note? }`; `409` nếu đã báo
+- `POST /api/citation-reports` `{ trace_id, chunk_id, reason, note? }` (`reason` thuộc `"sai_so_hieu" | "sai_dieu_khoan" | "noi_dung_lech" | "het_hieu_luc"`) → `409` nếu báo trùng
 - `GET /api/documents`, `GET /api/documents/search?q=`, `GET /api/documents/{docId}`
+  - **Gotcha định tuyến**: `docId` chứa `/` đã URL-encode (vd. `168%2F2024%2FN%C4%90-CP`). FastAPI phải đăng ký `/api/documents/search` **trước** `/{doc_id:path}`, và Nginx phải dùng `proxy_pass http://api:8000;` (không có trailing URI) để không giải mã mất `%2F`.
+  - **Gotcha hai bộ nhãn hiệu lực**: `/api/documents*` trả `trang_thai` bằng mã tiếng Anh khớp `documents.jsonl` (`"in-force"`, `"in-force-amended"`, `"repealed"`, `"superseded"`), trong khi `Chunk.hieu_luc` trên SSE `/api/chat` dùng mã tiếng Việt khớp `chunks.jsonl` (`"con_hieu_luc"`, `"bi_sua_doi"`, `"bi_bai_bo"`). Không gộp chung hai enum này.
 
 **Tài khoản và hội thoại**
 - `GET/PATCH /api/auth/me`, `POST /api/auth/{login,register,logout,password}`
-- `GET /api/conversations`, `GET /api/conversations?q=`, `GET /api/conversations/{id}`, `DELETE /api/conversations/{id}`
+- `GET /api/conversations`, `GET /api/conversations?q=` (tìm không dấu từ 2 ký tự: `replace(unaccent(lower(s)), 'đ', 'd')` + `pg_trgm`), `GET /api/conversations/{id}` (frontend hiện không có endpoint xoá từng hội thoại lẻ)
 
-**Quản trị** (cookie riêng `path=/api/admin`)
+**Quản trị** (cookie riêng `path=/api/admin`, TTL 8 giờ; chi tiết ở [ADR-0008](docs/adr/0008-auth-security-and-budget-reservation.md))
 - `POST/GET/DELETE /api/admin/session`
-- `GET /api/admin/accounts`; `POST /api/admin/accounts/{id}/{lock,password,admin}`; `DELETE /api/admin/accounts/{id}?purge_questions=`
+- `GET /api/admin/accounts`, `POST /api/admin/accounts/{id}/{lock,password,admin}`, `DELETE /api/admin/accounts/{id}?purge_questions=`
 - `GET /api/admin/traces`, `GET /api/admin/traces/{id}`, `GET /api/admin/feedback`
 - `GET /api/admin/usage`
 - `GET/PUT /api/admin/settings/openrouter-key`
-- `GET /api/admin/stats/daily?days=30`
+- `GET /api/admin/stats/daily?days=30` (30 ngày lịch theo `Asia/Ho_Chi_Minh`, loại `error`/`budget` khỏi p50/p95, `totals` tính p50/p95 trên toàn kỳ)
 
-Mã lỗi quan trọng:
-- `401` hết phiên; `403` thiếu quyền / thiếu CSRF; `409` báo trùng; `422` dữ liệu sai.
-- `429` với `code=vuot_han_muc` (hết hạn mức) hoặc `he_thong_ban` (quá tải) — phân biệt rõ.
-- Câu hỏi quá 500 ký tự trả SSE `refusal` với `reason=vuot_tran_do_dai`, không trả HTTP 4xx.
-- Lệnh ghi `/api/admin/*` bắt buộc header `X-Requested-With: XMLHttpRequest` + kiểm Origin/Referer.
+**Quy ước mã lỗi và bảo mật wire-level**
+- `401` hết phiên; `403` thiếu quyền / mất quyền admin / thiếu CSRF; `409` báo lỗi trích dẫn trùng; `422` dữ liệu sai.
+- **Gotcha `204` vs `200` ở Admin SPA** ([frontend/src/admin/lib/api.ts](frontend/src/admin/lib/api.ts)): nếu response không phải `204` mà body rỗng hoặc `null`, client quản trị sẽ ném `ApiError`. Mọi lệnh ghi `/api/admin/*` không trả dữ liệu phải trả `204 No Content` hoặc JSON object khác `null` (vd. `{"ok": true}`).
+- `429` phân biệt rõ `code=vuot_han_muc` (hết hạn mức) và `code=he_thong_ban` (quá tải đồng thời).
+- Câu hỏi dài hơn 500 ký tự trả SSE `refusal` với `reason=vuot_tran_do_dai`, **không** trả HTTP 4xx.
+- Mọi lệnh ghi `/api/admin/*` bắt buộc header `X-Requested-With: XMLHttpRequest` + kiểm `Origin`/`Referer`.
 
-## 7. Hợp đồng SSE của `POST /api/chat`
+## 4. Hợp đồng SSE của `POST /api/chat`
 
-Thứ tự và payload (định nghĩa kiểu tại `frontend/src/lib/types.ts`):
+Định nghĩa kiểu chuẩn: [frontend/src/lib/types.ts](frontend/src/lib/types.ts).
 
 | Event | Payload chính |
 |---|---|
@@ -139,55 +117,30 @@ Thứ tự và payload (định nghĩa kiểu tại `frontend/src/lib/types.ts`)
 | `error` | `{ message, reason }` |
 | `done` | `{ status, trace_id, conversation_id? }` |
 
-Trạng thái kết thúc: `answer`, `answer_warning`, `refusal`, `xa_giao`, `error`, `budget`.
+- `DoneStatus`: `answer` | `answer_warning` | `refusal` | `xa_giao` | `error` | `budget`.
+- `Chunk` (14 trường): `n, chunk_id, dia_chi, noi_dung, doc_id, so_hieu, loai_van_ban, nhan, dieu, khoan, diem, hieu_luc, ngay_hieu_luc, ghi_chu`.
+- `CheckError`: `kind, sentence, start, end, text`. **Gotcha offset UTF-16** ([ADR-0003](docs/adr/0003-tiered-citation-check-policy.md)): backend phải chuẩn hoá `\r\n` → `\n` và loại ký tự ngoài BMP (emoji) trước khi tính `start`/`end` để chỉ số ký tự Python khớp 100% với `String.prototype.slice` của JavaScript.
+- **Gotcha `refusal`**: frontend bỏ qua `refusal.text` và chỉ map `vuot_tran_do_dai`, `khong_dat_cong`, `injection` (các mã khác hiện như ngoài phạm vi). Tra cứu lịch sử điều khoản đã bãi bỏ phải trả qua event `answer`, không dùng `refusal`.
+- **Hiển thị plain-text**: `answer.text` không dùng Markdown/HTML; chỉ dùng `Kết luận:`, `Chi tiết:`, gạch đầu dòng `-`, và `[n]`. Chỉ gửi `answer` một lần sau khi qua `Citation Check`.
 
-`Chunk`: `n, chunk_id, dia_chi, noi_dung, doc_id, so_hieu, loai_van_ban, nhan, dieu, khoan, diem, hieu_luc, ngay_hieu_luc, ghi_chu`.
-
-`CheckError`: `kind`, `sentence`, `start`, `end`, `text` — `start`/`end` là offset ký tự của Python, frontend dùng để highlight.
-
-## 8. Bất biến không được vi phạm
-
-1. Câu hỏi chưa qua Input Gate thì không chạm chỉ mục.
-2. Làn trực tuyến chỉ đọc chỉ mục; đổi nội dung phải chạy lại làn ngoại tuyến.
-3. BM25 và vector phải cùng `dataset_version`; lệch thì từ chối chạy.
-4. Kiểm trích dẫn không phụ thuộc model; cùng đầu vào cho cùng kết luận.
-5. Trần bằng chứng là cứng 10 chunk.
-6. Không trả lời dựa trên trích dẫn bịa hoặc điều khoản đã bãi bỏ; lỗi số liệu cục bộ còn sót → `answer_warning` kèm vị trí.
-
-## 9. ADR
-
-| ADR | Nội dung |
-|---|---|
-| 0001 | Embedding ONNX CPU, OpenAI-compatible `/v1/embeddings`, CLS + L2 |
-| 0002 | Tiêu thụ trực tiếp `corpus_v2`, chấp nhận thiếu phủ phụ lục QCVN 41 |
-| 0003 | Kiểm trích dẫn phân tầng thay vì từ chối toàn bộ |
-| 0004 | PostgreSQL + pgvector (quét chính xác), LangGraph không wrapper nặng |
-| 0005 | Jev `typesafe/jev-1.14` cho Input Gate + rerank; DeepSeek cho rewriter/generator |
-| 0006 | BM25 Python thuần, unigram/bigram tách biệt, nhánh bỏ dấu |
-| 0007 | Phân giải sửa đổi/bãi bỏ/hiệu lực tương lai/alias lúc nạp kho |
-| 0008 | Auth hai phiên, mã hoá settings, đặt giữ ngân sách nguyên tử |
-
-## 10. Lệnh thường dùng
+## 5. Lệnh chạy và kiểm chứng
 
 ```bash
-# Frontend
+# Frontend (dùng bun; luôn dùng `bun run test` để gọi Vitest, KHÔNG gõ `bun test`)
 cd frontend
-npm install
-npm test                 # 21 tệp, 115 test
-npm run build            # tsc --noEmit + build chat + admin
-npm run mock             # mock SSE server cho phát triển giao diện
-npm run dev              # chat, proxy /api → 127.0.0.1:8000
-npm run dev -- --mode admin   # cổng 58081
+bun install
+bun run test                     # Vitest: 21 tệp, 115 test
+bun run build                    # tsc --noEmit + build chat (dist/) + admin (dist-admin/)
+bun run mock                     # Mock SSE server trên cổng 8001
+bun run dev                      # Chat SPA (5173), proxy /api → API_TARGET (mặc định 127.0.0.1:8000)
+bun run dev -- --mode admin      # Admin SPA (58081)
 
-# Corpus
-sha256sum -c corpus_v2/MANIFEST.sha256
+# Corpus integrity
+cd corpus_v2 && sha256sum -c MANIFEST.sha256
+
+# Backend (từ P1, dùng uv)
+cd backend
+uv run uvicorn --factory traffic_law_chatbot.api:create_app --reload
+uv run ruff check
+uv run pytest
 ```
-
-Backend (khi có) dự kiến chạy bằng `uvicorn --factory traffic_law_chatbot.api:create_app`.
-
-## 11. Quy ước
-
-- Tài liệu và giao diện tiếng Việt; mã nguồn, tên biến, commit message, ADR bằng tiếng Anh.
-- Thuật ngữ miền dùng theo `GLOSSARY.md`, không dùng từ đồng nghĩa bị liệt kê trong "Avoid".
-- Thay đổi kiến trúc phải có ADR mới; không sửa lịch sử ADR cũ.
-- Việc cần làm ghi vào `TODO.md`; bàn giao ghi vào `HANDOFF.md`.

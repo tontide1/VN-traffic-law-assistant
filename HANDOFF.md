@@ -1,10 +1,10 @@
 # Handoff
 
-Bàn giao trạng thái công việc khi kết thúc một phiên. Mỗi phiên thêm **một mục mới lên đầu** (dưới phần hướng dẫn), không sửa mục cũ.
+Bàn giao trạng thái công việc giữa các phiên làm việc lớn (hoàn thành milestone, thay đổi code/cấu trúc đáng kể, hoặc khi người dùng yêu cầu). Không cần ghi cho các phiên chỉ hỏi đáp hoặc rà soát ngắn. Mỗi phiên ghi thêm **một mục mới lên đầu** (ngay dưới dấu `---`), không sửa mục cũ.
 
 ## Cách dùng
 
-Khi kết thúc phiên, ghi tối thiểu:
+Khi ghi bàn giao, nêu tối thiểu:
 - Đã làm gì, ở đâu (đường dẫn tệp).
 - Đã kiểm chứng bằng lệnh nào, kết quả ra sao.
 - Việc còn dở và việc tiếp theo nên làm.
@@ -12,6 +12,37 @@ Khi kết thúc phiên, ghi tối thiểu:
 - Trạng thái git: commit nào, còn thay đổi chưa commit không.
 
 Không ghi bí mật, khoá API, nội dung `.env`.
+
+---
+
+## Phiên 2026-12-05 (tối ưu tổ chức tài liệu & đồng bộ Bun)
+
+### Mục tiêu phiên
+
+Loại bỏ mâu thuẫn và trùng lặp giữa bộ tài liệu agent (`AGENTS.md`, `CONTEXT.md`, `ROADMAP.md`, `TODO.md`, `docs/agents/*`) và đồng bộ `frontend/` sang `bun` để mọi AI agent vào repo có một nguồn sự thật duy nhất.
+
+### Đã làm
+
+1. **Nâng cấp `AGENTS.md`**: bổ sung ràng buộc đã chốt (monorepo, LangGraph, pgvector + BM25 stdlib, 3 model, read-only `corpus_v2/`), context pointers theo nhánh, cảnh báo dùng `bun run test` (Vitest) thay vì `bun test`, và lệnh kiểm chứng tối thiểu.
+2. **Giảm trùng lặp và dọn file thừa**:
+   - Gộp `TODO.md` vào `ROADMAP.md` (xoá `TODO.md`), bổ sung 2 technical spikes (ONNX & OpenRouter), xoá câu hỏi mở `P1-01` (đã chốt monorepo), và cập nhật đủ 13 metrics + `Answerability Rate` + cổng 0-tolerance bãi bỏ ở P7.
+   - Thu gọn `CONTEXT.md` (chỉ giữ trạng thái repo, bản đồ monorepo, gotchas `corpus_v2`, hợp đồng HTTP/SSE, lệnh chạy; dẫn link sang `ARCHITECTURE.md` cho phần kiến trúc/bất biến/ADR).
+   - Xoá `docs/agents/triage-labels.md` (gộp 5 trạng thái vào `docs/agents/issue-tracker.md`); sửa ví dụ sai `ADR-0007` trong `docs/agents/domain.md`; thêm `.scratch/` vào `.gitignore`.
+3. **Bổ sung điểm vào & hợp đồng cấu hình**: tạo `README.md` ở root và `.env.example` chốt tên biến môi trường dùng chung.
+4. **Đồng bộ `frontend/` sang `bun`**: cập nhật `frontend/package.json` (`bun run ...`, `bun dev/mock-sse.mjs`), `frontend/Dockerfile` (`oven/bun:1-alpine` + `bun.lock`), sinh `frontend/bun.lock` và xoá `frontend/package-lock.json`.
+5. **Việt hoá toàn bộ tài liệu & cập nhật rule**: viết lại toàn bộ `AGENTS.md`, `GLOSSARY.md`, `docs/adr/0001-0008`, `docs/agents/*`, `.env.example` và comment `.gitignore` sang tiếng Việt; bổ sung rule ưu tiên viết tài liệu và comment trong code bằng tiếng Việt (giữ tên định danh và commit message bằng tiếng Anh), hạn chế comment thừa và giữ bộ test CI gọn nhẹ.
+6. **Rà soát chéo hợp đồng & dọn tham chiếu cũ**: chốt cấu trúc subpackage `backend/src/traffic_law_chatbot/` và chỉ mục tệp TypeScript hợp đồng trong `CONTEXT.md`, bỏ endpoint thừa `DELETE /api/conversations/{id}`, ghi rõ 3 bẫy wire-level (`204` vs `200` ở Admin SPA, hai bộ enum hiệu lực `documents` vs `chunks`, enum `CitationReason`), và xoá nốt các comment tham chiếu `ADR-0025` / đường dẫn file cũ trong `frontend/`.
+
+### Đã kiểm chứng
+
+- `cd frontend && bun install --frozen-lockfile && bun run test && bun run build` → 21 tệp / 115 test pass, build chat + admin thành công.
+- `cd corpus_v2 && sha256sum -c MANIFEST.sha256` → 86/86 OK.
+- `rg` kiểm tra không còn tham chiếu chết tới `TODO.md`, `triage-labels.md`, hay lệnh `npm` trong tài liệu vận hành hiện hành.
+
+### Việc tiếp theo
+
+1. Chạy 2 technical spikes (`S-01` ONNX CLS+L2 equivalence ≥ 0.995 và `S-02` OpenRouter Jev/DeepSeek).
+2. Khởi tạo `backend/` (`P1`) theo `ROADMAP.md`.
 
 ---
 

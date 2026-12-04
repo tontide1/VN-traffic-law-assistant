@@ -1,172 +1,160 @@
-# Lộ trình hoàn thiện dự án
+# Lộ trình và checklist triển khai
 
-Mục tiêu: đưa trợ lý tra cứu pháp luật giao thông đường bộ từ trạng thái "tài liệu + dữ liệu + frontend hoàn chỉnh, backend chưa có" thành một hệ thống chạy được đầu-cuối, có kiểm trích dẫn, có quản trị và có thể triển khai.
+Nguồn sự thật duy nhất về tiến độ từ trạng thái hiện tại đến phát hành. Đánh dấu `[x]` ngay khi hoàn thành và ghi kèm bằng chứng kiểm chứng (lệnh/test/artefact) dưới mục đó.
 
-Tài liệu liên quan: [ARCHITECTURE.md](ARCHITECTURE.md) · [CONTEXT.md](CONTEXT.md) · [TODO.md](TODO.md) · [HANDOFF.md](HANDOFF.md) · [GLOSSARY.md](GLOSSARY.md) · [docs/adr/](docs/adr/)
+Quy ước trạng thái: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 
-## 1. Trạng thái hiện tại (xác minh 2026-12-05)
+Tài liệu tham chiếu: [AGENTS.md](AGENTS.md) · [ARCHITECTURE.md](ARCHITECTURE.md) · [CONTEXT.md](CONTEXT.md) · [GLOSSARY.md](GLOSSARY.md) · [docs/adr/](docs/adr/) · [HANDOFF.md](HANDOFF.md)
 
-| Hạng mục | Trạng thái | Bằng chứng |
+## Mốc phát hành (Milestones)
+
+| Mốc | Gồm | Giá trị kiểm chứng |
 |---|---|---|
-| Kiến trúc, từ điển miền, 8 ADR | Hoàn chỉnh | `ARCHITECTURE.md`, `GLOSSARY.md`, `docs/adr/0001-0008` |
-| Sơ đồ pipeline | Hoàn chỉnh | `RAG-PIPELINE.svg`, `RAG-PIPELINE.png` |
-| Corpus v2 | Hoàn chỉnh, đóng băng 06/10/2026 | `corpus_v2/dataset.json`: 50 văn bản, 38 đã dựng provision, 28 được index, 32.040 provision, 3.190 chunk, 4.947 quan hệ, vector 1024 chiều |
-| Frontend chat + quản trị | Hoàn chỉnh phần giao diện, đang chạy bằng mock/API giả định | `frontend/src`, `frontend/dev/mock-sse.mjs`; 21 tệp test / 115 test pass, `npm run build` pass |
-| Backend (FastAPI + PostgreSQL/pgvector + LangGraph) | **Chưa có trong repo** | Không có `backend/`, `src/traffic_law_chatbot/`; frontend chỉ tham chiếu `traffic_law_chatbot.api:create_app` |
-| Dịch vụ embedding ONNX CPU | **Chưa có** | ADR-0001; chưa có mã dịch vụ |
-| Triển khai (compose, nginx, DB) | **Chưa có** | Chỉ có `frontend/Dockerfile`; chưa có compose, cấu hình nginx hay hạ tầng DB |
-| CI/CD | **Chưa có** | Không có `.github/` |
-| Golden set + đánh giá chất lượng | **Chưa có trong repo** | ADR-0005/0006 nhắc golden set 100 câu nhưng chưa có artefact |
-| Spec/issue gốc của các phase trước | **Không còn trong repo** | Frontend còn tham chiếu ticket cũ nhưng không có spec/issue đi kèm; hợp đồng hiện suy ra từ code frontend |
+| **M0 — Nền tảng** | P0 | Kiến trúc, 8 ADR, `corpus_v2`, Frontend Chat + Admin pass test/build (đã đạt) |
+| **M1 — Walking skeleton** | Spikes + P1 + P2 + P3 | Một câu hỏi đi hết pipeline RAG thật qua `/api/chat` SSE + kiểm trích dẫn |
+| **M2 — Sản phẩm dùng được** | P4 | Auth, hội thoại lưu/replay, hạn mức, Budget Guard nguyên tử, feedback & báo lỗi |
+| **M3 — Vận hành được** | P5 + P6 | Admin SPA chạy backend thật, E2E sạch không mock |
+| **M4 — Phát hành** | P7 + P8 + P9 | Đạt ngưỡng Golden Set 100 câu (13 metrics + 0-tolerance bãi bỏ), Docker Compose + gia cố |
 
-Hệ quả: mọi việc còn lại đều phụ thuộc vào việc dựng backend và mang các hợp đồng API/SSE mà frontend đã định nghĩa vào backend thật.
+---
 
-## 2. Nguyên tắc triển khai
+## P0 — Nền tảng tài liệu, dữ liệu và giao diện (ĐÃ XONG)
 
-- Bám ADR và bất biến ở `ARCHITECTURE.md` §7; không đổi hợp đồng dữ liệu ở §5 nếu chưa có ADR mới.
-- CPU-first: BM25 Python thuần trong RAM, `pgvector` quét cosine chính xác, embedding ONNX Runtime CPU.
-- Bằng chứng là trần cứng 10 chunk; kiểm trích dẫn tất định, phân tầng `refusal` / `answer_warning`.
-- Không trộn hai lần dựng chỉ mục: một `dataset_version` cho BM25 và vector.
-- Mỗi phase phải có tiêu chí "xong" kiểm chứng được (test, lệnh chạy, hoặc artefact).
+- [x] P0-01 Kiến trúc hệ thống, từ điển miền, 8 ADR (`ARCHITECTURE.md`, `GLOSSARY.md`, `docs/adr/0001-0008`).
+- [x] P0-02 Sơ đồ pipeline khớp thiết kế cuối (`RAG-PIPELINE.svg`, `RAG-PIPELINE.png`).
+- [x] P0-03 Corpus v2 đóng gói và kiểm toàn vẹn (`cd corpus_v2 && sha256sum -c MANIFEST.sha256` pass).
+- [x] P0-04 Frontend Chat + Admin SPA (`cd frontend && bun run test && bun run build` → 21 tệp / 115 test pass).
+- [x] P0-05 Cấu hình AI agent và tài liệu vận hành (`AGENTS.md`, `CONTEXT.md`, `ROADMAP.md`, `HANDOFF.md`, `.env.example`, `docs/agents/`).
 
-## 3. Các giai đoạn
+---
 
-### P0 — Nền tảng tài liệu và dữ liệu (đã xong)
+## Spikes — Kiểm chứng kỹ thuật trước khi dựng đầy đủ
 
-Đầu ra: kiến trúc, ADR, từ điển, corpus v2 đã kiểm toàn vẹn, frontend chat + quản trị chạy được với mock.
+Chạy nhanh trước hoặc song song P1 để khoá rủi ro ngoại vi trước khi viết code sản phẩm:
 
-Xong khi: `sha256sum -c corpus_v2/MANIFEST.sha256` pass; `npm test` và `npm run build` trong `frontend/` pass. Đã đạt.
+- [ ] S-01 **Spike A (ONNX Embedding)**: Tải `AITeamVN/Vietnamese_Embedding` `/onnx`, chạy CLS pooling + L2 normalize trên CPU (FP32 vs dynamic INT8), xác minh `cosine >= 0.995` (min/p01) so với `corpus_v2/embeddings/chunks.npy`, đo p95 dưới 4 request đồng thời ([ADR-0001](docs/adr/0001-onnx-openai-embedding-service.md)).
+- [ ] S-02 **Spike B (OpenRouter Models)**: Kiểm chứng `POST /api/alpha/decisions` cho `typesafe/jev-1.14` (Input Gate `Choice`/`Noul`, rerank `Score` 20-in-1 vs 4×5 song song, `usage.cost`, latency) và `deepseek/deepseek-v4.1-flash` (`reasoning: false` vs `effort: "low"`, tuân thủ plain-text rubric) ([ADR-0005](docs/adr/0005-jev-decision-model-and-analyzer-split.md)).
 
-### P1 — Khung backend và cơ sở dữ liệu
+---
 
-Mục tiêu: dựng `traffic_law_chatbot` (FastAPI) + PostgreSQL/pgvector + migration + cấu hình, chạy được health check.
+## P1 — Khung backend và cơ sở dữ liệu (`backend/`)
 
-Đầu ra:
-- Package Python, `create_app()` theo đúng tên frontend đang gọi.
-- Migration cho tài khoản, phiên, hội thoại, trace, feedback, citation report, settings, bảng corpus và các bảng tra cứu của ADR-0007.
-- Kết nối async `psycopg`, cấu hình qua biến môi trường, `.env.example`.
-- `GET /healthz` (hoặc tương đương) + test khởi động.
+**Xong khi**: `uv run uvicorn --factory traffic_law_chatbot.api:create_app` khởi động sạch; migration lên/xuống pass trên PostgreSQL có `pgvector`; `uv run ruff check && uv run pytest` pass.
 
-Xong khi: `uvicorn --factory traffic_law_chatbot.api:create_app` chạy; migration lên/xuống sạch trên Postgres có `pgvector`; test backend pass.
+- [ ] P1-01 Khởi tạo `backend/` (`uv`, `pyproject.toml`, `ruff`, `pytest`) và package `traffic_law_chatbot` với `create_app()`.
+- [ ] P1-02 Cấu hình đọc biến môi trường khớp `.env.example` (DB, OpenRouter, `SETTINGS_KEY`, embedding service, timeout, budget).
+- [ ] P1-03 Dựng PostgreSQL + `pgvector` local (`deploy/docker-compose.dev.yml` tối thiểu) phục vụ phát triển và test.
+- [ ] P1-04 Migration bảng corpus: `documents`, `provisions`, `chunks` (`vector(1024)`), `relations`, `corpus_meta` (`dataset_version`).
+- [ ] P1-05 Migration bảng tra cứu [ADR-0007](docs/adr/0007-legal-structure-and-effectivity-resolution.md): `doc_aliases`, `amendment_links` (consolidated vs active + ánh xạ 3 cấp), `repeal_spans`, `future_effectivity`.
+- [ ] P1-06 Migration bảng nghiệp vụ: `accounts`, `sessions`, `conversations`, `turns`, `traces`, `feedback`, `citation_reports`, `settings`, `daily_budget_reservations`, extension `unaccent` + `pg_trgm` + hàm immutable bỏ dấu `đ` → `d`.
+- [ ] P1-07 Kết nối async `psycopg` pool, `GET /healthz`, endpoint `GET /api/documents*` (`/search` trước `/{doc_id:path}`), test khởi động + migration.
 
-### P2 — Nạp corpus, chỉ mục và bảng tra cứu ngoại tuyến
+---
 
-Mục tiêu: biến `corpus_v2` thành kho chỉ mục dùng chung đúng ADR-0002/0004/0006/0007.
+## P2 — Nạp corpus ngoại tuyến, chỉ mục và dịch vụ embedding (`embedding-service/`)
 
-Đầu ra:
-- Kiểm `MANIFEST.sha256` + đọc `dataset.json`, đóng dấu `dataset_version`.
-- Nạp documents/provisions/chunks/relations vào PostgreSQL; nạp vector 1024 chiều vào `pgvector`.
-- Dựng BM25 unigram + bigram + nhánh bỏ dấu trong RAM lúc khởi động.
-- Bảng tra cứu: alias văn bản, sửa đổi hợp nhất vs hậu văn bản, cờ bãi bỏ, hiệu lực tương lai.
-- Dịch vụ embedding ONNX `/v1/embeddings` (CLS pooling + L2 normalize, kiểm cosine ≥ 0.995 trên 3.190 chunk).
+**Xong khi**: Số đếm khớp 100% `corpus_v2/dataset.json`; vector ↔ `chunk_id` khớp 100%; test alias/amendment/repeal/future theo [ADR-0007](docs/adr/0007-legal-structure-and-effectivity-resolution.md) pass; cổng `cosine >= 0.995` của `embedding-service/` pass.
 
-Xong khi: số đếm khớp `dataset.json`; kiểm tra vector ↔ chunk_id khớp 100%; test alias/repeal/effectivity theo ADR-0007 pass.
+- [ ] P2-01 Offline loader kiểm `MANIFEST.sha256` + `dataset.json`, đóng dấu `dataset_version` đồng bộ; từ chối nạp khi lệch.
+- [ ] P2-02 Nạp 50 documents, 32.040 provisions, 3.190 chunks, 4.947 relations và vector `chunks.npy` vào PostgreSQL/`pgvector`.
+- [ ] P2-03 Precompute các bảng tra cứu [ADR-0007](docs/adr/0007-legal-structure-and-effectivity-resolution.md): alias 8 văn bản gốc → VBHN, phân loại `via` (287 consolidated vs 253 active 3 cấp), `repeal_flags`/`repeal_spans` (loại 3 stub rỗng), ánh xạ `effectivity_future.toml` lên cả điều khoản hiệu lực và nội dung.
+- [ ] P2-04 Assert lúc nạp: 0/12 `repealed_payload` xuất hiện trong `chunk.text` ([ADR-0006](docs/adr/0006-custom-stdlib-bm25-engine.md)).
+- [ ] P2-05 Engine BM25 Python thuần (stdlib) trong RAM lúc khởi động: tokenizer pháp lý giữ nguyên số hiệu/địa chỉ và hư từ, tách chuẩn hoá độ dài unigram/bigram (`BM25_uni + w_bi * BM25_bi`), nhánh phụ bỏ dấu kích hoạt có điều kiện (≥30% OOV hoặc 0 kết quả), nạp `query_normalization.toml` (chỉ `status == "đã duyệt"`, xử lý `ambiguous=true` và `\bxe máy\b(?!\s+chuyên dùng)`).
+- [ ] P2-06 Dựng `embedding-service/` (FastAPI `/v1/embeddings` + ONNX Runtime CPU, CLS pooling + L2 normalize, ghim thread pool, warmup, readiness check) và test cổng `cosine >= 0.995`.
+- [ ] P2-07 Bộ test toàn vẹn loader, BM25 và bảng tra cứu pháp lý.
 
-### P3 — Đường ống RAG trực tuyến
+---
 
-Mục tiêu: `POST /api/chat` trả đúng chuỗi sự kiện SSE mà frontend đã định nghĩa.
+## P3 — Đường ống RAG trực tuyến (`POST /api/chat` SSE)
 
-Đầu ra:
-- Input Gate: phân loại Jev + fallback, chặn quá dài/ngoài chủ đề/injection, trả lời xã giao.
-- Chuẩn hoá truy vấn + trích địa chỉ pháp lý.
-- Truy hồi lai BM25 + dense, gộp RRF, rerank Jev 20 → 10, bước cấu trúc pháp lý trong trần 10.
-- Sinh câu trả lời + kiểm trích dẫn tất định phân tầng, sinh lại tối đa 1 lần.
-- Phát đủ event: `analyzing`, `retrieving`, `evidence`, `generating`, `checking`, `answer`/`refusal`, `error`, `done`.
-- Degraded Mode khi embedding/rerank không khả dụng.
+**Xong khi**: Frontend thật (không mock) chạy trọn lượt hỏi tới `done`; test kiểm trích dẫn phủ đủ `refusal` và `answer_warning` (kèm khớp offset UTF-16); test hủy kết nối SSE dừng lệnh gọi model; p95 mục tiêu ≤ 10 giây.
 
-Xong khi: frontend thật (không mock) chạy được một lượt hỏi đến `done`; test kiểm trích dẫn cho cả `refusal` và `answer_warning`; p95 mục tiêu ≤ 10 giây.
+- [ ] P3-01 Đồ thị **LangGraph** ([ADR-0004](docs/adr/0004-pgvector-and-langgraph-orchestration.md)) cho các chặng online, ánh xạ chuẩn sang SSE events và `detail.ms` của trace.
+- [ ] P3-02 Input Gate: chặn quá dài (>500 ký tự → SSE `refusal` `vuot_tran_do_dai`), ngoài chủ đề, prompt injection, trả lời xã giao; `DecisionClient` gọi Jev (`/api/alpha/decisions`) kèm circuit breaker 30–60s và fallback sang `REWRITER_MODEL` (fail-closed khi cả hai lỗi).
+- [ ] P3-03 Trích `LegalAddress` tất định (regex + bảng alias VBHN, chuẩn hoá `#pN`/`~n`/`#tail`/`Khoản 2a`/`Điểm đ`) và Rewriter có điều kiện (đa lượt / nhiều vế, tối đa 3 truy vấn con, tắt reasoning).
+- [ ] P3-04 Truy hồi song song BM25 + `pgvector` exact cosine scan → RRF (`k=60`); degraded mode `dense_khong_kha_dung` khi `embedding-service` lỗi.
+- [ ] P3-05 Rerank Jev 20 → 10 (`JEV_RERANK_BATCH_SIZE` cấu hình được); degraded mode `rerank_khong_kha_dung` giữ thứ tự RRF khi lỗi.
+- [ ] P3-06 Bước cấu trúc pháp lý trong trần cứng 10 chunk: ghim địa chỉ (≤4 chunk cho cấp Điều), kéo sửa đổi hậu-VBHN, chặn điều khoản bãi bỏ (trừ tra cứu lịch sử trả qua `answer`), gắn cảnh báo hiệu lực tương lai theo ngày `Asia/Ho_Chi_Minh`.
+- [ ] P3-07 Generator (`deepseek/deepseek-v4.1-flash`) tuân thủ plain-text rubric (`Kết luận:`, `Chi tiết:`, `-`, `[n]`) + kiểm trích dẫn tất định ([ADR-0003](docs/adr/0003-tiered-citation-check-policy.md)): tối đa 1 lần sinh lại với vị trí lỗi, sau đó phân tầng `refusal` (`khong_dat_cong`) vs `answer_warning` (chuẩn hoá `\r\n`→`\n` và lọc non-BMP trước khi tính `start`/`end`).
+- [ ] P3-08 Streaming SSE đầy đủ 9 event + ghi `traces` (`detail.ms`, `detail.analyzer.usage`, `detail.jev.cost_usd`) + test hủy stream client dừng task đang chạy.
 
-### P4 — Tài khoản, phiên, hạn mức, ngân sách và lưu trữ
+---
 
-Mục tiêu: các endpoint `/api/auth/*`, `/api/conversations*`, `/api/feedback`, `/api/citation-reports` hoạt động đúng hợp đồng.
+## P4 — Tài khoản, phiên, hạn mức, ngân sách và lưu trữ
 
-Đầu ra:
-- Đăng ký/đăng nhập/đăng xuất/đổi mật khẩu; Argon2id; session SHA-256 trong cookie `HttpOnly; SameSite=Lax`.
-- Hạn mức guest theo IP/giờ và tài khoản/ngày; mã lỗi `vuot_han_muc` vs `he_thong_ban`.
-- Budget Guard đặt giữ nguyên tử trước mọi lệnh gọi model.
-- Lưu hội thoại + `payload.events` để replay; tìm kiếm không dấu; feedback và báo lỗi trích dẫn.
+**Xong khi**: Toàn bộ endpoint `/api/auth/*`, `/api/conversations*`, `/api/feedback`, `/api/citation-reports` khớp hợp đồng; test auth, CSRF/Origin, thu hồi phiên, hạn mức `429`, đặt giữ ngân sách nguyên tử, và replay hội thoại pass.
 
-Xong khi: test auth/CSRF/quota/budget pass; replay một hội thoại cho ra đúng chuỗi lượt như lúc hỏi.
+- [ ] P4-01 Argon2id + giới hạn tần suất theo IP/email và giới hạn đồng thời; session server-side SHA-256 trong cookie `HttpOnly; SameSite=Lax; Secure`.
+- [ ] P4-02 Endpoint `/api/auth/{me,login,register,logout,password}`; đổi mật khẩu / khoá tài khoản thu hồi phiên tức thì.
+- [ ] P4-03 Hạn mức guest theo IP/giờ và tài khoản/ngày (`429 vuot_han_muc`), trần đồng thời (`429 he_thong_ban`).
+- [ ] P4-04 `Budget Guard`: đặt giữ ngân sách nguyên tử trong PostgreSQL theo ngày `Asia/Ho_Chi_Minh` **trước** mọi lệnh gọi Jev/LLM.
+- [ ] P4-05 Hội thoại: user đăng nhập lấy 6 lượt trước từ PG (bỏ qua `history` từ client), lưu đủ `payload.events` gồm `done` để replay; tìm kiếm không dấu (`unaccent` + `đ`→`d` + `pg_trgm`).
+- [ ] P4-06 `/api/feedback` và `/api/citation-reports` (trả `409` khi báo trùng).
+- [ ] P4-07 Bộ test tích hợp cho P4 (bao gồm CSRF `Origin`/`Referer` và concurrency race trên Budget Guard).
 
-### P5 — API quản trị và số liệu
+---
 
-Mục tiêu: Admin SPA chạy với backend thật.
+## P5 — API quản trị và thống kê
 
-Đầu ra:
-- Phiên quản trị riêng `path=/api/admin`, TTL 8 giờ.
-- Endpoint accounts, traces, feedback, usage, settings key, stats daily.
-- Mã hoá `SETTINGS_KEY` (AES-256-GCM/Fernet), che khoá, fallback env.
-- Thống kê theo ngày: trạng thái, chi phí, token, latency p50/p95, degraded, feedback.
+**Xong khi**: Admin SPA chạy đầy đủ với backend thật; test phân quyền `super_admin`, mã hoá `SETTINGS_KEY`, CSRF admin và thống kê 30 ngày pass.
 
-Xong khi: đăng nhập admin, xem trace detail, khoá/mở tài khoản, đổi khoá OpenRouter, xem biểu đồ 30 ngày đều chạy; test quyền `super_admin` pass.
+- [ ] P5-01 Phiên quản trị riêng (`path=/api/admin`, TTL 8 giờ), trả `403` khi hạ quyền/mất quyền; kiểm `X-Requested-With: XMLHttpRequest` + `Origin`/`Referer` cho mọi lệnh ghi.
+- [ ] P5-02 Quản lý tài khoản: list, lock, đặt mật khẩu tạm, đổi role (hỗ trợ cả `is_admin` và `role`), xoá + `purge_questions=true` (xoá câu hỏi trong traces); bảo vệ `super_admin` cuối cùng + CLI/env bootstrap.
+- [ ] P5-03 Traces list/detail theo `status` (khớp `frontend/src/admin/lib/trace-detail.ts`), feedback list, usage 30 ngày theo tài khoản.
+- [ ] P5-04 Settings OpenRouter key: mã hoá AEAD (`AES-256-GCM`/`Fernet`) bằng `SETTINGS_KEY`, che khoá khi đọc, xử lý `decrypt_failed` + `env_fallback`, không log plaintext.
+- [ ] P5-05 `GET /api/admin/stats/daily?days=30`: đủ ngày lịch `Asia/Ho_Chi_Minh` (kể cả ngày 0 lượt), 6 trạng thái chuẩn, loại `error`/`budget` khỏi p50/p95, `totals` tính p50/p95 toàn kỳ.
+- [ ] P5-06 Bộ test bảo mật và thống kê cho P5.
 
-### P6 — Tích hợp thật và E2E
+---
 
-Mục tiêu: bỏ mock, chạy chat + admin + backend + DB + ONNX cùng lúc.
+## P6 — Tích hợp thật và E2E
 
-Đầu ra:
-- Script dev khởi động toàn bộ dịch vụ; proxy Vite trỏ backend thật.
-- E2E: guest hỏi → trả lời có trích dẫn; đăng ký → hội thoại lưu; admin xem trace.
-- Sửa các lệch hợp đồng phát hiện được (SSE, mã lỗi, kiểu dữ liệu).
+**Xong khi**: Chạy đồng thời Chat + Admin + Backend + PostgreSQL + ONNX không mock; toàn bộ luồng E2E pass trên môi trường sạch; không còn endpoint frontend gọi mà backend thiếu.
 
-Xong khi: bộ E2E pass trên môi trường sạch; không còn endpoint frontend gọi mà backend thiếu.
+- [ ] P6-01 Script dev khởi động toàn bộ stack cục bộ (`deploy/` + `backend/` + `embedding-service/` + `frontend/`).
+- [ ] P6-02 E2E guest: hỏi → SSE đầy đủ → trích dẫn + tài liệu → feedback & citation report (`409` trùng).
+- [ ] P6-03 E2E tài khoản: đăng ký → hỏi nhiều lượt → tải lại & replay → tìm kiếm không dấu → đổi mật khẩu.
+- [ ] P6-04 E2E quản trị: đăng nhập admin → xem trace detail & biểu đồ 30 ngày → khoá tài khoản → đổi OpenRouter key.
+- [ ] P6-05 Đối chiếu 100% endpoint & kiểu payload với `frontend/src/`.
 
-### P7 — Đánh giá và tinh chỉnh
+---
 
-Mục tiêu: đo chất lượng trước khi phát hành.
+## P7 — Đánh giá Golden Set 100 câu và tinh chỉnh (`backend/eval/`)
 
-Đầu ra:
-- Golden set 100 câu (có nhãn bằng chứng), phủ câu hỏi số hiệu, mức phạt, tình huống, câu ngoài phạm vi.
-- Đo Answer Correctness, Faithfulness, Context Precision/Recall bằng judge độc lập.
-- Ablation: `w_bi`, `w_header`, RRF, kích thước ứng viên, batch rerank, reasoning của generator.
-- Báo cáo sai số và các trường hợp refusal/warning.
+**Xong khi**: Có báo cáo baseline + ablation với số liệu trước/sau trên đủ 13 metrics + `Answerability Rate`, và cổng nhị phân `Trích provision đã bãi bỏ = 0`.
 
-Xong khi: có báo cáo baseline + ngưỡng chấp nhận; các thay đổi tham số có số liệu trước/sau.
+- [ ] P7-01 Xây Golden Set ~100 câu (có nhãn `provision_id`/`chunk_id` chuẩn), phủ: tra số hiệu/VBHN, mức phạt/trừ điểm, tình huống nhiều lượt, ngoài phạm vi (OOD), và nhóm bẫy bắt buộc (`160/2024`, `58/Điều72`, `49/Điều83`, `55/Điều62.7`, `168/2024` vs `238/2026`).
+- [ ] P7-02 Thiết lập LLM-judge độc lập (không dùng DeepSeek v4.1 Flash hay Jev) và harness chạy tự động.
+- [ ] P7-03 Đo đủ **6 độ đo nghiệm thu** (`Answer Correctness (macro)`, `Faithfulness`, `Citation Precision (macro)`, `Citation Recall (macro)`, `Abstention (OOD)`, `Recall@10`) + `Answerability Rate >= 0.90`.
+- [ ] P7-04 Đo **2 độ đo chẩn đoán ngữ cảnh** (`Context Precision`, `Context Recall`), **2 ràng buộc vận hành** (`End-to-End p95`, `Chi phí online mỗi câu`), và **1 cổng nhị phân 0-tolerance** (`Trích provision đã bãi bỏ`).
+- [ ] P7-05 Chạy ablation với **2 độ đo ablation** (`MRR@10`, `nDCG@10`) cho: `w_bi`, `w_header`, nhánh BM25 bỏ dấu, RRF/số ứng viên, `JEV_RERANK_BATCH_SIZE`, và `reasoning` của generator.
+- [ ] P7-06 Xuất báo cáo baseline, phân tích lỗi `refusal`/`answer_warning` và chốt bộ tham số phát hành.
 
-### P8 — Triển khai
+---
 
-Mục tiêu: một lệnh dựng được hệ thống.
+## P8 — Triển khai (`deploy/`)
 
-Đầu ra:
-- `compose` cho web chat, admin, API, ONNX, PostgreSQL/pgvector, nginx.
-- Cấu hình nginx mount từ compose: proxy SSE không đệm, timeout phù hợp, `X-Real-IP` do nginx ghi.
-- Health check, volume DB, backup, log, biến môi trường mẫu.
-- Quy trình cập nhật corpus (bundle `corpus_vX` mới + đóng dấu phiên bản).
+**Xong khi**: `docker compose up` trên máy sạch dựng được toàn bộ hệ thống và smoke test pass.
 
-Xong khi: `docker compose up` trên máy sạch cho ra hệ thống dùng được; smoke test pass.
+- [ ] P8-01 `deploy/docker-compose.yml` cho `web-chat`, `web-admin`, `api`, `embedding-service`, `postgres` (`pgvector`), `nginx`.
+- [ ] P8-02 `deploy/nginx.conf` mount từ compose: `proxy_buffering off`, `X-Accel-Buffering: no`, `proxy_pass http://api:8000;` (giữ `%2F`), timeout SSE phù hợp, ghi `X-Real-IP` tin cậy.
+- [ ] P8-03 Health check, thứ tự phụ thuộc, restart policy, volume DB, quy trình backup/restore và cập nhật `corpus_vX`.
+- [ ] P8-04 Smoke test `docker compose up` trên môi trường sạch.
 
-### P9 — Gia cố và phát hành
+---
 
-Mục tiêu: an toàn, ổn định, có chủ sở hữu vận hành.
+## P9 — Gia cố và phát hành
 
-Đầu ra:
-- Rà soát bảo mật: CSRF, cookie, rate limit, rò rỉ khoá, quyền admin.
-- Tải/thử nghiệm: đồng thời, hủy stream, mất kết nối, degraded mode.
-- Giám sát: trace, chi phí, tỉ lệ refusal/warning, latency.
-- Rà soát pháp lý nội dung + tuyên bố miễn trừ; kế hoạch cập nhật văn bản luật.
-- CI chạy test backend + frontend + build.
+**Xong khi**: Checklist bảo mật, tải, CI và vận hành hoàn tất.
 
-Xong khi: checklist phát hành hoàn tất; có người chịu trách nhiệm vận hành và lịch cập nhật dữ liệu.
+- [ ] P9-01 Rà soát bảo mật: cookie, CSRF, rate limit, RBAC, rò rỉ khoá/trace.
+- [ ] P9-02 Thử tải đồng thời, hủy stream giữa chừng, degraded mode (tắt embedding / tắt Jev).
+- [ ] P9-03 Thiết lập CI: `frontend` (`bun run test && bun run build`), `backend` (`uv run ruff check && uv run pytest`), và kiểm `corpus_v2/MANIFEST.sha256`.
+- [ ] P9-04 Rà soát tuyên bố miễn trừ pháp lý và lịch cập nhật văn bản mới từ vbpl.vn.
 
-## 4. Mốc
+---
 
-| Mốc | Gồm | Giá trị |
-|---|---|---|
-| M1 — Walking skeleton | P1 + P2 + P3 tối thiểu | Một câu hỏi đi hết pipeline với dữ liệu thật |
-| M2 — Sản phẩm dùng được | P3 đầy đủ + P4 | Guest và tài khoản hỏi đáp, có lưu lịch sử |
-| M3 — Vận hành được | P5 + P6 | Quản trị và tích hợp thật |
-| M4 — Phát hành | P7 + P8 + P9 | Có số liệu chất lượng, triển khai và gia cố |
+## Nợ kỹ thuật ngoài phạm vi v1 (Backlog)
 
-## 5. Rủi ro và câu hỏi mở
-
-- **Backend nằm ở đâu?** Nếu backend đã có ở repo khác, cần nhập vào đây hoặc ghi rõ đường dẫn; nếu chưa, P1 là việc lớn nhất.
-- **Spec gốc đã mất**: spec và các ticket cũ không còn trong repo. Hợp đồng hiện được suy ra từ code frontend; cần dựng lại spec/issue chuẩn để tránh lệch.
-- **Phụ lục QCVN 41 chưa được chunk**: 15.573 node annex không vào corpus, `51/2024/TT-BGTVT` chỉ có 2 chunk. Cần chunker phụ lục nếu muốn trả lời câu hỏi biển báo/vạch kẻ.
-- **Dữ liệu đóng băng 06/10/2026**: phải có quy trình cập nhật trước khi phục vụ người dùng thật.
-- **Chi phí và độ trễ model ngoài**: Jev + DeepSeek qua OpenRouter; cần theo dõi ngân sách và p95.
-
-## 6. Cách cập nhật
-
-- Đánh dấu tiến độ trong [TODO.md](TODO.md); roadmap chỉ đổi khi thêm/bớt phase hoặc đổi tiêu chí "xong".
-- Kết thúc mỗi phiên làm việc, ghi lại vào [HANDOFF.md](HANDOFF.md).
-- Quyết định kiến trúc mới phải thành ADR trong `docs/adr/` trước khi triển khai.
+- [ ] Xây chunker phụ lục để phủ QCVN 41 (`51/2024/TT-BGTVT`, 15.573 node annex — [ADR-0002](docs/adr/0002-consume-prebuilt-corpus-v2.md)).
+- [ ] Kiểm tra định kỳ hiệu lực văn bản nguồn sau mốc đóng băng `06/10/2026`.
