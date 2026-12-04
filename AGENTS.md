@@ -1,3 +1,8 @@
+## Tooling
+
+- **Python**: use `uv` for environments, dependencies, and command execution (`uv sync`, `uv add`, `uv run ...`). Do not use `pip`, `poetry`, or `conda` directly.
+- **Frontend / JS / TS**: use `bun` for installs, scripts, tests, and one-off binaries (`bun install`, `bun run ...`, `bun test`, `bunx ...`). Do not use `npm`, `yarn`, or `pnpm` directly.
+
 ## Project docs
 
 - `CONTEXT.md` — project orientation for agents: architecture, repo map, data, API/SSE contracts, invariants, commands.
