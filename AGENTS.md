@@ -1,3 +1,10 @@
+## Project docs
+
+- `CONTEXT.md` — project orientation for agents: architecture, repo map, data, API/SSE contracts, invariants, commands.
+- `ROADMAP.md` — phases and milestones toward completion.
+- `TODO.md` — actionable checklist by phase.
+- `HANDOFF.md` — end-of-session handoff; add a new entry each session.
+
 ## Agent skills
 
 ### Issue tracker
