@@ -37,6 +37,7 @@ Sửa sơ đồ pipeline còn sai (Qdrant / GPU nội bộ / từ chối toàn b
    - `CONTEXT.md` — ngữ cảnh, kiến trúc, bản đồ thư mục, corpus, hợp đồng API/SSE, bất biến, lệnh chạy.
    - `TODO.md` — checklist theo phase P1–P9 + việc kỹ thuật đã biết.
    - `HANDOFF.md` — file này.
+4. **Dọn tham chiếu chết**: bỏ các đường dẫn tới spec, cấu hình nginx và guide không tồn tại khỏi comment frontend và tài liệu; thay bằng mô tả không phụ thuộc tệp cụ thể.
 
 ### Đã kiểm chứng
 
@@ -47,7 +48,7 @@ Sửa sơ đồ pipeline còn sai (Qdrant / GPU nội bộ / từ chối toàn b
 
 ### Phát hiện quan trọng
 
-- **Backend chưa tồn tại trong repo.** Frontend tham chiếu `traffic_law_chatbot.api:create_app`, `deploy/nginx.conf`, `docs/guide/GUIDE_IMPECCABLE.md`, `.scratch/p4-answer-product/spec.md` — tất cả đều chưa có. Đây là việc lớn nhất của các phiên sau.
+- **Backend chưa tồn tại trong repo.** Frontend tham chiếu package `traffic_law_chatbot.api:create_app` nhưng backend, cấu hình triển khai và spec gốc đều chưa có. Đây là việc lớn nhất của các phiên sau.
 - Frontend hiện chạy được nhờ mock SSE (`frontend/dev/mock-sse.mjs`), không phải backend thật.
 - Corpus đóng băng 06/10/2026; phụ lục QCVN 41 chưa được chunk.
 

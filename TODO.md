@@ -107,7 +107,7 @@ Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 ## P8 — Triển khai
 
 - [ ] P8-01 `compose` cho chat, admin, API, ONNX, PostgreSQL/pgvector, nginx.
-- [ ] P8-02 `deploy/nginx.conf`: proxy SSE không đệm, timeout, ghi `X-Real-IP`.
+- [ ] P8-02 Cấu hình nginx mount từ compose: proxy SSE không đệm, timeout, ghi `X-Real-IP`.
 - [ ] P8-03 Health check, thứ tự phụ thuộc, restart policy.
 - [ ] P8-04 Volume DB, backup/restore, log.
 - [ ] P8-05 Quy trình cập nhật corpus: bundle mới + kiểm manifest + đóng dấu phiên bản.
@@ -125,6 +125,5 @@ Quy ước: `[ ]` chưa làm · `[~]` đang làm · `[x]` xong.
 ## Việc kỹ thuật đã biết, chưa xếp phase
 
 - [ ] Chunker phụ lục để phủ QCVN 41 (`51/2024/TT-BGTVT`, 15.573 node annex).
-- [ ] Dựng lại spec/issue gốc của frontend (`.scratch/p4-answer-product/spec.md` đã mất).
-- [ ] Bổ sung `docs/guide/GUIDE_IMPECCABLE.md` đang được `frontend/vite.config.ts` tham chiếu.
+- [ ] Dựng lại spec/issue gốc của frontend đã mất.
 - [ ] Kiểm tra định kỳ văn bản còn hiệu lực trên vbpl.vn trước khi phục vụ người dùng thật.

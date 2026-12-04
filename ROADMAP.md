@@ -14,10 +14,10 @@ Tài liệu liên quan: [ARCHITECTURE.md](ARCHITECTURE.md) · [CONTEXT.md](CONTE
 | Frontend chat + quản trị | Hoàn chỉnh phần giao diện, đang chạy bằng mock/API giả định | `frontend/src`, `frontend/dev/mock-sse.mjs`; 21 tệp test / 115 test pass, `npm run build` pass |
 | Backend (FastAPI + PostgreSQL/pgvector + LangGraph) | **Chưa có trong repo** | Không có `backend/`, `src/traffic_law_chatbot/`; frontend chỉ tham chiếu `traffic_law_chatbot.api:create_app` |
 | Dịch vụ embedding ONNX CPU | **Chưa có** | ADR-0001; chưa có mã dịch vụ |
-| Triển khai (compose, nginx, DB) | **Chưa có** | Chỉ có `frontend/Dockerfile`; `deploy/nginx.conf` được nhắc nhưng chưa tồn tại |
+| Triển khai (compose, nginx, DB) | **Chưa có** | Chỉ có `frontend/Dockerfile`; chưa có compose, cấu hình nginx hay hạ tầng DB |
 | CI/CD | **Chưa có** | Không có `.github/` |
 | Golden set + đánh giá chất lượng | **Chưa có trong repo** | ADR-0005/0006 nhắc golden set 100 câu nhưng chưa có artefact |
-| Spec/issue gốc của các phase trước | **Không còn trong repo** | Frontend tham chiếu `.scratch/p4-answer-product/spec.md`, ticket `p4-16`, `p9-02`; `.scratch/` không tồn tại |
+| Spec/issue gốc của các phase trước | **Không còn trong repo** | Frontend còn tham chiếu ticket cũ nhưng không có spec/issue đi kèm; hợp đồng hiện suy ra từ code frontend |
 
 Hệ quả: mọi việc còn lại đều phụ thuộc vào việc dựng backend và mang các hợp đồng API/SSE mà frontend đã định nghĩa vào backend thật.
 
@@ -129,7 +129,7 @@ Mục tiêu: một lệnh dựng được hệ thống.
 
 Đầu ra:
 - `compose` cho web chat, admin, API, ONNX, PostgreSQL/pgvector, nginx.
-- `deploy/nginx.conf`: proxy SSE không đệm, timeout phù hợp, `X-Real-IP` do nginx ghi.
+- Cấu hình nginx mount từ compose: proxy SSE không đệm, timeout phù hợp, `X-Real-IP` do nginx ghi.
 - Health check, volume DB, backup, log, biến môi trường mẫu.
 - Quy trình cập nhật corpus (bundle `corpus_vX` mới + đóng dấu phiên bản).
 
@@ -160,7 +160,7 @@ Xong khi: checklist phát hành hoàn tất; có người chịu trách nhiệm 
 ## 5. Rủi ro và câu hỏi mở
 
 - **Backend nằm ở đâu?** Nếu backend đã có ở repo khác, cần nhập vào đây hoặc ghi rõ đường dẫn; nếu chưa, P1 là việc lớn nhất.
-- **Spec gốc đã mất**: `.scratch/p4-answer-product/spec.md` và các ticket cũ không còn. Hợp đồng hiện được suy ra từ code frontend; cần dựng lại spec/issue chuẩn để tránh lệch.
+- **Spec gốc đã mất**: spec và các ticket cũ không còn trong repo. Hợp đồng hiện được suy ra từ code frontend; cần dựng lại spec/issue chuẩn để tránh lệch.
 - **Phụ lục QCVN 41 chưa được chunk**: 15.573 node annex không vào corpus, `51/2024/TT-BGTVT` chỉ có 2 chunk. Cần chunker phụ lục nếu muốn trả lời câu hỏi biển báo/vạch kẻ.
 - **Dữ liệu đóng băng 06/10/2026**: phải có quy trình cập nhật trước khi phục vụ người dùng thật.
 - **Chi phí và độ trễ model ngoài**: Jev + DeepSeek qua OpenRouter; cần theo dõi ngân sách và p95.

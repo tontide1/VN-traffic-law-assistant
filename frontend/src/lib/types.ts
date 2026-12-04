@@ -1,4 +1,4 @@
-// Kiểu payload theo "Bảng hợp đồng sự kiện SSE" (.scratch/p4-answer-product/spec.md, P4-16).
+// Kiểu payload của chuỗi sự kiện SSE trên `POST /api/chat`.
 
 export interface Chunk {
   n: number;
