@@ -5,15 +5,15 @@
 # Hai đích build từ **cùng** tầng `build` (vé p9/06): `chat` phục vụ `dist`, `admin` phục vụ
 # `dist-admin` (base `/admin/`). Compose dựng mỗi service bằng `target` riêng nên image chat
 # không mang asset quản trị.
-FROM node:24-alpine AS build
+FROM oven/bun:1-alpine AS build
 WORKDIR /app
 
-COPY package.json package-lock.json ./
-RUN npm ci
+COPY package.json bun.lock ./
+RUN bun install --frozen-lockfile
 
 COPY . ./
-# `npm run build` = tsc --noEmit + vite build (chat) + vite build --mode admin (dist-admin).
-RUN npm run build
+# `bun run build` = tsc --noEmit + vite build (chat) + vite build --mode admin (dist-admin).
+RUN bun run build
 
 FROM nginx:1.29-alpine AS chat
 COPY --from=build /app/dist /usr/share/nginx/html

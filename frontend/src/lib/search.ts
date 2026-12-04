@@ -1,6 +1,6 @@
 /** So khớp văn bản tiếng Việt không phân biệt dấu cho tìm kiếm phía client.
  *
- * Cùng phép biến đổi với `unaccent` ở PostgreSQL và `retrieval/fold.py` ở Python; lệch
+ * Cùng phép biến đổi với `replace(unaccent(lower(s)), 'đ', 'd')` ở PostgreSQL và hàm bỏ dấu phía backend (ADR-0004); lệch
  * một chỗ là kết quả của khách (lọc local) khác tài khoản (lọc server).
  */
 

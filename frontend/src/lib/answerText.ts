@@ -1,6 +1,6 @@
 import type { CheckError } from "./types";
 
-// Lớp 5 (ADR-0025): câu trả lời hiển thị như văn bản thuần. Chỉ `[n]` → chip, giữ xuống dòng / gạch đầu dòng.
+// Câu trả lời hiển thị như văn bản thuần: chỉ `[n]` → chip, giữ xuống dòng / gạch đầu dòng.
 // Module này chỉ tạo cấu trúc dữ liệu; component React render qua text node nên không có đường HTML.
 
 export type Seg =
@@ -145,7 +145,7 @@ export function displayOrder(text: string, nChunks: number): DisplayOrder {
 
 /**
  * Bản sao cho clipboard: đánh số lại theo số hiển thị để dán ra ngoài khớp những gì đang thấy;
- * `[n]` ngoài 1..N giữ nguyên chữ (đúng hợp đồng ADR-0025 lớp 5).
+ * `[n]` ngoài 1..N giữ nguyên chữ.
  */
 export function answerForCopy(text: string, nChunks: number): string {
   const { disp } = displayOrder(text, nChunks);

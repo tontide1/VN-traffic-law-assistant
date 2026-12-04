@@ -1,6 +1,6 @@
 // MOCK chỉ dùng khi dev/chụp màn hình: phát lại đúng chuỗi sự kiện theo "Bảng hợp đồng sự kiện SSE" (spec P4-16).
 // KHÔNG phải backend: nội dung chunk là dữ liệu minh hoạ, không dùng làm bằng chứng pháp lý.
-// Chạy: npm run mock   →   API_TARGET=http://127.0.0.1:8001 npm run dev
+// Chạy: bun run mock   →   API_TARGET=http://127.0.0.1:8001 bun run dev
 import http from "node:http";
 
 const PORT = Number(process.env.MOCK_PORT ?? 8001);
@@ -25,7 +25,7 @@ const WARN_TEXT = "Kết luận: Vượt đèn đỏ bằng xe máy bị phạt 
 const WARN_LOI = [{ kind: "con_so_khong_khop", sentence: 2, start: WARN_TEXT.indexOf("07 ngày"), end: WARN_TEXT.indexOf("07 ngày") + 7, text: "07 ngày" }];
 
 // Ca lỗ hổng số (chỉ để test hiển thị): 10 chunk, câu trả lời chỉ trích [5] [6] [8] ⇒ chip 1,2,4 nếu
-// render theo số nội bộ. Backend thật đánh `[n]` = thứ tự chunk trong bảng bằng chứng (turn.py).
+// render theo số nội bộ. Backend thật đánh `[n]` = thứ tự chunk trong bảng bằng chứng.
 const GAP_CHUNKS = [
   chunk(1, { dia_chi: "Điều 1 Nghị định 168/2024/NĐ-CP", dieu: "Điều 1", noi_dung: "Điều 1. Phạm vi điều chỉnh..." }),
   chunk(2, { dia_chi: "Điều 2 Nghị định 168/2024/NĐ-CP", dieu: "Điều 2", noi_dung: "Điều 2. Giải thích từ ngữ..." }),

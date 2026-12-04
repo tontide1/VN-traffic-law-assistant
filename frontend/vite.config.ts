@@ -8,7 +8,7 @@ import { resolve } from "node:path";
 const target = process.env.API_TARGET ?? "http://127.0.0.1:8000";
 
 // Cổng dev riêng của **ứng dụng quản trị** (8080 là web của compose chính, 58080 của lượt khác).
-// Dev chat giữ mặc định của vite (5173 — ADR-0008) để hai app
+// Dev chat giữ mặc định của vite (5173) để hai app
 // chạy song song được; ghim 58081 cho cả hai là chúng tranh nhau một cổng.
 const ADMIN_PORT = 58081;
 const apiProxy = { "/api": { target, changeOrigin: false } };

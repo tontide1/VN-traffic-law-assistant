@@ -2,7 +2,7 @@
 // vùng visualize: số liệu theo ngày đã gộp ở backend, không suy từ danh sách trace phân trang.
 import { call } from "./api";
 
-/** Đúng sáu value của `traces.status` (migration 002), thứ tự cố định. */
+/** Đúng sáu giá trị của `traces.status`, thứ tự cố định. */
 export const TRACE_STATUSES = [
   "answer",
   "answer_warning",

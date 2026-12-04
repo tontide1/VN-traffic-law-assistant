@@ -10,7 +10,7 @@ const chunk = (n: number, dieu: string): Chunk => ({
 const render = (text: string, loi: { kind: string; sentence: number; start: number; end: number; text: string }[] = []) =>
   renderToStaticMarkup(<AnswerView text={text} chunks={[chunk(1, "Điều 7"), chunk(2, "Điều 6")]} loi={loi} activeN={null} onCite={() => {}} />);
 
-describe("câu trả lời hiển thị như văn bản thuần (ADR-0025 lớp 5)", () => {
+describe("câu trả lời hiển thị như văn bản thuần", () => {
   it("HTML/markdown từ model bị escape, không thành thẻ", () => {
     const html = render('Kết luận: <img src=x onerror=alert(1)> **đậm** <script>x</script> [1]');
     expect(html).not.toContain("<img");

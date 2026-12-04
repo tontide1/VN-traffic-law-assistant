@@ -11,7 +11,7 @@ interface Props {
   streaming?: boolean;
 }
 
-// Chỉ render qua text node của React (tự escape): không có đường HTML/markdown từ đầu ra model (ADR-0025 lớp 5).
+// Chỉ render qua text node của React (tự escape): không có đường HTML/markdown từ đầu ra model.
 function Segs({ segs, ...p }: { segs: Seg[]; disp: Map<number, number> } & Omit<Props, "text" | "loi">) {
   return (
     <>

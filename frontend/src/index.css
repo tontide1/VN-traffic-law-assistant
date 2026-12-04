@@ -46,7 +46,7 @@ body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; back
   .bg-dot-grid { background-color: var(--paper); background-image: radial-gradient(var(--dot) 1.1px, transparent 1.1px); background-size: 22px 22px; }
   .status { @apply inline-flex items-center gap-1.5 text-[12px] font-semibold text-ink-soft whitespace-nowrap; }
   .status .dot { @apply w-1.5 h-1.5 rounded-full; background: #60A5FA; }
-  /* Câu trả lời: văn bản thuần, giữ xuống dòng; chỉ [n] thành chip (ADR-0025 lớp 5) */
+  /* Câu trả lời: văn bản thuần, giữ xuống dòng; chỉ [n] thành chip */
   .answer { font-size: 15px; line-height: 1.8; color: var(--ink-body); max-width: 72ch; overflow-wrap: anywhere; }
   .answer .para + .para, .answer .para + .bullets, .answer .bullets + .para { margin-top: 10px; }
   .answer .bullets { list-style: disc; padding-left: 20px; }

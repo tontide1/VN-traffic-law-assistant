@@ -5,12 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && npm run build:chat && npm run build:admin",
+    "build": "tsc --noEmit && bun run build:chat && bun run build:admin",
     "build:chat": "vite build",
     "build:admin": "vite build --mode admin",
     "preview": "vite preview",
     "test": "vitest run",
-    "mock": "node dev/mock-sse.mjs"
+    "mock": "bun dev/mock-sse.mjs"
   },
   "dependencies": {
     "lucide-react": "^1.58.0",
