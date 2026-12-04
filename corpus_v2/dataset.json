@@ -1,0 +1,45 @@
+{
+  "name": "vn-road-traffic-law-corpus",
+  "version": "2.0",
+  "built_at": "2026-12-04",
+  "downloaded_at": "2026-10-06",
+  "scope": "Pháp luật Việt Nam về trật tự, an toàn giao thông đường bộ và hoạt động đường bộ",
+  "counts": {
+    "documents": 50,
+    "documents_loaded": 38,
+    "documents_indexed": 28,
+    "provisions": 32040,
+    "chunks": 3190,
+    "relations": 4947,
+    "source_files": 65
+  },
+  "document_status": {
+    "in-force-amended": 15,
+    "in-force": 34,
+    "repealed": 1
+  },
+  "document_type": {
+    "nghi-dinh": 14,
+    "thong-tu": 22,
+    "vbhn": 11,
+    "luat": 3
+  },
+  "provision_status": {
+    "con_hieu_luc": 31181,
+    "bi_sua_doi": 821,
+    "bi_bai_bo": 38
+  },
+  "embedding": {
+    "model": "AITeamVN/Vietnamese_Embedding",
+    "dim": 1024,
+    "metric": "cosine",
+    "normalized": true,
+    "max_seq_length": 2048,
+    "rows": 3190,
+    "dtype": "float32",
+    "norm_min": 0.9999997615814209,
+    "norm_max": 1.000000238418579,
+    "chunk_id_matched": 3190,
+    "chunk_id_unmatched": 0
+  }
+}

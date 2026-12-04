@@ -1,0 +1,6 @@
+# Dữ liệu nặng: không commit (bundle ~188 MB, dùng MANIFEST.sha256 để kiểm toàn vẹn)
+sources/
+extracted/
+data/
+embeddings/
+provenance/

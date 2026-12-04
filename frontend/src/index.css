@@ -1,0 +1,167 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Token màu: sáng = v6 blue pastel; tối = cùng tỷ lệ 90/10 (nguồn: docs/mockup/src/shell.css). */
+:root {
+  --paper: #FAFCFE; --surface: #FFFFFF; --surface-2: #EEF4FB; --dot: #E3EBF6;
+  --ink: #0F172A; --ink-soft: #334155; --ink-mute: #475569; --ink-faint: #5B6B82; --ink-ghost: #7D8EA3; --ink-body: #1E293B;
+  --line: #CEDBEB; --line-2: #B4C6DF; --line-3: #94AFD2;
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-sm: 0 2px 6px rgba(15, 23, 42, 0.07), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-md: 0 10px 28px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.06);
+  --brand-50: #EFF5FE; --brand-100: #E1ECFC; --brand-200: #C9DDF9; --brand-400: #60A5FA; --brand-500: #3F86E5; --brand-600: #2F6BC0;
+  /* Bậc đậm nhất của brand: nền nút có chữ trắng (trắng trên --brand-400 chỉ 2.54:1, trên bậc này 6.76:1) và chữ nhấn trên nền sáng. */
+  --brand-700: #255AA8;
+  --cite-bg: #EAF2FE; --cite-line: #C5DBFA; --cite-text: #2A64B8;
+  /* Nền từ khoá khớp khi tìm kiếm: light đậm hơn --brand-100 để `mark` nổi trên nền --paper. */
+  --mark-bg: #BFD9FA;
+  --warn-bg: #FFFBEB; --warn-line: #FCD34D; --warn-title: #92400E; --warn-text: #9A5B06;
+  --ok: #15803D; --err: #B42318; --err-bg: #FEF2F2;
+  /* Màu trạng thái của trace, dùng cho dữ liệu biểu đồ quản trị và badge KPI. Một khoá cho mỗi value của `traces.status`. */
+  --st-answer: #2563EB; --st-warning: #B45309; --st-refusal: #64748B; --st-xa-giao: #0F766E; --st-error: #B42318; --st-budget: #7C3AED;
+}
+[data-theme="dark"] {
+  --paper: #0F1520; --surface: #161D2A; --surface-2: #1F293B; --dot: #1E2735;
+  --ink: #F8FAFC; --ink-soft: #DCE6F2; --ink-mute: #BAC8DB; --ink-faint: #98A9C2; --ink-ghost: #7386A1; --ink-body: #EDF2F7;
+  --line: #33435C; --line-2: #465B7A; --line-3: #5E779C;
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --brand-50: #1D314F; --brand-100: #233B5F; --brand-200: #2F4F80; --brand-400: #60A5FA; --brand-500: #7DB5FB; --brand-600: #93C2FC; --brand-700: #2F6BC0;
+  --cite-bg: #1B2D49; --cite-line: #325282; --cite-text: #93C2FC;
+  /* Dark: sáng hơn --brand-100 (233B5F) nhưng vẫn tối hơn --ink để chữ --ink đọc được. */
+  --mark-bg: #2E4C77;
+  --warn-bg: #2B2210; --warn-line: #6E5419; --warn-title: #FCD34D; --warn-text: #F0C95A;
+  --ok: #4ADE80; --err: #F87171; --err-bg: #321B22;
+  --st-answer: #60A5FA; --st-warning: #FBBF24; --st-refusal: #94A3B8; --st-xa-giao: #2DD4BF; --st-error: #F87171; --st-budget: #A78BFA;
+}
+
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; }
+body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; background: var(--paper); color: var(--ink-soft); -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; overflow-x: hidden; }
+
+@layer components {
+  .code { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: .92em; letter-spacing: -.01em; }
+  .bg-dot-grid { background-color: var(--paper); background-image: radial-gradient(var(--dot) 1.1px, transparent 1.1px); background-size: 22px 22px; }
+  .status { @apply inline-flex items-center gap-1.5 text-[12px] font-semibold text-ink-soft whitespace-nowrap; }
+  .status .dot { @apply w-1.5 h-1.5 rounded-full; background: #60A5FA; }
+  /* Câu trả lời: văn bản thuần, giữ xuống dòng; chỉ [n] thành chip (ADR-0025 lớp 5) */
+  .answer { font-size: 15px; line-height: 1.8; color: var(--ink-body); max-width: 72ch; overflow-wrap: anywhere; }
+  .answer .para + .para, .answer .para + .bullets, .answer .bullets + .para { margin-top: 10px; }
+  .answer .bullets { list-style: disc; padding-left: 20px; }
+  .answer .bullets li + li { margin-top: 6px; }
+  /* margin phải 0: nếu có 2px thì dấu chấm ngay sau chip ([n].) hở ra thành khoảng trắng lạc chỗ. */
+  /* 24px: chip vừa đọc vừa là nút mở panel nên không được thấp hơn sàn vùng bấm. */
+  .cite { display: inline-flex; align-items: center; gap: 4px; vertical-align: 2px; margin: 0 0 0 2px; padding: 0 8px; height: 24px; border-radius: 4px; background: var(--cite-bg); border: 1px solid var(--cite-line); color: var(--cite-text); font-size: 12px; font-weight: 600; line-height: 1; white-space: nowrap; }
+  .cite .n { font-weight: 800; }
+  .cite.is-active { background: var(--brand-700); border-color: var(--brand-700); color: #fff; }
+  .num-warn { background: var(--warn-bg); padding: 0 3px; border-radius: 3px; color: var(--warn-title); font-weight: 700; text-decoration: underline dotted var(--warn-line); text-underline-offset: 3px; }
+  .hl { background: var(--cite-bg); border: 1px solid var(--cite-line); border-radius: 12px; padding: 10px 12px; color: var(--ink); }
+  /* Ghi chú dưới composer trang chủ: câu về AI đứng trên, phần pháp lý + dữ liệu xuống dưới. */
+  .home-note { display: flex; flex-direction: column; align-items: center; gap: 2px; margin-top: 24px; text-align: center; }
+  .home-note .claim { font-size: 13px; font-weight: 600; color: var(--ink-soft); }
+  .home-note .facts { max-width: 56ch; font-size: 13px; line-height: 1.55; color: var(--ink-soft); }
+  /* Câu hỏi mẫu trang chủ: danh sách phẳng, viền chỉ hiện khi rê. Bản chip cuộn dòng làm chip
+     thứ 3 rớt xuống một mình ở 1280–1920px (probe bắt), nên giữ một câu một dòng. */
+  .home-suggest { display: flex; flex-direction: column; gap: 2px; width: 100%; margin-top: 24px; }
+  .home-suggest .qrow { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 12px; border: 0; border-radius: 10px; background: transparent; color: var(--ink-soft); font-family: inherit; font-size: 14px; font-weight: 500; line-height: 1.35; text-align: left; cursor: pointer; transition: background-color 140ms ease, color 140ms ease; }
+  .home-suggest .qrow:hover { background: var(--surface-2); color: var(--ink); }
+  .home-suggest .qrow:focus-visible { outline: 2px solid var(--brand-400); outline-offset: 2px; }
+  .home-suggest .qrow:disabled { opacity: .6; cursor: not-allowed; }
+  .home-suggest .qtext { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Tên sản phẩm ở sidebar: một dòng, ellipsis khi thiếu chỗ (bản cũ xuống hai dòng bằng <br>). */
+  .sidebar-brand { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-family: inherit; font-size: 14px; font-weight: 700; line-height: 1.3; letter-spacing: -0.015em; }
+  /* Chat sidebar dùng 16px; admin dùng chung 14px (sidebar 240px, ellipsis khi thiếu chỗ). */
+  .sidebar-brand-lg { font-size: 16px; line-height: 1.25; }
+  /* Hàng "Cuộc trò chuyện mới" + nút tìm kiếm chung một khối; tìm kiếm mở ô nhập tại chỗ
+     trong cùng khối nên nút là một segment của nút chính (nền trong suốt, vạch ngăn trắng). */
+  .new-chat-row { display: flex; align-items: stretch; width: 100%; height: 40px; border: 1.2px solid var(--brand-700); border-radius: 12px; background: var(--brand-700); overflow: hidden; box-shadow: var(--shadow-xs); }
+  .new-chat-btn { display: flex; align-items: center; justify-content: flex-start; gap: 8px; flex: 1; min-width: 0; padding: 0 14px 0 11px; border: 0; background: transparent; color: #fff; font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .new-chat-btn:focus-visible { outline: 2px solid var(--brand-600); outline-offset: -4px; }
+  .new-chat-search { display: inline-flex; }
+  .new-chat-search-btn { display: inline-flex; align-items: center; justify-content: center; width: 40px; border: 0; border-left: 1.2px solid rgba(255, 255, 255, 0.35); background: transparent; color: #fff; cursor: pointer; }
+  .new-chat-search-btn:hover { background: rgba(255, 255, 255, 0.12); }
+  .new-chat-search-btn:focus-visible { outline: 2px solid var(--brand-600); outline-offset: -4px; }
+  /* Placeholder là chữ để đọc: --ink-ghost chỉ 1.92:1 trên nền sáng nên rơi vào hàng mờ không đọc được. */
+  textarea::placeholder, input::placeholder { color: var(--ink-mute); opacity: 1; }
+  /* Vòng focus mặc định cho control chưa tự khai báo: trước đây chỉ 3 chỗ có ring riêng, còn lại rơi về outline 1px đen của trình duyệt. */
+  :where(button, a[href], [role="button"], [role="tab"], summary):focus-visible { outline: 2px solid var(--brand-400); outline-offset: 2px; }
+  .skeleton { background: var(--line); border-radius: 6px; animation: pulse-soft 1.6s infinite ease-in-out; }
+
+  /* Hoạt ảnh con trỏ nhấp nháy khi chatbot đang sinh câu trả lời */
+  .streaming-cursor {
+    display: inline-block;
+    width: 2px;
+    height: 1.15em;
+    vertical-align: -0.15em;
+    margin-left: 3px;
+    background-color: var(--brand-500);
+    border-radius: 1px;
+    animation: cursor-blink 0.75s infinite cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  /* Hoạt ảnh trượt nhẹ từ dưới lên kèm fade cho khối kết quả và căn cứ pháp lý */
+  .animate-slide-up {
+    animation: slideUpFade 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  /* Hoạt ảnh trượt xuống cho danh sách bằng chứng khi tìm thấy */
+  .animate-slide-down {
+    animation: slideDownFade 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  /* Hoạt ảnh nảy nhẹ (pop-in) cho icon hoàn tất bước */
+  .animate-pop-in {
+    animation: popIn 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  /* Hoạt ảnh scrim mờ dần */
+  .animate-scrim {
+    animation: fadeIn 300ms ease-out both;
+  }
+
+  /* Hoạt ảnh panel sheet trượt từ đáy (mobile/tablet <= 1183px) */
+  .animate-sheet-up {
+    animation: sheetUp 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  /* Hoạt ảnh panel cột trượt từ mép phải (desktop >= 1184px) */
+  .animate-panel-in {
+    animation: panelIn 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  /* Hoạt ảnh bung thanh bookmark câu hỏi bên phải khung chat */
+  .animate-bookmark-panel {
+    transform-origin: right center;
+    animation: bookmarkPanelIn 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .animate-bookmark-item {
+    animation: bookmarkItemIn 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+}
+
+@keyframes pulse-soft { 0%, 100% { opacity: 1 } 50% { opacity: .55 } }
+@keyframes cursor-blink { 0%, 100% { opacity: 1; transform: scaleY(1); } 50% { opacity: 0.1; transform: scaleY(0.7); } }
+@keyframes slideUpFade { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes slideDownFade { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes popIn { 0% { transform: scale(0.4); opacity: 0; } 70% { transform: scale(1.18); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sheetUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes panelIn { from { transform: translateX(28px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+@keyframes bookmarkPanelIn { from { opacity: 0; transform: translateX(10px) scaleX(0.92); } to { opacity: 1; transform: translateX(0) scaleX(1); } }
+@keyframes bookmarkItemIn { from { opacity: 0; transform: translateX(8px); } to { opacity: 1; transform: translateX(0); } }
+
+/* Chuyển theme light/dark: wipe tròn từ điểm bấm (View Transitions API) thay vì để từng
+   phần tử fade màu riêng (nguồn chớp trắng). Snapshot cũ tắt ngay, snapshot mới mở dần. */
+::view-transition-old(root) { animation: none; }
+::view-transition-new(root) {
+  animation: theme-wipe 480ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  clip-path: circle(0px at var(--vt-x, 50%) var(--vt-y, 0%));
+}
+@keyframes theme-wipe {
+  to { clip-path: circle(var(--vt-r, 150vmax) at var(--vt-x, 50%) var(--vt-y, 0%)); }
+}
+/* Tắt transition màu riêng lẻ trong lúc wipe: mọi phần tử đổi ngay theo token mới. */
+.vt-off, .vt-off *, .vt-off *::before, .vt-off *::after { transition: none !important; }

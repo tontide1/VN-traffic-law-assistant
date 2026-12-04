@@ -1,0 +1,15 @@
+# Enforce Dual-Session Auth, AEAD Settings Encryption, and Atomic Budget Reservation
+
+We separate user authentication (`path=/`) from administrative authentication (`path=/api/admin`, 8-hour TTL) using server-side SHA-256 hashed session tokens in `HttpOnly; SameSite=Lax; Secure` (HTTPS) cookies, hash passwords with Argon2id under explicit IP/email and concurrency rate limits, encrypt dynamic OpenRouter keys with AEAD (`AES-256-GCM` or `Fernet`) keyed by `SETTINGS_KEY`, and guard daily monetary spend via atomic PostgreSQL soft-reservation evaluated in `Asia/Ho_Chi_Minh` before any external model call (including Input Gate Jev/analyzer).
+
+## Considered Options
+
+- **Stateless JWTs + check-then-act `SUM(cost_usd)` budget query**: Simpler initially, but cannot revoke sessions instantly on account lock/password change, and suffers race conditions allowing concurrent turns to overshoot daily spend caps.
+
+## Consequences
+
+- **Session revocation & role safety**: Locking an account or resetting/changing a password immediately invalidates active sessions (preserving only the caller's own session on self password change). Downgrading an admin role returns HTTP `403` on `GET /api/admin/session` so the Admin SPA renders its revoked-permission notice. `POST /api/admin/accounts/{id}/admin` accepts both `{ is_admin }` and `{ role }`, restricts `super_admin` grants to existing `super_admin`s, prevents demoting/deleting the last `super_admin`, and bootstraps the first `super_admin` solely via CLI/env (never hardcoded).
+- **CSRF & proxy trust**: Mutating `/api/admin/*` routes require `X-Requested-With: XMLHttpRequest` plus same-origin `Origin`/`Referer` validation; mutating `/api/*` chat/auth routes enforce `SameSite=Lax` plus `Origin`/`Referer`. Guest hourly IP quotas and login rate limits trust only Nginx-overwritten `X-Real-IP` (`$remote_addr`), never raw `X-Forwarded-For`.
+- **Quotas & input caps**: Over-length questions (> 500 chars) return an SSE `refusal` event (`reason = "vuot_tran_do_dai"`), never HTTP 400/422 (which the frontend maps to connection loss). Both guest hourly IP limits and per-account daily limits return HTTP `429` with `code = "vuot_han_muc"`, distinct from concurrency saturation (`429`, `code = "he_thong_ban"`).
+- **Settings resilience**: If `SETTINGS_KEY` is missing or decryption fails after key change, startup does not crash; `/api/admin/settings/openrouter-key` reports `settings_ready: false` / `decrypt_failed: true` and falls back to `OPENROUTER_API_KEY` from the environment (`env_fallback: true`) while never logging plaintext keys.
+- **Conversation & trace hygiene**: Deleting an account retains anonymized `traces` (`account_id = NULL`) and deletes conversations; `purge_questions=true` additionally wipes `cau_hoi` and raw question strings inside `traces.detail`. Authenticated turns read up to 6 prior turns from PostgreSQL by `conversation_id` (ignoring client `history`) and persist the full SSE tuple list (including `done`) in `payload.events` for deterministic replay.
