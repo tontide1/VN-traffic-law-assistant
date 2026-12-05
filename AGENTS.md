@@ -18,6 +18,7 @@ Không tự ý thay đổi nếu chưa có ADR mới trong `docs/adr/`:
 - **Stack**: FastAPI + async `psycopg` + PostgreSQL/`pgvector` (quét cosine chính xác) + BM25 `stdlib` trong RAM + **LangGraph** (chỉ điều phối state-graph, không dùng wrapper nặng của LangChain).
 - **Models**: `AITeamVN/Vietnamese_Embedding` (CPU ONNX `/v1/embeddings`, CLS pooling + L2 normalize), `typesafe/jev-1.14` (OpenRouter `/api/alpha/decisions` cho Input Gate + rerank), `deepseek/deepseek-v4.1-flash` (OpenRouter cho generator + rewriter có điều kiện; cấu hình tường minh `reasoning`).
 - **Hợp đồng**: Giữ nguyên 100% hợp đồng HTTP/SSE mà `frontend/` đang tiêu thụ; coi `corpus_v2/` là dữ liệu chỉ đọc.
+- **Nền tảng backend v1** ([ADR-0009](docs/adr/0009-backend-v1-foundations.md)): Python `3.13`; Alembic chỉ viết SQL thuần (không ORM); test DB trên PostgreSQL thật (`pgvector/pgvector:0.8.7-pg17`, không skip khi thiếu DB); provider ngoài test bằng Fake qua port + `respx` + marker `live` (CI không gọi mạng); tham số hành vi ở `backend/config/pipeline.toml`, env chỉ giữ bí mật/hạ tầng/quota/ngân sách; 1 process uvicorn, không Redis.
 
 ## Chỉ dẫn tài liệu (Context Pointers)
 

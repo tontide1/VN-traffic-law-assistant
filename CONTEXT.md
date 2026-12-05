@@ -2,7 +2,7 @@
 
 Tài liệu tham chiếu vận hành cho AI agent: trạng thái repo, bản đồ monorepo, lưu ý dữ liệu `corpus_v2`, hợp đồng HTTP/SSE mà `frontend/` đang tiêu thụ, và lệnh chạy chuẩn. Cập nhật lần cuối: 2026-12-05.
 
-- Thiết kế hai làn, bất biến hệ thống và danh sách 8 ADR: xem [ARCHITECTURE.md](ARCHITECTURE.md) và [docs/adr/](docs/adr/).
+- Thiết kế hai làn, bất biến hệ thống và danh sách 9 ADR: xem [ARCHITECTURE.md](ARCHITECTURE.md) và [docs/adr/](docs/adr/).
 - Từ điển thuật ngữ miền: xem [GLOSSARY.md](GLOSSARY.md).
 - Lộ trình và checklist triển khai: xem [ROADMAP.md](ROADMAP.md).
 
@@ -14,7 +14,7 @@ Tài liệu tham chiếu vận hành cho AI agent: trạng thái repo, bản đ�
 | Sơ đồ pipeline | `RAG-PIPELINE.svg`, `RAG-PIPELINE.png` | Hoàn chỉnh (đã khớp pgvector / ONNX CPU / kiểm trích dẫn phân tầng) |
 | Corpus đóng băng | `corpus_v2/` | Hoàn chỉnh, xác minh bằng `MANIFEST.sha256` (chỉ đọc) |
 | Frontend Chat + Admin SPA | `frontend/` | Hoàn chỉnh, 21 tệp / 115 test pass, build pass |
-| Backend FastAPI + PG/pgvector + LangGraph | `backend/` (`traffic_law_chatbot`) | **Chưa khởi tạo (P1)** |
+| Backend FastAPI + PG/pgvector + LangGraph | `backend/` (`traffic_law_chatbot`) | Đã khởi tạo (P1: khung FastAPI, cấu hình, migration pgvector, /api/documents*) |
 | Dịch vụ embedding ONNX CPU | `embedding-service/` | **Chưa khởi tạo (P2)** |
 | Triển khai (compose, nginx) | `deploy/` | **Chưa khởi tạo (P8)** |
 | Golden set 100 câu & eval harness | `backend/eval/` | **Chưa khởi tạo (P7)** |
@@ -31,13 +31,14 @@ Tài liệu tham chiếu vận hành cho AI agent: trạng thái repo, bản đ�
 ├── .env.example               # Danh sách biến môi trường chuẩn
 ├── RAG-PIPELINE.svg/.png      # Sơ đồ đường ống
 ├── docs/
-│   ├── adr/                   # 8 quyết định kiến trúc (0001–0008)
+│   ├── adr/                   # 9 quyết định kiến trúc (0001–0009)
 │   └── agents/                # Quy ước domain docs và issue tracker cục bộ
 ├── corpus_v2/                 # Kho dữ liệu đóng băng (chỉ đọc)
 ├── frontend/                  # React + Vite + Tailwind (Chat + Admin SPA)
 ├── backend/                   # (P1+) Python package quản lý bằng uv
 │   ├── pyproject.toml
-│   ├── migrations/            # SQL migrations (corpus, bảng tra cứu ADR-0007, nghiệp vụ/auth/traces)
+│   ├── config/pipeline.toml   # Tham số hành vi/tinh chỉnh (ADR-0009); env chỉ giữ bí mật/hạ tầng/quota/ngân sách
+│   ├── migrations/            # Alembic, SQL thuần qua op.execute (corpus, bảng tra cứu ADR-0007, nghiệp vụ/auth/traces)
 │   ├── src/traffic_law_chatbot/
 │   │   ├── api/               # create_app(), routers HTTP/SSE, tách schema wire tiếng Việt khỏi domain
 │   │   ├── config.py          # Đọc biến môi trường khớp .env.example
@@ -47,7 +48,7 @@ Tài liệu tham chiếu vận hành cho AI agent: trạng thái repo, bản đ�
 │   │   ├── providers/         # DecisionClient (Jev + fallback), LLM client (DeepSeek), Embedding client
 │   │   ├── pipeline/          # Đồ thị trạng thái LangGraph + CitationCheck tất định (ADR-0003, ADR-0004)
 │   │   └── security/          # Argon2id, dual-cookie sessions, CSRF, hạn mức, AEAD SETTINGS_KEY (ADR-0008)
-│   ├── tests/                 # Test hợp đồng & ranh giới hệ thống (pytest)
+│   ├── tests/                 # Test hợp đồng & ranh giới hệ thống (pytest); Fake provider + fixtures/openrouter/ (ADR-0009)
 │   └── eval/                  # (P7) Golden set 100 câu + harness 13 metrics
 ├── embedding-service/         # (P2+) FastAPI + ONNX Runtime CPU (/v1/embeddings)
 └── deploy/                    # (P8+) docker-compose.yml + nginx.conf
@@ -105,6 +106,9 @@ Chỉ mục tệp hợp đồng gốc phía client (đọc trực tiếp tệp t
 
 Định nghĩa kiểu chuẩn: [frontend/src/lib/types.ts](frontend/src/lib/types.ts).
 
+- **Request body** (`ChatBody` trong [frontend/src/lib/sse.ts](frontend/src/lib/sse.ts)): `{ question: string, history: [string, string][], conversation_id?: number }`. User đăng nhập: bỏ qua `history` từ client, lấy 6 lượt trước từ PostgreSQL; guest: dùng `history` (lịch sử guest nằm ở `localStorage`, xem [frontend/src/lib/history.ts](frontend/src/lib/history.ts)).
+- Lỗi trước khi mở stream (quota, đồng thời) trả HTTP JSON `{ detail, code }`; sau khi stream đã mở thì chỉ dùng event SSE.
+
 | Event | Payload chính |
 |---|---|
 | `analyzing` | `{}` |
@@ -118,8 +122,9 @@ Chỉ mục tệp hợp đồng gốc phía client (đọc trực tiếp tệp t
 | `done` | `{ status, trace_id, conversation_id? }` |
 
 - `DoneStatus`: `answer` | `answer_warning` | `refusal` | `xa_giao` | `error` | `budget`.
+- Hết ngân sách ngày (Budget Guard) phát event `refusal` với `status: "budget"` (`RefusalStatus = "refusal" | "budget"`), rồi `done.status = "budget"`.
 - `Chunk` (14 trường): `n, chunk_id, dia_chi, noi_dung, doc_id, so_hieu, loai_van_ban, nhan, dieu, khoan, diem, hieu_luc, ngay_hieu_luc, ghi_chu`.
-- `CheckError`: `kind, sentence, start, end, text`. **Gotcha offset UTF-16** ([ADR-0003](docs/adr/0003-tiered-citation-check-policy.md)): backend phải chuẩn hoá `\r\n` → `\n` và loại ký tự ngoài BMP (emoji) trước khi tính `start`/`end` để chỉ số ký tự Python khớp 100% với `String.prototype.slice` của JavaScript.
+- `CheckError`: `kind, sentence, start, end, text`. `kind` thuộc tầng cảnh báo (`con_so_khong_khop`, `con_so_khong_trich_dan`) xuất hiện trong `answer.loi`; `trich_dan_ngoai_bang_chung`, `cau_khong_trich_dan` chỉ xuất hiện trong `generating.loi` khi sinh lại (sau lần sinh lại vẫn còn thì thành `refusal`). **Gotcha offset UTF-16** ([ADR-0003](docs/adr/0003-tiered-citation-check-policy.md)): backend phải chuẩn hoá `\r\n` → `\n` và loại ký tự ngoài BMP (emoji) trước khi tính `start`/`end` để chỉ số ký tự Python khớp 100% với `String.prototype.slice` của JavaScript.
 - **Gotcha `refusal`**: frontend bỏ qua `refusal.text` và chỉ map `vuot_tran_do_dai`, `khong_dat_cong`, `injection` (các mã khác hiện như ngoài phạm vi). Tra cứu lịch sử điều khoản đã bãi bỏ phải trả qua event `answer`, không dùng `refusal`.
 - **Hiển thị plain-text**: `answer.text` không dùng Markdown/HTML; chỉ dùng `Kết luận:`, `Chi tiết:`, gạch đầu dòng `-`, và `[n]`. Chỉ gửi `answer` một lần sau khi qua `Citation Check`.
 
@@ -142,5 +147,11 @@ cd corpus_v2 && sha256sum -c MANIFEST.sha256
 cd backend
 uv run uvicorn --factory traffic_law_chatbot.api:create_app --reload
 uv run ruff check
-uv run pytest
+uv run pytest                    # mặc định -m "not live"; cần TEST_DATABASE_URL (PG từ deploy/docker-compose.dev.yml)
+uv run pytest -m live            # tuỳ chọn, gọi OpenRouter thật, cần OPENROUTER_API_KEY
 ```
+
+Quy ước kiểm thử và cấu hình theo [ADR-0009](docs/adr/0009-backend-v1-foundations.md):
+- **Test PostgreSQL**: dùng image `pgvector/pgvector:0.8.7-pg17` (`deploy/docker-compose.dev.yml`); fixture phiên tạo DB sạch từ `TEST_DATABASE_URL` → `alembic upgrade head` → drop khi xong; thiếu `TEST_DATABASE_URL` phải báo lỗi (không `skip`).
+- **Test provider ngoài (3 lớp)**: (1) Port `Protocol` (`DecisionClient`, `LLMClient`, `EmbeddingClient`) + bản Fake tất định tiêm qua `create_app(...)`; (2) test HTTP adapter bằng `respx` với fixture đã lọc bí mật ở `backend/tests/fixtures/openrouter/`; (3) `@pytest.mark.live` loại khỏi mặc định và CI.
+- **Cấu hình**: biến env khớp `.env.example`; tham số hành vi/ablation nằm trong `backend/config/pipeline.toml` (`PIPELINE_CONFIG`); hằng số hợp đồng khoá trong code.

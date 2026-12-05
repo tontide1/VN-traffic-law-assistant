@@ -25,7 +25,7 @@ API_TARGET=http://127.0.0.1:8001 bun run dev
 ## Tài liệu
 
 - [AGENTS.md](AGENTS.md) — Điểm vào, tooling và ràng buộc cho AI agent.
-- [ARCHITECTURE.md](ARCHITECTURE.md) — Kiến trúc hai làn, bất biến hệ thống, mục lục 8 ADR ([docs/adr/](docs/adr/)).
+- [ARCHITECTURE.md](ARCHITECTURE.md) — Kiến trúc hai làn, bất biến hệ thống, mục lục 9 ADR ([docs/adr/](docs/adr/)).
 - [GLOSSARY.md](GLOSSARY.md) — Từ điển thuật ngữ miền.
 - [CONTEXT.md](CONTEXT.md) — Bản đồ monorepo, lưu ý `corpus_v2`, hợp đồng HTTP/SSE và lệnh chạy.
 - [ROADMAP.md](ROADMAP.md) — Lộ trình M0–M4 và checklist triển khai P0–P9.

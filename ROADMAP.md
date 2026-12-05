@@ -10,7 +10,7 @@ Tài liệu tham chiếu: [AGENTS.md](AGENTS.md) · [ARCHITECTURE.md](ARCHITECTU
 
 | Mốc | Gồm | Giá trị kiểm chứng |
 |---|---|---|
-| **M0 — Nền tảng** | P0 | Kiến trúc, 8 ADR, `corpus_v2`, Frontend Chat + Admin pass test/build (đã đạt) |
+| **M0 — Nền tảng** | P0 | Kiến trúc, 9 ADR, `corpus_v2`, Frontend Chat + Admin pass test/build (đã đạt) |
 | **M1 — Walking skeleton** | Spikes + P1 + P2 + P3 | Một câu hỏi đi hết pipeline RAG thật qua `/api/chat` SSE + kiểm trích dẫn |
 | **M2 — Sản phẩm dùng được** | P4 | Auth, hội thoại lưu/replay, hạn mức, Budget Guard nguyên tử, feedback & báo lỗi |
 | **M3 — Vận hành được** | P5 + P6 | Admin SPA chạy backend thật, E2E sạch không mock |
@@ -20,7 +20,7 @@ Tài liệu tham chiếu: [AGENTS.md](AGENTS.md) · [ARCHITECTURE.md](ARCHITECTU
 
 ## P0 — Nền tảng tài liệu, dữ liệu và giao diện (ĐÃ XONG)
 
-- [x] P0-01 Kiến trúc hệ thống, từ điển miền, 8 ADR (`ARCHITECTURE.md`, `GLOSSARY.md`, `docs/adr/0001-0008`).
+- [x] P0-01 Kiến trúc hệ thống, từ điển miền, 9 ADR (`ARCHITECTURE.md`, `GLOSSARY.md`, `docs/adr/0001-0009`).
 - [x] P0-02 Sơ đồ pipeline khớp thiết kế cuối (`RAG-PIPELINE.svg`, `RAG-PIPELINE.png`).
 - [x] P0-03 Corpus v2 đóng gói và kiểm toàn vẹn (`cd corpus_v2 && sha256sum -c MANIFEST.sha256` pass).
 - [x] P0-04 Frontend Chat + Admin SPA (`cd frontend && bun run test && bun run build` → 21 tệp / 115 test pass).
@@ -30,10 +30,12 @@ Tài liệu tham chiếu: [AGENTS.md](AGENTS.md) · [ARCHITECTURE.md](ARCHITECTU
 
 ## Spikes — Kiểm chứng kỹ thuật trước khi dựng đầy đủ
 
-Chạy nhanh trước hoặc song song P1 để khoá rủi ro ngoại vi trước khi viết code sản phẩm:
+Chạy nhanh trước hoặc song song P1 để khoá rủi ro ngoại vi trước khi viết code sản phẩm. Phụ thuộc theo [ADR-0009](docs/adr/0009-backend-v1-foundations.md): **S-01 chặn P2-06 và nhánh dense của P3-04**; **S-02 chặn P3-02, P3-05, P3-07**. P1 và phần còn lại của P2 không bị chặn.
 
-- [ ] S-01 **Spike A (ONNX Embedding)**: Tải `AITeamVN/Vietnamese_Embedding` `/onnx`, chạy CLS pooling + L2 normalize trên CPU (FP32 vs dynamic INT8), xác minh `cosine >= 0.995` (min/p01) so với `corpus_v2/embeddings/chunks.npy`, đo p95 dưới 4 request đồng thời ([ADR-0001](docs/adr/0001-onnx-openai-embedding-service.md)).
-- [ ] S-02 **Spike B (OpenRouter Models)**: Kiểm chứng `POST /api/alpha/decisions` cho `typesafe/jev-1.14` (Input Gate `Choice`/`Noul`, rerank `Score` 20-in-1 vs 4×5 song song, `usage.cost`, latency) và `deepseek/deepseek-v4.1-flash` (`reasoning: false` vs `effort: "low"`, tuân thủ plain-text rubric) ([ADR-0005](docs/adr/0005-jev-decision-model-and-analyzer-split.md)).
+- [x] S-01 **Spike A (ONNX Embedding)**: Tải `AITeamVN/Vietnamese_Embedding` `/onnx`, chạy CLS pooling + L2 normalize trên CPU (FP32 vs dynamic INT8), xác minh `cosine >= 0.995` (min/p01) so với `corpus_v2/embeddings/chunks.npy`, đo p95 dưới 4 request đồng thời ([ADR-0001](docs/adr/0001-onnx-openai-embedding-service.md)).
+  > **Đã kiểm chứng (2026-12-05)**: Chốt **FP32** từ `/onnx` có sẵn (rev `dea33aa1ab339f38d66ae0a40e6c40e0a9249568`), `min = 0.99975` / `p01 = 0.99999` trên toàn bộ 3.190 chunk; **loại dynamic INT8** (trượt cổng `0.995`, mất ~6% `recall@10`); `intra_op=4 / inter_op=1`, RSS đỉnh `1.699 MB`, p95 đồng thời `1.99s` (`embedding.timeout_seconds = 5.0`).
+- [x] S-02 **Spike B (OpenRouter Models)**: Kiểm chứng `POST /api/alpha/decisions` cho `typesafe/jev-1.14` (Input Gate `Choice`/`Noul` `55/55`, p95 `1.22s`, rerank `20-in-1` Spearman `0.991–0.994`, `$0.000494`/lượt) và `deepseek/deepseek-v4.1-flash` (rewriter tắt reasoning `15/15`, generator `effort="low"` `10/10` rubric) ([ADR-0005](docs/adr/0005-jev-decision-model-and-analyzer-split.md)).
+  > **Đã kiểm chứng (2026-12-05)**: `ADR-0005` đã cập nhật, 10 fixture đã lọc bí mật tại `backend/tests/fixtures/openrouter/`, đã chốt `pipeline.toml` (`rerank.batch_size=20`, `rerank.timeout_seconds=3.0`, `generator.reasoning_effort="low"`, `generator.timeout_seconds=8.0`, `turn.deadline_seconds=25.0`, `budget.turn_cost_reserve_usd=0.005`).
 
 ---
 
@@ -41,13 +43,15 @@ Chạy nhanh trước hoặc song song P1 để khoá rủi ro ngoại vi trư�
 
 **Xong khi**: `uv run uvicorn --factory traffic_law_chatbot.api:create_app` khởi động sạch; migration lên/xuống pass trên PostgreSQL có `pgvector`; `uv run ruff check && uv run pytest` pass.
 
-- [ ] P1-01 Khởi tạo `backend/` (`uv`, `pyproject.toml`, `ruff`, `pytest`) và package `traffic_law_chatbot` với `create_app()`.
-- [ ] P1-02 Cấu hình đọc biến môi trường khớp `.env.example` (DB, OpenRouter, `SETTINGS_KEY`, embedding service, timeout, budget).
-- [ ] P1-03 Dựng PostgreSQL + `pgvector` local (`deploy/docker-compose.dev.yml` tối thiểu) phục vụ phát triển và test.
-- [ ] P1-04 Migration bảng corpus: `documents`, `provisions`, `chunks` (`vector(1024)`), `relations`, `corpus_meta` (`dataset_version`).
-- [ ] P1-05 Migration bảng tra cứu [ADR-0007](docs/adr/0007-legal-structure-and-effectivity-resolution.md): `doc_aliases`, `amendment_links` (consolidated vs active + ánh xạ 3 cấp), `repeal_spans`, `future_effectivity`.
-- [ ] P1-06 Migration bảng nghiệp vụ: `accounts`, `sessions`, `conversations`, `turns`, `traces`, `feedback`, `citation_reports`, `settings`, `daily_budget_reservations`, extension `unaccent` + `pg_trgm` + hàm immutable bỏ dấu `đ` → `d`.
-- [ ] P1-07 Kết nối async `psycopg` pool, `GET /healthz`, endpoint `GET /api/documents*` (`/search` trước `/{doc_id:path}`), test khởi động + migration.
+> **Đã kiểm chứng (2026-12-05)**: `deploy/docker-compose.dev.yml` (`pgvector:0.8.7-pg17` @ `127.0.0.1:5433`), `alembic upgrade head → downgrade base → upgrade head` sạch (19 bảng, `vector(1024)`, `fold_vietnamese` + `pg_trgm`), `cd backend && uv run ruff check && TEST_DATABASE_URL=postgresql://traffic_law:traffic_law@127.0.0.1:5433/traffic_law_test uv run pytest` → 23/23 pass.
+
+- [x] P1-01 Khởi tạo `backend/` (`uv`, Python `3.13`, `pyproject.toml`, `ruff`, `pytest` với marker `live` mặc định bị loại) và package `traffic_law_chatbot` với `create_app()` nhận override provider ([ADR-0009](docs/adr/0009-backend-v1-foundations.md)).
+- [x] P1-02 Cấu hình: env khớp `.env.example` (`pydantic-settings`) + `backend/config/pipeline.toml` (`tomllib` + kiểm pydantic, từ chối vượt hằng số hợp đồng).
+- [x] P1-03 Dựng PostgreSQL + `pgvector` local (`deploy/docker-compose.dev.yml`, image `pgvector/pgvector:0.8.7-pg17`) và fixture pytest tạo DB mới từ `TEST_DATABASE_URL` + `alembic upgrade head`.
+- [x] P1-04 Migration Alembic (SQL thuần) bảng corpus: `documents`, `provisions`, `chunks` (`vector(1024)`), `relations`, `corpus_meta` (`dataset_version`).
+- [x] P1-05 Migration bảng tra cứu [ADR-0007](docs/adr/0007-legal-structure-and-effectivity-resolution.md): `doc_aliases`, `amendment_links` (consolidated vs active + ánh xạ 3 cấp), `repeal_spans`, `future_effectivity`.
+- [x] P1-06 Migration bảng nghiệp vụ: `accounts`, `sessions`, `conversations`, `turns`, `traces`, `feedback`, `citation_reports`, `settings`, `budget_days`, `budget_reservations` (mô hình `traces`/`turns` và Budget Guard theo [ADR-0009](docs/adr/0009-backend-v1-foundations.md)), extension `unaccent` + `pg_trgm` + hàm immutable bỏ dấu `đ` → `d`.
+- [x] P1-07 Kết nối async `psycopg` pool, `GET /healthz`, endpoint `GET /api/documents*` (`/search` trước `/{doc_id:path}`), test khởi động + migration.
 
 ---
 
@@ -60,7 +64,7 @@ Chạy nhanh trước hoặc song song P1 để khoá rủi ro ngoại vi trư�
 - [ ] P2-03 Precompute các bảng tra cứu [ADR-0007](docs/adr/0007-legal-structure-and-effectivity-resolution.md): alias 8 văn bản gốc → VBHN, phân loại `via` (287 consolidated vs 253 active 3 cấp), `repeal_flags`/`repeal_spans` (loại 3 stub rỗng), ánh xạ `effectivity_future.toml` lên cả điều khoản hiệu lực và nội dung.
 - [ ] P2-04 Assert lúc nạp: 0/12 `repealed_payload` xuất hiện trong `chunk.text` ([ADR-0006](docs/adr/0006-custom-stdlib-bm25-engine.md)).
 - [ ] P2-05 Engine BM25 Python thuần (stdlib) trong RAM lúc khởi động: tokenizer pháp lý giữ nguyên số hiệu/địa chỉ và hư từ, tách chuẩn hoá độ dài unigram/bigram (`BM25_uni + w_bi * BM25_bi`), nhánh phụ bỏ dấu kích hoạt có điều kiện (≥30% OOV hoặc 0 kết quả), nạp `query_normalization.toml` (chỉ `status == "đã duyệt"`, xử lý `ambiguous=true` và `\bxe máy\b(?!\s+chuyên dùng)`).
-- [ ] P2-06 Dựng `embedding-service/` (FastAPI `/v1/embeddings` + ONNX Runtime CPU, CLS pooling + L2 normalize, ghim thread pool, warmup, readiness check) và test cổng `cosine >= 0.995`.
+- [ ] P2-06 Dựng `embedding-service/` (FastAPI `/v1/embeddings` + ONNX Runtime CPU FP32 rev `dea33aa1`, ghim `CPUExecutionProvider`, `truncation=2048`, CLS pooling + L2 normalize, `4/1` thread, warmup, readiness check — [ADR-0001](docs/adr/0001-onnx-openai-embedding-service.md)) và test cổng `cosine >= 0.995`.
 - [ ] P2-07 Bộ test toàn vẹn loader, BM25 và bảng tra cứu pháp lý.
 
 ---
@@ -73,7 +77,7 @@ Chạy nhanh trước hoặc song song P1 để khoá rủi ro ngoại vi trư�
 - [ ] P3-02 Input Gate: chặn quá dài (>500 ký tự → SSE `refusal` `vuot_tran_do_dai`), ngoài chủ đề, prompt injection, trả lời xã giao; `DecisionClient` gọi Jev (`/api/alpha/decisions`) kèm circuit breaker 30–60s và fallback sang `REWRITER_MODEL` (fail-closed khi cả hai lỗi).
 - [ ] P3-03 Trích `LegalAddress` tất định (regex + bảng alias VBHN, chuẩn hoá `#pN`/`~n`/`#tail`/`Khoản 2a`/`Điểm đ`) và Rewriter có điều kiện (đa lượt / nhiều vế, tối đa 3 truy vấn con, tắt reasoning).
 - [ ] P3-04 Truy hồi song song BM25 + `pgvector` exact cosine scan → RRF (`k=60`); degraded mode `dense_khong_kha_dung` khi `embedding-service` lỗi.
-- [ ] P3-05 Rerank Jev 20 → 10 (`JEV_RERANK_BATCH_SIZE` cấu hình được); degraded mode `rerank_khong_kha_dung` giữ thứ tự RRF khi lỗi.
+- [ ] P3-05 Rerank Jev 20 → 10 (`rerank.batch_size` trong `pipeline.toml`); degraded mode `rerank_khong_kha_dung` giữ thứ tự RRF khi lỗi.
 - [ ] P3-06 Bước cấu trúc pháp lý trong trần cứng 10 chunk: ghim địa chỉ (≤4 chunk cho cấp Điều), kéo sửa đổi hậu-VBHN, chặn điều khoản bãi bỏ (trừ tra cứu lịch sử trả qua `answer`), gắn cảnh báo hiệu lực tương lai theo ngày `Asia/Ho_Chi_Minh`.
 - [ ] P3-07 Generator (`deepseek/deepseek-v4.1-flash`) tuân thủ plain-text rubric (`Kết luận:`, `Chi tiết:`, `-`, `[n]`) + kiểm trích dẫn tất định ([ADR-0003](docs/adr/0003-tiered-citation-check-policy.md)): tối đa 1 lần sinh lại với vị trí lỗi, sau đó phân tầng `refusal` (`khong_dat_cong`) vs `answer_warning` (chuẩn hoá `\r\n`→`\n` và lọc non-BMP trước khi tính `start`/`end`).
 - [ ] P3-08 Streaming SSE đầy đủ 9 event + ghi `traces` (`detail.ms`, `detail.analyzer.usage`, `detail.jev.cost_usd`) + test hủy stream client dừng task đang chạy.
@@ -86,8 +90,8 @@ Chạy nhanh trước hoặc song song P1 để khoá rủi ro ngoại vi trư�
 
 - [ ] P4-01 Argon2id + giới hạn tần suất theo IP/email và giới hạn đồng thời; session server-side SHA-256 trong cookie `HttpOnly; SameSite=Lax; Secure`.
 - [ ] P4-02 Endpoint `/api/auth/{me,login,register,logout,password}`; đổi mật khẩu / khoá tài khoản thu hồi phiên tức thì.
-- [ ] P4-03 Hạn mức guest theo IP/giờ và tài khoản/ngày (`429 vuot_han_muc`), trần đồng thời (`429 he_thong_ban`).
-- [ ] P4-04 `Budget Guard`: đặt giữ ngân sách nguyên tử trong PostgreSQL theo ngày `Asia/Ho_Chi_Minh` **trước** mọi lệnh gọi Jev/LLM.
+- [ ] P4-03 Hạn mức đếm từ `traces`: guest theo `client_ip_hash`/giờ và tài khoản/ngày (`429 vuot_han_muc`), trần đồng thời bằng `asyncio.Semaphore` trong 1 process (`429 he_thong_ban`).
+- [ ] P4-04 `Budget Guard`: đặt giữ một lần mỗi lượt bằng `UPDATE` có điều kiện trên `budget_days` theo ngày `Asia/Ho_Chi_Minh` **trước** mọi lệnh gọi Jev/LLM, quyết toán theo `usage.cost` thật khi kết thúc (kể cả lỗi/hủy), dọn đặt giữ mồ côi ([ADR-0009](docs/adr/0009-backend-v1-foundations.md)).
 - [ ] P4-05 Hội thoại: user đăng nhập lấy 6 lượt trước từ PG (bỏ qua `history` từ client), lưu đủ `payload.events` gồm `done` để replay; tìm kiếm không dấu (`unaccent` + `đ`→`d` + `pg_trgm`).
 - [ ] P4-06 `/api/feedback` và `/api/citation-reports` (trả `409` khi báo trùng).
 - [ ] P4-07 Bộ test tích hợp cho P4 (bao gồm CSRF `Origin`/`Referer` và concurrency race trên Budget Guard).
@@ -127,7 +131,7 @@ Chạy nhanh trước hoặc song song P1 để khoá rủi ro ngoại vi trư�
 - [ ] P7-02 Thiết lập LLM-judge độc lập (không dùng DeepSeek v4.1 Flash hay Jev) và harness chạy tự động.
 - [ ] P7-03 Đo đủ **6 độ đo nghiệm thu** (`Answer Correctness (macro)`, `Faithfulness`, `Citation Precision (macro)`, `Citation Recall (macro)`, `Abstention (OOD)`, `Recall@10`) + `Answerability Rate >= 0.90`.
 - [ ] P7-04 Đo **2 độ đo chẩn đoán ngữ cảnh** (`Context Precision`, `Context Recall`), **2 ràng buộc vận hành** (`End-to-End p95`, `Chi phí online mỗi câu`), và **1 cổng nhị phân 0-tolerance** (`Trích provision đã bãi bỏ`).
-- [ ] P7-05 Chạy ablation với **2 độ đo ablation** (`MRR@10`, `nDCG@10`) cho: `w_bi`, `w_header`, nhánh BM25 bỏ dấu, RRF/số ứng viên, `JEV_RERANK_BATCH_SIZE`, và `reasoning` của generator.
+- [ ] P7-05 Chạy ablation với **2 độ đo ablation** (`MRR@10`, `nDCG@10`) cho: `w_bi`, `w_header`, nhánh BM25 bỏ dấu, RRF/số ứng viên, `rerank.batch_size`, và `reasoning` của generator (chạy bằng `PIPELINE_CONFIG` trỏ tới TOML ablation).
 - [ ] P7-06 Xuất báo cáo baseline, phân tích lỗi `refusal`/`answer_warning` và chốt bộ tham số phát hành.
 
 ---

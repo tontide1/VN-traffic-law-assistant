@@ -15,6 +15,38 @@ Không ghi bí mật, khoá API, nội dung `.env`.
 
 ---
 
+## Phiên 2026-12-05 (chốt nền tảng backend v1 — ADR-0009, hoàn thành S-01, S-02 & P1)
+
+### Mục tiêu phiên
+
+Chốt các lỗ hổng thiết kế trước P1 thông qua `/grill-me` và chạy song song Spike `S-01`, Spike `S-02` cùng `P1` để mở khoá toàn bộ `P2` và `P3`.
+
+### Đã làm
+
+1. Tạo [docs/adr/0009-backend-v1-foundations.md](docs/adr/0009-backend-v1-foundations.md) ghi nhận toàn bộ quyết định nền tảng backend v1 (Python 3.13, Alembic SQL thuần, test PG thật + 3 lớp provider, `pipeline.toml` vs env, `traces`/`turns`, Budget Guard, 1 process không Redis).
+2. Hoàn thành **P1 (`P1-01` → `P1-07`)**: khởi tạo `backend/` (`uv`, `traffic_law_chatbot`), `backend/config/pipeline.toml`, `deploy/docker-compose.dev.yml` (`pgvector:0.8.7-pg17` trên cổng `5433`), 3 Alembic SQL migrations (`0001_corpus`, `0002_legal_lookup`, `0003_app_and_ops`), `/healthz` và `/api/documents*`.
+3. Hoàn thành **Spike S-02**: kiểm chứng `typesafe/jev-1.14` (`/api/alpha/decisions`) và `deepseek/deepseek-v4.1-flash`, cập nhật [docs/adr/0005-jev-decision-model-and-analyzer-split.md](docs/adr/0005-jev-decision-model-and-analyzer-split.md), chuyển 10 fixture đã lọc bí mật sang `backend/tests/fixtures/openrouter/`, chốt các khoá `pipeline.toml`.
+4. Hoàn thành **Spike S-01**: kiểm chứng `/onnx` FP32 rev `dea33aa1ab339f38d66ae0a40e6c40e0a9249568` (`min 0.99975 / p01 0.99999` trên 3.190 chunk), loại dynamic INT8, chốt `4/1` thread & RSS đỉnh `1.699 MB`, cập nhật [docs/adr/0001-onnx-openai-embedding-service.md](docs/adr/0001-onnx-openai-embedding-service.md).
+5. Đồng bộ [AGENTS.md](AGENTS.md), [ARCHITECTURE.md](ARCHITECTURE.md), [CONTEXT.md](CONTEXT.md), [ROADMAP.md](ROADMAP.md), [README.md](README.md), [.env.example](.env.example).
+
+### Đã kiểm chứng
+
+- `cd backend && uv run ruff check && TEST_DATABASE_URL=postgresql://traffic_law:traffic_law@127.0.0.1:5433/traffic_law_test uv run pytest -q` → 23/23 pass.
+- `cd frontend && bun run test && bun run build` → 21 tệp / 115 test pass, build thành công.
+- `cd corpus_v2 && sha256sum -c MANIFEST.sha256` → 86/86 OK.
+
+### Cảnh báo & Việc tiếp theo
+
+- `.env` cục bộ chưa tự sửa cổng `5432` → `5433` (cổng `5432` đang bận bởi `vn-traffic-law-bot-postgres-1`).
+- `.scratch/s01-onnx-spike/model/` (~3,5 GB) đang giữ sẵn `model.onnx` + `model.onnx_data` đã kiểm SHA256, có thể tái sử dụng cho `P2-06`.
+- **Tiếp theo**: triển khai **P2** (nạp `corpus_v2`, BM25 stdlib, `embedding-service/`) và **P3** (LangGraph + `/api/chat` SSE).
+
+### Trạng thái git
+
+- Working tree đang giữ toàn bộ thay đổi tài liệu, `backend/`, `deploy/` và `docs/adr/0009-backend-v1-foundations.md` (chưa commit).
+
+---
+
 ## Phiên 2026-12-05 (tối ưu tổ chức tài liệu & đồng bộ Bun)
 
 ### Mục tiêu phiên

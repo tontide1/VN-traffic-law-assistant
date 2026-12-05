@@ -122,7 +122,7 @@ Câu trả lời trả về kèm nguyên văn đoạn trích đã dùng để ng
 
 ## 6. Tham số cấu hình
 
-Các tham số dưới đây là điểm chỉnh chất lượng và chi phí; giá trị cụ thể do từng bản triển khai chọn, không cố định trong kiến trúc.
+Các tham số dưới đây là điểm chỉnh chất lượng và chi phí; giá trị cụ thể do từng bản triển khai chọn, không cố định trong kiến trúc. Bản triển khai hiện tại đặt giá trị trong `backend/config/pipeline.toml`; các trần gắn với hợp đồng là hằng số trong code ([ADR-0009](docs/adr/0009-backend-v1-foundations.md)).
 
 | Tham số | Ảnh hưởng |
 |---|---|
@@ -170,3 +170,4 @@ Cơ sở dữ liệu vector và bộ nhúng đi theo cặp: đổi model nhúng 
 - [ADR-0006](docs/adr/0006-custom-stdlib-bm25-engine.md) — Engine BM25 Python thuần (tách unigram/bigram, nhánh phụ không dấu có điều kiện)
 - [ADR-0007](docs/adr/0007-legal-structure-and-effectivity-resolution.md) — Phân giải sửa đổi VBHN/hậu-VBHN, bãi bỏ, hiệu lực tương lai và alias địa chỉ pháp lý lúc nạp kho
 - [ADR-0008](docs/adr/0008-auth-security-and-budget-reservation.md) — Bảo mật phiên tách biệt, CSRF, mã hoá `SETTINGS_KEY` và đặt giữ ngân sách nguyên tử (`Budget Guard`)
+- [ADR-0009](docs/adr/0009-backend-v1-foundations.md) — Nền tảng backend v1: Python 3.13, Alembic SQL thuần, chiến lược test, ranh giới env/`pipeline.toml`, `traces`/`turns`, Budget Guard theo lượt, 1 process không Redis, phụ thuộc spike
