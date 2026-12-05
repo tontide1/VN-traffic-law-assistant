@@ -1,0 +1,215 @@
+"""Vị ngữ tất định của kiểm trích dẫn phân tầng (ADR-0003) và offset UTF-16."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from traffic_law_chatbot.pipeline.citation_check import (
+    SENTINEL,
+    check_citations,
+    extract_legal_numbers,
+    sanitize_answer_text,
+)
+from traffic_law_chatbot.pipeline.types import EvidenceChunk
+
+FIXTURE = Path(__file__).parent / "fixtures" / "citation_golden.json"
+
+
+def chunk(
+    n: int,
+    text: str = "",
+    *,
+    hieu_luc: str = "con_hieu_luc",
+    chunk_id: str | None = None,
+) -> EvidenceChunk:
+    return EvidenceChunk(
+        n=n,
+        chunk_id=chunk_id or f"chunk-{n}",
+        dia_chi=f"Điều {n}",
+        noi_dung=text,
+        doc_id=f"doc-{n}",
+        check_text=text,
+        hieu_luc=hieu_luc,  # type: ignore[arg-type]
+    )
+
+
+def kinds(errors) -> list[str]:
+    return [error.kind for error in errors]
+
+
+@pytest.mark.parametrize(
+    "case", json.loads(FIXTURE.read_text(encoding="utf-8"))["cases"], ids=lambda case: case["name"]
+)
+def test_golden_offsets_slice_exactly_matches_error_text(case: dict[str, object]) -> None:
+    texts = case["check_texts"]
+    chunks = [chunk(index, text) for index, text in enumerate(texts, start=1)]
+    outcome = check_citations(str(case["text"]), chunks)
+
+    assert outcome.normalized_text == case["text"]
+    for field in ("hard", "soft"):
+        errors = outcome.hard_errors if field == "hard" else outcome.soft_errors
+        expected = case[field]
+        assert [
+            {"kind": error.kind, "sentence": error.sentence, "start": error.start, "end": error.end, "text": error.text}
+            for error in errors
+        ] == expected
+        for error in errors:
+            # Hợp đồng với frontend: warnRanges tô đúng `error.text` trên văn bản đã chuẩn hoá.
+            assert outcome.normalized_text[error.start : error.end] == error.text
+
+
+def test_sanitize_removes_markdown_and_non_bmp_before_offsets() -> None:
+    raw = "**Kết luận:** 🚗 Mức phạt [1].\r\n## Chi tiết:\n- `Căn cứ` __điều__ [1]."
+    normalized = sanitize_answer_text(raw)
+
+    assert normalized == "Kết luận:  Mức phạt [1].\nChi tiết:\n- Căn cứ điều [1]."
+    # Không còn ký tự ngoài BMP nên độ dài Python bằng độ dài UTF-16 của JavaScript.
+    assert len(normalized) == len(normalized.encode("utf-16-le")) // 2
+
+    outcome = check_citations(raw, [chunk(1, "Mức phạt 400.000 đồng.")])
+    assert outcome.normalized_text == normalized
+    assert outcome.cited_numbers == (1,)
+
+
+def test_external_citation_is_hard() -> None:
+    outcome = check_citations("Kết luận: Mức phạt [99].", [chunk(1, "Mức phạt 400.000 đồng.")])
+
+    assert "trich_dan_ngoai_bang_chung" in kinds(outcome.hard_errors)
+    external = next(error for error in outcome.hard_errors if error.kind == "trich_dan_ngoai_bang_chung")
+    assert outcome.normalized_text[external.start : external.end] == "[99]"
+
+
+def test_repealed_citation_is_hard_unless_whitelisted() -> None:
+    evidence = [chunk(1, "Quy định cũ.", hieu_luc="bi_bai_bo", chunk_id="49:Điều83")]
+
+    blocked = check_citations("Kết luận: Mức phạt [1].", evidence)
+    allowed = check_citations("Kết luận: Mức phạt [1].", evidence, allowed_repealed_chunk_ids={"49:Điều83"})
+
+    assert "trich_dan_dieu_khoan_bai_bo" in kinds(blocked.hard_errors)
+    assert blocked.hard_errors[0].text == "[1]"
+    assert allowed.hard_errors == ()
+
+
+def test_sentence_without_citation_is_hard_and_whole_answer_without_citation_is_hard() -> None:
+    no_cite_line = check_citations("Kết luận: Mức phạt 400.000 đồng.", [chunk(1, "Mức phạt 400.000 đồng.")])
+    no_valid_at_all = check_citations("Kết luận: Mức phạt [0].", [chunk(1, "Mức phạt 400.000 đồng.")])
+
+    assert kinds(no_cite_line.hard_errors) == ["cau_khong_trich_dan"]
+    assert no_cite_line.hard_errors[0].text == "Mức phạt 400.000 đồng."
+    assert "cau_khong_trich_dan" in kinds(no_valid_at_all.hard_errors)
+    assert no_valid_at_all.cited_numbers == ()
+
+
+def test_sentence_after_last_citation_without_number_is_hard() -> None:
+    outcome = check_citations(
+        "Kết luận: Mức phạt 400.000 đồng [1]. Người vi phạm còn bị tước giấy phép.",
+        [chunk(1, "Mức phạt 400.000 đồng.")],
+    )
+
+    assert kinds(outcome.hard_errors) == ["cau_khong_trich_dan"]
+    assert outcome.hard_errors[0].text == "Người vi phạm còn bị tước giấy phép."
+    assert outcome.hard_errors[0].sentence == 2
+
+
+def test_number_after_last_citation_in_same_sentence_matching_is_clean() -> None:
+    outcome = check_citations(
+        "Kết luận: Căn cứ [1], mức phạt 400.000-600.000 đồng.",
+        [chunk(1, "Phạt tiền từ 400.000 đồng đến 600.000 đồng.")],
+    )
+
+    assert outcome.hard_errors == ()
+    assert outcome.soft_errors == ()
+    assert outcome.status == "answer"
+
+
+def test_number_after_last_citation_in_same_sentence_mismatch_is_soft() -> None:
+    outcome = check_citations(
+        "Kết luận: Căn cứ [1], mức phạt 400.000 đồng.",
+        [chunk(1, "Mức phạt 600.000 đồng.")],
+    )
+
+    assert outcome.hard_errors == ()
+    assert kinds(outcome.soft_errors) == ["con_so_khong_khop"]
+    assert outcome.soft_errors[0].text == "400.000"
+
+
+def test_number_in_sentence_after_last_citation_is_uncovered() -> None:
+    outcome = check_citations(
+        "Kết luận: Căn cứ [1]. Mức phạt 400.000 đồng.",
+        [chunk(1, "Căn cứ Điều 6.")],
+    )
+
+    assert outcome.hard_errors == ()
+    assert kinds(outcome.soft_errors) == ["con_so_khong_trich_dan"]
+    assert outcome.soft_errors[0].text == "400.000"
+
+
+def test_line_starting_with_citation_treats_later_number_as_covered() -> None:
+    outcome = check_citations("[1] Mức phạt 400.000 đồng.", [chunk(1, "Mức phạt 400.000 đồng.")])
+
+    assert outcome.hard_errors == ()
+    assert outcome.soft_errors == ()
+
+
+def test_same_value_different_unit_group_mismatches() -> None:
+    outcome = check_citations("Kết luận: Thời hạn 24 tháng [1].", [chunk(1, "Thời hạn 24 giờ.")])
+
+    assert outcome.hard_errors == ()
+    assert kinds(outcome.soft_errors) == ["con_so_khong_khop"]
+    assert outcome.soft_errors[0].text == "24"
+
+
+def test_ranges_match_both_ends_with_unit_group() -> None:
+    evidence = [chunk(1, "Phạt tiền từ 4.000.000 đồng đến 6.000.000 đồng.")]
+
+    outcome = check_citations("Kết luận: Phạt từ 4 đến 6 triệu đồng [1].", evidence)
+
+    assert outcome.hard_errors == ()
+    assert outcome.soft_errors == ()
+
+
+def test_document_numbers_dates_and_addresses_are_ignored() -> None:
+    evidence = [chunk(1, "Theo Điều 6, ngày 01/01/2025, mức phạt 400.000 đồng.")]
+
+    outcome = check_citations(
+        "Kết luận: Theo Điều 6, ngày 01/01/2025 và Nghị định 168/2024/NĐ-CP, mức phạt 400.000 đồng [1].",
+        evidence,
+    )
+
+    assert outcome.hard_errors == ()
+    assert outcome.soft_errors == ()
+
+
+def test_extract_legal_numbers_normalizes_vietnamese_and_english_notation() -> None:
+    numbers = extract_legal_numbers("4.000.000 đồng, 0,25 miligam, 50 km/h, 12%, 24 tháng")
+
+    assert [(number.value, number.group) for number in numbers] == [
+        (4_000_000.0, "money"),
+        (0.25, "alcohol"),
+        (50.0, "speed"),
+        (12.0, "percent"),
+        (24.0, "month"),
+    ]
+
+
+def test_metadata_only_is_exempt_from_citation_but_rejects_citation_markers() -> None:
+    outcome = check_citations("Kết luận: Văn bản chỉ có metadata.", [], check_mode="metadata_only")
+
+    assert outcome.status == "answer"
+    assert outcome.check_mode == "metadata_only"
+    assert outcome.hard_errors == ()
+    assert outcome.soft_errors == ()
+
+    with pytest.raises(ValueError, match="metadata_only"):
+        check_citations("Kết luận: Xem [1].", [], check_mode="metadata_only")
+
+
+def test_sentinel_abstains_without_citation_errors() -> None:
+    outcome = check_citations(SENTINEL, [chunk(1, "Không liên quan.")])
+
+    assert outcome.status == "refusal"
+    assert outcome.abstained is True
+    assert outcome.hard_errors == ()
