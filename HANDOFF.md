@@ -15,6 +15,40 @@ Không ghi bí mật, khoá API, nội dung `.env`.
 
 ---
 
+## Phiên 2026-12-05 (hoàn thành P2 — Offline Corpus Loader, ADR-0007 Lookups, BM25F RAM & Embedding Service ONNX)
+
+### Mục tiêu phiên
+
+Chốt baseline Git cho `M0 / Spikes / P1`, triển khai song song `P2-01..P2-07` cho `backend/` và `embedding-service/`, nghiệm thu và sửa triệt để 2 lỗi logic phát hiện khi review.
+
+### Đã làm
+
+1. Commit baseline `M0 / Spikes / P1` (`85f582f`, `6fae931`) và thêm `EMBEDDING_MODEL_DIR=` vào [.env.example](.env.example).
+2. `backend/` (`P2-01..P2-05`, `P2-07`):
+   - Thêm migration [0004_lookup_constraints.py](backend/migrations/versions/0004_lookup_constraints.py) (`UNIQUE NULLS NOT DISTINCT` cho `amendment_links` và `repeal_spans`).
+   - Xây offline loader (`load-corpus` / `python -m traffic_law_chatbot.corpus`): kiểm SHA-256 `MANIFEST.sha256`, `dataset.json`, errata `168/2024/NĐ-CP`, `0/12 repealed_payload`; nạp nguyên tử `50` docs / `32.040` provisions / `3.190` chunks (+ `vector(1024)`) / `4.947` relations; tiền tính toán `doc_aliases=479`, `amendment_links=655`, `repeal_spans=32` (`14` stub / `6` phrase / `12` provision), `future_effectivity=38`.
+   - Xây engine BM25F stdlib trong RAM (`retrieval/bm25.py`, `text.py`, `expansion.py`, `search.py`) nối vào `_lifespan` của `create_app()`, loại `14` chunk stub khỏi chỉ mục (`3.176/3.190` chunk), tách cụm mở rộng truy vấn để không sinh bigram ma và tính `oov_ratio` thuần trên token gốc.
+3. `embedding-service/` (`P2-06`, `P2-07`):
+   - Khởi tạo dự án `uv` độc lập (`embedding_service.api:create_app`, CLI `fetch-model` ghim rev `dea33aa1ab339f38d66ae0a40e6c40e0a9249568` + 3 SHA-256), ONNX Runtime CPU FP32 (`4/1` thread, `truncation=2048`, CLS + L2 normalize), `/healthz` + `/v1/embeddings` chuẩn OpenAI.
+
+### Đã kiểm chứng
+
+- `cd backend && uv run ruff check && uv run pytest -q` trên PostgreSQL `:5433` → pass toàn bộ.
+- `cd embedding-service && uv run ruff check && uv run pytest -q` → `17 passed, 1 deselected`; `uv run pytest -m model_gate` → `1 passed` (`330` chunk phân tầng: `min=0.999991`, `p01=0.999995`, `mean=0.999998`).
+- `cd frontend && bun run test && bun run build` → `21` tệp / `115` test pass, build sạch.
+- `cd corpus_v2 && sha256sum -c MANIFEST.sha256` → 86/86 OK.
+
+### Cảnh báo & Việc tiếp theo
+
+- HF cache trên máy dev không chứa artifact `/onnx` (chỉ có snapshot gốc); khi chạy `embedding-service/` cần đặt `EMBEDDING_MODEL_DIR` hoặc chạy `uv run fetch-model`.
+- **Tiếp theo**: Commit các thay đổi `P2` khi user xác nhận, sau đó `/grill-me` và triển khai **Phase P3** (`POST /api/chat` SSE — khép mốc **M1 Walking Skeleton**).
+
+### Trạng thái git
+
+- `85f582f`, `6fae931` đã commit trên `master`; toàn bộ thay đổi P2 (`backend/`, `embedding-service/`, `.env.example`, `ROADMAP.md`, `CONTEXT.md`, `HANDOFF.md`) đang ở working tree chưa commit.
+
+---
+
 ## Phiên 2026-12-05 (chốt nền tảng backend v1 — ADR-0009, hoàn thành S-01, S-02 & P1)
 
 ### Mục tiêu phiên

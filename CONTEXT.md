@@ -15,7 +15,7 @@ Tài liệu tham chiếu vận hành cho AI agent: trạng thái repo, bản đ�
 | Corpus đóng băng | `corpus_v2/` | Hoàn chỉnh, xác minh bằng `MANIFEST.sha256` (chỉ đọc) |
 | Frontend Chat + Admin SPA | `frontend/` | Hoàn chỉnh, 21 tệp / 115 test pass, build pass |
 | Backend FastAPI + PG/pgvector + LangGraph | `backend/` (`traffic_law_chatbot`) | Đã khởi tạo (P1: khung FastAPI, cấu hình, migration pgvector, /api/documents*) |
-| Dịch vụ embedding ONNX CPU | `embedding-service/` | **Chưa khởi tạo (P2)** |
+| Dịch vụ embedding ONNX CPU | `embedding-service/` | Đã khởi tạo (P2: FastAPI `/v1/embeddings` + ONNX CPU FP32 rev `dea33aa1`, cổng `cosine >= 0.995` pass) |
 | Triển khai (compose, nginx) | `deploy/` | **Chưa khởi tạo (P8)** |
 | Golden set 100 câu & eval harness | `backend/eval/` | **Chưa khởi tạo (P7)** |
 
@@ -145,10 +145,19 @@ cd corpus_v2 && sha256sum -c MANIFEST.sha256
 
 # Backend (từ P1, dùng uv)
 cd backend
+uv run load-corpus               # nạp corpus_v2 vào PostgreSQL (thêm --force để nạp lại)
 uv run uvicorn --factory traffic_law_chatbot.api:create_app --reload
 uv run ruff check
 uv run pytest                    # mặc định -m "not live"; cần TEST_DATABASE_URL (PG từ deploy/docker-compose.dev.yml)
 uv run pytest -m live            # tuỳ chọn, gọi OpenRouter thật, cần OPENROUTER_API_KEY
+
+# Embedding Service (từ P2, dùng uv)
+cd embedding-service
+uv run fetch-model               # tải 3 artifact ONNX rev dea33aa1 + kiểm SHA-256
+uv run uvicorn --factory embedding_service.api:create_app --port 8002
+uv run ruff check
+uv run pytest                    # mặc định -m "not model_gate" (0.16s, không cần model 2,3 GB)
+uv run pytest -m model_gate      # cổng cosine >= 0.995 trên model FP32 thật vs corpus_v2/embeddings/chunks.npy
 ```
 
 Quy ước kiểm thử và cấu hình theo [ADR-0009](docs/adr/0009-backend-v1-foundations.md):

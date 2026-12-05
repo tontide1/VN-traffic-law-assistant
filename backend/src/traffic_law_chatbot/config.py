@@ -16,6 +16,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # backend/src/traffic_law_chatbot/config.py -> backend/
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 DEFAULT_PIPELINE_CONFIG = BACKEND_DIR / "config" / "pipeline.toml"
+# Gốc repo; `CORPUS_DIR=./corpus_v2` phải phân giải được cả khi cwd là `backend/`.
+DEFAULT_CORPUS_DIR = BACKEND_DIR.parent / "corpus_v2"
 
 # Hằng số hợp đồng (ADR-0009): đổi phải có ADR mới.
 MAX_EVIDENCE_COUNT = 10
@@ -50,6 +52,7 @@ class Bm25Config(_Section):
     w_header: float = Field(default=1.0, ge=0, le=3)
     unaccent_penalty: float = Field(default=0.85, gt=0, le=1)
     unaccent_oov_ratio: float = Field(default=0.30, gt=0, le=1)
+    ambiguous_expansion_weight: float = Field(default=0.5, gt=0, le=1)
 
 
 class EmbeddingConfig(_Section):
@@ -138,6 +141,7 @@ class Settings(BaseSettings):
 
     embedding_base_url: str = "http://127.0.0.1:8002"
     embedding_model: str = "AITeamVN/Vietnamese_Embedding"
+    embedding_model_dir: str = ""
     onnx_intra_op_threads: int = 4
     onnx_inter_op_threads: int = 1
 
@@ -173,3 +177,15 @@ class Settings(BaseSettings):
 
     def resolved_pipeline_config(self) -> Path:
         return Path(self.pipeline_config) if self.pipeline_config else DEFAULT_PIPELINE_CONFIG
+
+    def resolved_corpus_dir(self) -> Path:
+        """Phân giải `corpus_dir` tương đối: ưu tiên gốc repo, rồi cwd, cuối cùng là mặc định."""
+        if self.corpus_dir.is_absolute():
+            return self.corpus_dir
+        from_repo_root = DEFAULT_CORPUS_DIR.parent / self.corpus_dir
+        if from_repo_root.is_dir():
+            return from_repo_root.resolve()
+        from_cwd = self.corpus_dir.resolve()
+        if from_cwd.is_dir():
+            return from_cwd
+        return DEFAULT_CORPUS_DIR

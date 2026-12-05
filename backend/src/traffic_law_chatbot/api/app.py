@@ -12,10 +12,11 @@ from psycopg_pool import AsyncConnectionPool
 from traffic_law_chatbot import __version__
 from traffic_law_chatbot.api.documents import router as documents_router
 from traffic_law_chatbot.config import PipelineConfig, Settings, load_pipeline_config
-from traffic_law_chatbot.db.documents import DocumentRepository, SqlDocumentSearch
+from traffic_law_chatbot.db.documents import DocumentRepository
 from traffic_law_chatbot.db.pool import create_pool
 from traffic_law_chatbot.providers.ports import DecisionClient, EmbeddingClient, LLMClient
 from traffic_law_chatbot.retrieval.ports import DocumentSearch
+from traffic_law_chatbot.retrieval.search import build_bm25_search
 
 DB_PROBE_TIMEOUT_SECONDS = 2.0
 
@@ -25,6 +26,13 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     pool: AsyncConnectionPool = app.state.db_pool
     await pool.open()
     try:
+        if app.state.document_search is None:
+            # Kiểm `corpus_meta` và dựng chỉ mục BM25 trước khi nhận request đầu tiên.
+            app.state.document_search = await build_bm25_search(
+                pool,
+                corpus_dir=app.state.settings.resolved_corpus_dir(),
+                config=app.state.pipeline.bm25,
+            )
         yield
     finally:
         # Pool do test tiêm vào thuộc sở hữu của fixture, đóng ở đây sẽ không mở lại được.
@@ -59,7 +67,8 @@ def create_app(
     app.state.db_pool = pool
     app.state.owns_pool = owns_pool
     app.state.document_repository = document_repository or DocumentRepository(pool)
-    app.state.document_search = document_search or SqlDocumentSearch(pool)
+    # `None` = dựng BM25 từ PostgreSQL trong lifespan; test có thể tiêm bản Fake.
+    app.state.document_search = document_search
     app.state.decision_client = decision_client
     app.state.llm_client = llm_client
     app.state.embedding_client = embedding_client

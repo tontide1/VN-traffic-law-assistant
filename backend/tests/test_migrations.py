@@ -42,6 +42,14 @@ def _extension_names(conn: Connection) -> set[str]:
     return {row[0] for row in rows}
 
 
+def _unique_constraints(conn: Connection, table: str) -> dict[str, str]:
+    rows = conn.execute(
+        "SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = %s::regclass AND contype = 'u'",
+        (table,),
+    ).fetchall()
+    return dict(rows)
+
+
 def test_migrations_round_trip(migration_database_url: str) -> None:
     config = alembic_config(migration_database_url)
 
@@ -50,7 +58,7 @@ def test_migrations_round_trip(migration_database_url: str) -> None:
         assert _tables(conn) >= EXPECTED_TABLES
         assert {"vector", "unaccent", "pg_trgm"} <= _extension_names(conn)
         version = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
-        assert version == "0003"
+        assert version == "0004"
         embedding_type = conn.execute(
             """
             SELECT format_type(atttypid, atttypmod)
@@ -62,6 +70,17 @@ def test_migrations_round_trip(migration_database_url: str) -> None:
         indexes = dict(conn.execute("SELECT indexname, indexdef FROM pg_indexes").fetchall())
         assert "gin_trgm_ops" in indexes["chunks_text_trgm_idx"]
         assert "gin_trgm_ops" in indexes["traces_question_trgm_idx"]
+        # 0004: 33 cạnh `via` phân giải ra nhiều chunk nên khoá cũ bị thay bằng khoá 3 cột.
+        links = _unique_constraints(conn, "amendment_links")
+        assert "amendment_links_chunk_id_source_id_key" not in links
+        assert links["amendment_links_chunk_source_resolved_key"] == (
+            "UNIQUE NULLS NOT DISTINCT (chunk_id, source_id, resolved_chunk_id)"
+        )
+        spans = _unique_constraints(conn, "repeal_spans")
+        assert "repeal_spans_chunk_prov_span_kind_key" in spans
+        assert spans["repeal_spans_chunk_prov_span_kind_key"] == (
+            "UNIQUE NULLS NOT DISTINCT (chunk_id, provision_id, span, kind)"
+        )
 
     command.downgrade(config, "base")
     with psycopg.connect(migration_database_url) as conn:

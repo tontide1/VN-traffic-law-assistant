@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from traffic_law_chatbot.config import (
+    DEFAULT_CORPUS_DIR,
     MAX_EVIDENCE_COUNT,
     MAX_REGENERATIONS,
     PipelineContractError,
@@ -25,6 +26,7 @@ def test_committed_pipeline_config_is_valid() -> None:
     assert config.generator.timeout_seconds == 8.0
     assert config.turn.deadline_seconds == 25.0
     assert config.budget.turn_cost_reserve_usd == 0.005
+    assert config.bm25.ambiguous_expansion_weight == 0.5
 
 
 def _write(tmp_path: Path, body: str) -> Path:
@@ -51,6 +53,14 @@ def test_pipeline_contract_violations(tmp_path: Path, body: str) -> None:
 def test_missing_pipeline_config_fails_loudly(tmp_path: Path) -> None:
     with pytest.raises(PipelineContractError):
         load_pipeline_config(tmp_path / "khong-ton-tai.toml")
+
+
+def test_corpus_dir_resolves_to_repo_corpus_from_backend_cwd(monkeypatch: pytest.MonkeyPatch) -> None:
+    # `CORPUS_DIR=./corpus_v2` chạy từ cwd=backend/ phải trỏ về corpus ở gốc repo.
+    monkeypatch.chdir(DEFAULT_CORPUS_DIR.parent / "backend")
+    settings = Settings(corpus_dir=Path("./corpus_v2"))
+    assert settings.resolved_corpus_dir() == DEFAULT_CORPUS_DIR.resolve()
+    assert (settings.resolved_corpus_dir() / "MANIFEST.sha256").is_file()
 
 
 def test_settings_read_env_and_do_not_expose_secrets(monkeypatch: pytest.MonkeyPatch) -> None:

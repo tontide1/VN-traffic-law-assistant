@@ -10,6 +10,7 @@ w_bi = 0.5
 w_header = 1.0
 unaccent_penalty = 0.85
 unaccent_oov_ratio = 0.30
+ambiguous_expansion_weight = 0.5
 
 [embedding]
 timeout_seconds = 5.0
