@@ -18,7 +18,12 @@ from traffic_law_chatbot.corpus.integrity import (
     dataset_version_of,
     manifest_file_sha256,
 )
-from traffic_law_chatbot.retrieval.address import chunk_address, split_address
+from traffic_law_chatbot.retrieval.address import (
+    chunk_address,
+    display_segment,
+    format_dia_chi,
+    split_address,
+)
 from traffic_law_chatbot.retrieval.bm25 import Bm25Engine, Bm25Params
 from traffic_law_chatbot.retrieval.expansion import ExpansionRule, expand_query, load_expansion_rules
 from traffic_law_chatbot.retrieval.ports import DEFAULT_SEARCH_LIMIT, LookupHit
@@ -121,16 +126,23 @@ class Bm25DocumentSearch:
                     doc_id=chunk.doc_id,
                     number=chunk.number,
                     title=chunk.title,
-                    address=address,
-                    article=article,
-                    clause=clause,
-                    point=point,
+                    address=format_dia_chi(chunk.number, address),
+                    article=display_segment(article),
+                    clause=display_segment(clause),
+                    point=display_segment(point),
                     status=chunk.status,
                     snippet=_snippet(chunk.text, _hit_offset(chunk.text, query_terms)),
                     score=float(score),
                 )
             )
         return hits
+
+    async def rank_chunks(self, query: str, *, limit: int) -> Sequence[tuple[str, float]]:
+        """`(chunk_id, score)` đã xếp hạng từ chỉ mục BM25F trong RAM, không round-trip DB."""
+        expanded = expand_query(query, self._rules)
+        if not expanded.original:
+            return []
+        return self._engine.search(expanded.original, expanded.phrases, limit=limit)
 
 
 async def verify_corpus_meta(pool: AsyncConnectionPool, corpus_dir: Path) -> None:
@@ -151,9 +163,7 @@ async def verify_corpus_meta(pool: AsyncConnectionPool, corpus_dir: Path) -> Non
         )
 
 
-async def build_bm25_search(
-    pool: AsyncConnectionPool, *, corpus_dir: Path, config: Bm25Config
-) -> Bm25DocumentSearch:
+async def build_bm25_search(pool: AsyncConnectionPool, *, corpus_dir: Path, config: Bm25Config) -> Bm25DocumentSearch:
     """Dựng chỉ mục từ `chunks` trong PostgreSQL; token hoá và chấm điểm chạy trong threadpool."""
     await verify_corpus_meta(pool, corpus_dir)
     rules = load_expansion_rules(
