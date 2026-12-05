@@ -438,11 +438,39 @@ def test_bm25_rank_chunks_returns_chunk_ids_by_score() -> None:
 # ---------------------------------------------------------------------------
 
 
-def _structure(database_url: str, candidates: Sequence[str], addresses: Sequence[LegalAddress]):
+def _structure(
+    database_url: str,
+    candidates: Sequence[str],
+    addresses: Sequence[LegalAddress],
+    **step_kwargs,
+):
     async def action(pool: AsyncConnectionPool):
-        return await LegalStructureStep(pool).run(candidates, addresses)
+        return await LegalStructureStep(pool, **step_kwargs).run(candidates, addresses)
 
     return _run_with_pool(database_url, action)
+
+
+def _link_active_amendment(database_url: str, chunk_id: str, resolved_chunk_id: str, *, source_id: str) -> None:
+    with psycopg.connect(database_url) as conn:
+        conn.execute(
+            """
+            INSERT INTO amendment_links (chunk_id, source_doc, source_id, target_doc, target_id, link_kind,
+                                         resolution, resolved_chunk_id, note)
+            VALUES (%s, 'TEST', %s, 'TEST', NULL, 'active', 'exact', %s, 'được sửa đổi')
+            """,
+            (chunk_id, source_id, resolved_chunk_id),
+        )
+        conn.commit()
+
+
+def _mark_amended(database_url: str, chunk_id: str) -> None:
+    with psycopg.connect(database_url) as conn:
+        conn.execute("UPDATE chunks SET status = 'bi_sua_doi' WHERE chunk_id = %s", (chunk_id,))
+        conn.commit()
+
+
+def _corpus_chunk(clause: int) -> str:
+    return f"{DOC_CORPUS}:Điều1.Khoản{clause}"
 
 
 def test_metadata_branch_resolves_160_to_in_force_replacement(structure_database: str) -> None:
@@ -508,3 +536,77 @@ def test_noi_dung_strips_duplicate_header_line_and_falls_back_to_header(structur
     assert chunk.noi_dung.startswith("Điều 41. Hiệu lực thi hành")
     assert "bãi bỏ Nghị định số 160/2024/NĐ-CP" in chunk.noi_dung
     assert chunk.dia_chi == f"Văn bản {DOC_94}, Điều 41"
+
+
+def test_active_amendment_is_inserted_right_after_amended_chunk(structure_database: str) -> None:
+    amended, amendment = _corpus_chunk(2), f"{DOC_37}:Điều1"
+    _mark_amended(structure_database, amended)
+    _link_active_amendment(structure_database, amended, amendment, source_id="TEST-ACTIVE-1")
+
+    outcome = _structure(
+        structure_database,
+        [_corpus_chunk(1), amended, _corpus_chunk(3)],
+        (),
+    )
+
+    assert [chunk.chunk_id for chunk in outcome.chunks] == [
+        _corpus_chunk(1),
+        amended,
+        amendment,
+        _corpus_chunk(3),
+    ]
+    assert [chunk.n for chunk in outcome.chunks] == [1, 2, 3, 4]
+    assert outcome.chunks[1].hieu_luc == "bi_sua_doi"
+    assert outcome.chunks[2].hieu_luc == "con_hieu_luc"
+    assert outcome.chunks[1].ghi_chu
+
+
+def test_full_evidence_evicts_last_unpinned_chunk_not_pinned_article(structure_database: str) -> None:
+    pinned = [f"{DOC_168}:Điều6.Khoản{clause}" for clause in range(1, 5)]
+    amendment = f"{DOC_37}:Điều1"
+    _link_active_amendment(structure_database, pinned[0], amendment, source_id="TEST-ACTIVE-2")
+    candidates = [_corpus_chunk(clause) for clause in range(1, 7)]
+
+    outcome = _structure(structure_database, candidates, _addresses(DOC_168, dieu="Điều6"))
+
+    assert [chunk.chunk_id for chunk in outcome.chunks] == [
+        pinned[0],
+        amendment,
+        pinned[1],
+        pinned[2],
+        pinned[3],
+        *candidates[:5],
+    ]
+    assert _corpus_chunk(6) not in [chunk.chunk_id for chunk in outcome.chunks]
+    assert amendment not in pinned
+
+
+def test_amended_chunk_at_tail_is_not_evicted(structure_database: str) -> None:
+    candidates = [_corpus_chunk(clause) for clause in range(1, 11)]
+    amended, amendment = candidates[-1], f"{DOC_37}:Điều1"
+    _link_active_amendment(structure_database, amended, amendment, source_id="TEST-ACTIVE-3")
+
+    outcome = _structure(structure_database, candidates, ())
+
+    ids = [chunk.chunk_id for chunk in outcome.chunks]
+    assert ids == [*candidates[:8], amended, amendment]
+    assert candidates[8] not in ids
+    assert ids[-2:] == [amended, amendment]
+
+
+def test_insertion_is_skipped_when_only_amended_chunk_could_be_evicted(structure_database: str) -> None:
+    pinned = [f"{DOC_168}:Điều6.Khoản{clause}" for clause in range(1, 5)]
+    amended = _corpus_chunk(1)
+    amendment = f"{DOC_37}:Điều1"
+    _link_active_amendment(structure_database, amended, amendment, source_id="TEST-ACTIVE-4")
+
+    outcome = _structure(
+        structure_database,
+        [amended],
+        _addresses(DOC_168, dieu="Điều6"),
+        max_evidence=5,
+    )
+
+    assert [chunk.chunk_id for chunk in outcome.chunks] == [*pinned, amended]
+    assert amendment not in [chunk.chunk_id for chunk in outcome.chunks]
+    assert [chunk.n for chunk in outcome.chunks] == list(range(1, 6))

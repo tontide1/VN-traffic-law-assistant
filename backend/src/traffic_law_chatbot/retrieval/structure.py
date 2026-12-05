@@ -412,12 +412,17 @@ class LegalStructureStep:
                 len(result),
             )
             if len(result) >= self._max_evidence:
+                # Không đẩy chính chunk bị sửa: amendment phải bám vào nó.
                 evict_at = next(
-                    (index for index in range(len(result) - 1, -1, -1) if result[index].chunk_id not in pinned),
+                    (
+                        index
+                        for index in range(len(result) - 1, -1, -1)
+                        if result[index].chunk_id not in pinned and result[index].chunk_id != link["chunk_id"]
+                    ),
                     None,
                 )
                 if evict_at is None:
-                    break
+                    continue
                 result.pop(evict_at)
                 position = min(position, len(result))
             result.insert(position, extra)
