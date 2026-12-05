@@ -14,9 +14,9 @@ Tài liệu tham chiếu vận hành cho AI agent: trạng thái repo, bản đ�
 | Sơ đồ pipeline | `RAG-PIPELINE.svg`, `RAG-PIPELINE.png` | Hoàn chỉnh (đã khớp pgvector / ONNX CPU / kiểm trích dẫn phân tầng) |
 | Corpus đóng băng | `corpus_v2/` | Hoàn chỉnh, xác minh bằng `MANIFEST.sha256` (chỉ đọc) |
 | Frontend Chat + Admin SPA | `frontend/` | Hoàn chỉnh, 21 tệp / 115 test pass, build pass |
-| Backend FastAPI + PG/pgvector + LangGraph | `backend/` (`traffic_law_chatbot`) | Đã khởi tạo (P1: khung FastAPI, cấu hình, migration pgvector, /api/documents*) |
-| Dịch vụ embedding ONNX CPU | `embedding-service/` | Đã khởi tạo (P2: FastAPI `/v1/embeddings` + ONNX CPU FP32 rev `dea33aa1`, cổng `cosine >= 0.995` pass) |
-| Triển khai (compose, nginx) | `deploy/` | **Chưa khởi tạo (P8)** |
+| Backend FastAPI + PG/pgvector + LangGraph | `backend/` (`traffic_law_chatbot`) | Đang triển khai (xong P1–P2: khung FastAPI, cấu hình, migrations `0001–0004`, `load-corpus` + 4 bảng ADR-0007, BM25F RAM cho `/api/documents*`; chờ P3–P5) |
+| Dịch vụ embedding ONNX CPU | `embedding-service/` | Hoàn chỉnh (P2: FastAPI `/healthz` + `/v1/embeddings`, CLI `fetch-model`, ONNX CPU FP32 rev `dea33aa1`, `17` unit/API test + cổng `cosine >= 0.995` pass) |
+| Triển khai (compose, nginx) | `deploy/` | Đã có `docker-compose.dev.yml` (PG/pgvector `:5433`); compose + nginx sản phẩm ở P8 |
 | Golden set 100 câu & eval harness | `backend/eval/` | **Chưa khởi tạo (P7)** |
 
 ```text
@@ -38,20 +38,20 @@ Tài liệu tham chiếu vận hành cho AI agent: trạng thái repo, bản đ�
 ├── backend/                   # (P1+) Python package quản lý bằng uv
 │   ├── pyproject.toml
 │   ├── config/pipeline.toml   # Tham số hành vi/tinh chỉnh (ADR-0009); env chỉ giữ bí mật/hạ tầng/quota/ngân sách
-│   ├── migrations/            # Alembic, SQL thuần qua op.execute (corpus, bảng tra cứu ADR-0007, nghiệp vụ/auth/traces)
+│   ├── migrations/            # Alembic SQL thuần 0001–0004 (corpus, bảng tra cứu ADR-0007 + ràng buộc, nghiệp vụ/auth/traces)
 │   ├── src/traffic_law_chatbot/
-│   │   ├── api/               # create_app(), routers HTTP/SSE, tách schema wire tiếng Việt khỏi domain
-│   │   ├── config.py          # Đọc biến môi trường khớp .env.example
-│   │   ├── db/                # Async psycopg pool, VectorStore (pgvector exact scan), BudgetGuard
-│   │   ├── corpus/            # Offline loader corpus_v2 + tiền tính toán 4 bảng tra cứu (ADR-0002, ADR-0007)
-│   │   ├── retrieval/         # Tokenizer pháp lý, BM25 stdlib, RRF, LegalStructureStep (ADR-0006, ADR-0007)
-│   │   ├── providers/         # DecisionClient (Jev + fallback), LLM client (DeepSeek), Embedding client
-│   │   ├── pipeline/          # Đồ thị trạng thái LangGraph + CitationCheck tất định (ADR-0003, ADR-0004)
-│   │   └── security/          # Argon2id, dual-cookie sessions, CSRF, hạn mức, AEAD SETTINGS_KEY (ADR-0008)
-│   ├── tests/                 # Test hợp đồng & ranh giới hệ thống (pytest); Fake provider + fixtures/openrouter/ (ADR-0009)
+│   │   ├── api/               # create_app(), routers HTTP/SSE (/healthz, /api/documents* xong; /api/chat ở P3)
+│   │   ├── config.py          # Đọc biến môi trường (.env.example) + pipeline.toml
+│   │   ├── db/                # Async psycopg pool + documents xong; VectorStore (P3), BudgetGuard (P4)
+│   │   ├── corpus/            # Xong P2: offline loader corpus_v2 (`load-corpus`) + 4 bảng tra cứu ADR-0007
+│   │   ├── retrieval/         # Xong P2: tokenizer pháp lý, BM25F stdlib, expansion, CorpusBm25Search, address; RRF + LegalStructureStep (P3)
+│   │   ├── providers/         # Đã có ports.py; adapters OpenRouter/Embedding ở P3
+│   │   ├── pipeline/          # (P3) Đồ thị trạng thái LangGraph + CitationCheck tất định (ADR-0003, ADR-0004)
+│   │   └── security/          # (P4–P5) Argon2id, dual-cookie sessions, CSRF, hạn mức, AEAD SETTINGS_KEY (ADR-0008)
+│   ├── tests/                 # 52 test hợp đồng & ranh giới hệ thống (pytest); fixtures/openrouter/ (ADR-0009)
 │   └── eval/                  # (P7) Golden set 100 câu + harness 13 metrics
-├── embedding-service/         # (P2+) FastAPI + ONNX Runtime CPU (/v1/embeddings)
-└── deploy/                    # (P8+) docker-compose.yml + nginx.conf
+├── embedding-service/         # Xong P2: pyproject.toml, src/embedding_service/, tests/ (FastAPI + ONNX Runtime CPU)
+└── deploy/                    # Đã có docker-compose.dev.yml; (P8) docker-compose.yml + nginx.conf
 ```
 
 Frontend gọi backend thật qua proxy `/api` (mặc định `http://127.0.0.1:8000`, đổi bằng `API_TARGET`), hoặc chạy độc lập với mock SSE (`frontend/dev/mock-sse.mjs`).
@@ -62,7 +62,8 @@ Số liệu gốc: `corpus_v2/dataset.json` (50 văn bản, 38 đã dựng provi
 
 - Tệp chính: `corpus_v2/data/{documents,provisions,chunks,relations}.jsonl`, `corpus_v2/embeddings/{chunks.npy,chunks.jsonl}` (cùng thứ tự hàng), `corpus_v2/provenance/{sources.md,units.toml,effectivity_future.toml,query_normalization.toml}`, `corpus_v2/MANIFEST.sha256`.
 - **Không cắt lại** `chunks.jsonl` (đã mang lời dẫn nút cha); nếu cần chunk lại phải đọc cây `parent` từ `provisions.jsonl`.
-- **Văn bản bãi bỏ / chỉ có metadata**: `160/2024/NĐ-CP` và `100/2019/NĐ-CP` có `loaded=false` (chỉ có metadata); 20 chunk chứa dấu hiệu `"(Được bãi bỏ)"` gồm 3 stub rỗng thân cần loại khỏi truy hồi thường.
+- **Văn bản bãi bỏ / stub / `body == ""`**: `160/2024/NĐ-CP` và `100/2019/NĐ-CP` có `loaded=false` (chỉ có metadata). Có đúng **14** chunk stub bãi bỏ toàn phần (`repeal_spans.kind = 'stub'`, bị loại khỏi chỉ mục BM25 còn `3.176/3.190` chunk): `3` Điều `body == ""` mang `"(Được bãi bỏ)"` ở `header` (`49/VBHN-VPQH:Điều83`, `58/VBHN-BXD#p1:Điều68`, `Điều72`) + `11` Khoản/Điểm chỉ còn nhãn bãi bỏ. **Gotcha `body == ""`**: `11` Điều `body == ""` còn lại (`36/2024/TT-BYT:Điều6,8`, `47/2024/TT-BGTVT:Điều14,34`, `71/2025/TT-BXD:Điều18,19,35,54,55,62,63`) là điều khoản **còn hiệu lực** có toàn bộ câu nằm ở `header` — không lọc mù theo `body == ""`.
+- **Số liệu 4 bảng tra cứu [ADR-0007](docs/adr/0007-legal-structure-and-effectivity-resolution.md) trong PostgreSQL**: `doc_aliases = 479` (kể cả 3 VBHN Bộ Công an `14, 18, 19/VBHN-BCA` có `index=false` đảo chiều với thông tư thành phần `index=true`), `amendment_links = 655` (`287` consolidated + `368` dòng từ `253` cạnh `via` active do `33` cạnh đa đích), `repeal_spans = 32` (`14` stub + `6` phrase + `12` provision), `future_effectivity = 38` (`6` hiệu lực + `32` nội dung).
 - **Độ phủ phụ lục**: phụ lục chưa được chunk — QCVN 41 (`51/2024/TT-BGTVT`) chỉ có 2 chunk trên 4.337 provision, câu hỏi về biển báo/vạch kẻ hiện nằm ngoài độ phủ.
 - **Chuẩn hoá hậu tố**: tách chunk dùng `~1` (không phải `#~2` như lỗi chính tả trong `SCHEMA.md`); 8 văn bản gốc quan trọng nằm dưới VBHN (`index=false`) cần bảng alias ở [ADR-0007](docs/adr/0007-legal-structure-and-effectivity-resolution.md).
 
@@ -143,20 +144,22 @@ bun run dev -- --mode admin      # Admin SPA (58081)
 # Corpus integrity
 cd corpus_v2 && sha256sum -c MANIFEST.sha256
 
-# Backend (từ P1, dùng uv)
+# Backend (từ P1, dùng uv; PG dev chạy từ deploy/docker-compose.dev.yml trên 127.0.0.1:5433 để tránh đụng :5432)
 cd backend
-uv run load-corpus               # nạp corpus_v2 vào PostgreSQL (thêm --force để nạp lại)
+DATABASE_URL=postgresql://traffic_law:traffic_law@127.0.0.1:5433/traffic_law uv run load-corpus --force
 uv run uvicorn --factory traffic_law_chatbot.api:create_app --reload
 uv run ruff check
-uv run pytest                    # mặc định -m "not live"; cần TEST_DATABASE_URL (PG từ deploy/docker-compose.dev.yml)
+DATABASE_URL=postgresql://traffic_law:traffic_law@127.0.0.1:5433/traffic_law \
+  TEST_DATABASE_URL=postgresql://traffic_law:traffic_law@127.0.0.1:5433/traffic_law_test \
+  uv run pytest -q                 # mặc định -m "not live" (52 passed)
 uv run pytest -m live            # tuỳ chọn, gọi OpenRouter thật, cần OPENROUTER_API_KEY
 
-# Embedding Service (từ P2, dùng uv)
+# Embedding Service (từ P2, dùng uv; cần chạy fetch-model hoặc đặt EMBEDDING_MODEL_DIR trước)
 cd embedding-service
 uv run fetch-model               # tải 3 artifact ONNX rev dea33aa1 + kiểm SHA-256
 uv run uvicorn --factory embedding_service.api:create_app --port 8002
 uv run ruff check
-uv run pytest                    # mặc định -m "not model_gate" (0.16s, không cần model 2,3 GB)
+uv run pytest                    # mặc định -m "not model_gate" (17 passed, 0.16s, không cần model 2,3 GB)
 uv run pytest -m model_gate      # cổng cosine >= 0.995 trên model FP32 thật vs corpus_v2/embeddings/chunks.npy
 ```
 

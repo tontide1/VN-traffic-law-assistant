@@ -30,22 +30,24 @@ Chốt baseline Git cho `M0 / Spikes / P1`, triển khai song song `P2-01..P2-07
    - Xây engine BM25F stdlib trong RAM (`retrieval/bm25.py`, `text.py`, `expansion.py`, `search.py`) nối vào `_lifespan` của `create_app()`, loại `14` chunk stub khỏi chỉ mục (`3.176/3.190` chunk), tách cụm mở rộng truy vấn để không sinh bigram ma và tính `oov_ratio` thuần trên token gốc.
 3. `embedding-service/` (`P2-06`, `P2-07`):
    - Khởi tạo dự án `uv` độc lập (`embedding_service.api:create_app`, CLI `fetch-model` ghim rev `dea33aa1ab339f38d66ae0a40e6c40e0a9249568` + 3 SHA-256), ONNX Runtime CPU FP32 (`4/1` thread, `truncation=2048`, CLS + L2 normalize), `/healthz` + `/v1/embeddings` chuẩn OpenAI.
+4. Review độc lập P2 & dọn sạch: xoá dead code `fold_tokens`/`bigrams` ở `retrieval/text.py`, inline `_bigram_stream` ở `retrieval/bm25.py`, đổi `asyncio.Semaphore` sang `anyio.Semaphore` ở `embedding_service/encoder.py`, track `embedding-service/tests/__init__.py`, và đồng bộ `ROADMAP.md`, `CONTEXT.md`, `HANDOFF.md`, `AGENTS.md`, `README.md`.
 
 ### Đã kiểm chứng
 
-- `cd backend && uv run ruff check && uv run pytest -q` trên PostgreSQL `:5433` → pass toàn bộ.
+- `cd backend && uv run ruff check && uv run pytest -q` trên PostgreSQL `:5433` → `52 passed`.
 - `cd embedding-service && uv run ruff check && uv run pytest -q` → `17 passed, 1 deselected`; `uv run pytest -m model_gate` → `1 passed` (`330` chunk phân tầng: `min=0.999991`, `p01=0.999995`, `mean=0.999998`).
 - `cd frontend && bun run test && bun run build` → `21` tệp / `115` test pass, build sạch.
 - `cd corpus_v2 && sha256sum -c MANIFEST.sha256` → 86/86 OK.
 
 ### Cảnh báo & Việc tiếp theo
 
-- HF cache trên máy dev không chứa artifact `/onnx` (chỉ có snapshot gốc); khi chạy `embedding-service/` cần đặt `EMBEDDING_MODEL_DIR` hoặc chạy `uv run fetch-model`.
-- **Tiếp theo**: Commit các thay đổi `P2` khi user xác nhận, sau đó `/grill-me` và triển khai **Phase P3** (`POST /api/chat` SSE — khép mốc **M1 Walking Skeleton**).
+- `.env` cục bộ vẫn trỏ cổng `5432` (cần truyền `127.0.0.1:5433` hoặc cập nhật `.env` cục bộ sang `:5433`).
+- HF cache trên máy dev không chứa artifact `/onnx` (chỉ có snapshot gốc); khi chạy `embedding-service/` cần đặt `EMBEDDING_MODEL_DIR` (sẵn bản đã kiểm SHA-256 tại `.scratch/s01-onnx-spike/model/`) hoặc chạy `uv run fetch-model`.
+- **Tiếp theo**: `/grill-me` và triển khai **Phase P3** (`P3-01..P3-08`, `POST /api/chat` SSE — khép mốc **M1 Walking Skeleton**).
 
 ### Trạng thái git
 
-- `85f582f`, `6fae931` đã commit trên `master`; toàn bộ thay đổi P2 (`backend/`, `embedding-service/`, `.env.example`, `ROADMAP.md`, `CONTEXT.md`, `HANDOFF.md`) đang ở working tree chưa commit.
+- Các commit trên `master`: `85f582f`, `6fae931`, `6375551` (`embedding-service`), `57d84df` (`backend` P2), `cb8a666` (`embedding-service/tests/__init__.py`), và commit đồng bộ tài liệu sau P2; working tree sạch.
 
 ---
 

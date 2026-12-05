@@ -9,6 +9,7 @@
   - Frontend: `cd frontend && bun run test && bun run build`
   - Toàn vẹn corpus: `cd corpus_v2 && sha256sum -c MANIFEST.sha256`
   - Backend (từ P1): `cd backend && uv run ruff check && uv run pytest`
+  - Embedding Service (từ P2): `cd embedding-service && uv run ruff check && uv run pytest`
 
 ## Quyết định đã khoá
 

@@ -11,9 +11,17 @@ Trợ lý AI tra cứu pháp luật Việt Nam về **trật tự, an toàn giao
 - **LLM & Decision Models (OpenRouter)**: `typesafe/jev-1.14` (`/api/alpha/decisions`) cho Input Gate + Rerank; `deepseek/deepseek-v4.1-flash` cho Generator + Rewriter có điều kiện.
 - **Frontend (`frontend/`)**: React + Vite + Tailwind (Chat SPA + Admin SPA), quản lý bằng `bun`.
 
-## Khởi chạy nhanh (Frontend)
+## Khởi chạy & Kiểm chứng nhanh
 
 ```bash
+# PostgreSQL + pgvector dev (:5433)
+docker compose -f deploy/docker-compose.dev.yml up -d
+
+# Backend & Embedding Service
+cd backend && uv run ruff check && uv run pytest
+cd embedding-service && uv run ruff check && uv run pytest
+
+# Frontend
 cd frontend
 bun install
 bun run test

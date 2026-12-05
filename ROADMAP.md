@@ -11,7 +11,7 @@ Tài liệu tham chiếu: [AGENTS.md](AGENTS.md) · [ARCHITECTURE.md](ARCHITECTU
 | Mốc | Gồm | Giá trị kiểm chứng |
 |---|---|---|
 | **M0 — Nền tảng** | P0 | Kiến trúc, 9 ADR, `corpus_v2`, Frontend Chat + Admin pass test/build (đã đạt) |
-| **M1 — Walking skeleton** | Spikes + P1 + P2 + P3 | Một câu hỏi đi hết pipeline RAG thật qua `/api/chat` SSE + kiểm trích dẫn |
+| **M1 — Walking skeleton** | Spikes + P1 + P2 + P3 | Một câu hỏi đi hết pipeline RAG thật qua `/api/chat` SSE + kiểm trích dẫn (đã đạt Spikes + P1 + P2; còn P3) |
 | **M2 — Sản phẩm dùng được** | P4 | Auth, hội thoại lưu/replay, hạn mức, Budget Guard nguyên tử, feedback & báo lỗi |
 | **M3 — Vận hành được** | P5 + P6 | Admin SPA chạy backend thật, E2E sạch không mock |
 | **M4 — Phát hành** | P7 + P8 + P9 | Đạt ngưỡng Golden Set 100 câu (13 metrics + 0-tolerance bãi bỏ), Docker Compose + gia cố |
@@ -59,7 +59,7 @@ Chạy nhanh trước hoặc song song P1 để khoá rủi ro ngoại vi trư�
 
 **Xong khi**: Số đếm khớp 100% `corpus_v2/dataset.json`; vector ↔ `chunk_id` khớp 100%; test alias/amendment/repeal/future theo [ADR-0007](docs/adr/0007-legal-structure-and-effectivity-resolution.md) pass; cổng `cosine >= 0.995` của `embedding-service/` pass.
 
-> **Đã kiểm chứng (2026-12-05)**: `load-corpus --force` nạp sạch `50` docs / `32.040` provisions / `3.190` chunks (+ `vector(1024)` khớp `chunks.npy`) / `4.947` relations vào PostgreSQL `0004 (head)`; bảng tra cứu `doc_aliases=479`, `amendment_links=655` (287 consolidated + 368 từ 253 active/33 đa đích), `repeal_spans=32` (14 stub/6 phrase/12 provision), `future_effectivity=38`; BM25F stdlib đánh chỉ mục `3.176/3.190` chunk; `embedding-service/` pass `17` unit/API test + `model_gate` (`330` chunk phân tầng: `min=0.999991`, `p01=0.999995`, `mean=0.999998`, `0` dưới `0.995`).
+> **Đã kiểm chứng (2026-12-05)**: `load-corpus --force` nạp sạch `50` docs / `32.040` provisions / `3.190` chunks (+ `vector(1024)` khớp `chunks.npy`) / `4.947` relations vào PostgreSQL `0004 (head)`; bảng tra cứu `doc_aliases=479`, `amendment_links=655` (287 consolidated + 368 từ 253 active/33 đa đích), `repeal_spans=32` (14 stub/6 phrase/12 provision), `future_effectivity=38`; BM25F stdlib đánh chỉ mục `3.176/3.190` chunk; `cd backend && uv run ruff check && uv run pytest -q` (`TEST_DATABASE_URL=...:5433/traffic_law_test`) → `52 passed`; `embedding-service/` pass `17` unit/API test + `model_gate` (`330` chunk phân tầng: `min=0.999991`, `p01=0.999995`, `mean=0.999998`, `0` dưới `0.995`).
 
 - [x] P2-01 Offline loader kiểm `MANIFEST.sha256` + `dataset.json`, đóng dấu `dataset_version` đồng bộ; từ chối nạp khi lệch.
 - [x] P2-02 Nạp 50 documents, 32.040 provisions, 3.190 chunks, 4.947 relations và vector `chunks.npy` vào PostgreSQL/`pgvector`.
