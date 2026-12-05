@@ -1,37 +1,95 @@
 {
-  "note": "Golden offset UTF-16 dùng chung với frontend/src/lib/answerText.ts. Hai ca đầu dùng đúng input của frontend/src/lib/answerText.test.ts (answerForCopy/displayOrder); test backend assert text.slice(start, end) == error.text trên normalized_text.",
-  "cases": [
+ "note": "Golden offset UTF-16. Hai ca đầu dùng đúng input của frontend/src/lib/answerText.test.ts; ba ca cuối khoá vị ngữ ADR-0003: số sau `[n]` cuối dòng nằm trong cùng câu thì quy về `[n]` đó (khớp = không lỗi, lệch = `con_so_khong_khop`), chỉ số ở câu sau `[n]` cuối mới là `con_so_khong_trich_dan`. Test backend assert text.slice(start, end) == error.text trên normalized_text.",
+ "cases": [
+  {
+   "name": "frontend-answerForCopy-gap",
+   "source": "frontend/src/lib/answerText.test.ts",
+   "text": "Phạt [5] và trừ [6] điểm, ô tô [8]. Ngoai ra [99].",
+   "n_chunks": 10,
+   "check_texts": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+   ],
+   "hard": [
     {
-      "name": "frontend-answerForCopy-gap",
-      "source": "frontend/src/lib/answerText.test.ts",
-      "text": "Phạt [5] và trừ [6] điểm, ô tô [8]. Ngoai ra [99].",
-      "n_chunks": 10,
-      "check_texts": ["", "", "", "", "", "", "", "", "", ""],
-      "hard": [
-        { "kind": "trich_dan_ngoai_bang_chung", "sentence": 2, "start": 45, "end": 49, "text": "[99]" }
-      ],
-      "soft": []
-    },
-    {
-      "name": "frontend-displayOrder-single",
-      "source": "frontend/src/lib/answerText.test.ts",
-      "text": "Dẫn [2] trước.",
-      "n_chunks": 3,
-      "check_texts": ["", "", ""],
-      "hard": [],
-      "soft": []
-    },
-    {
-      "name": "can-cu-soft-not-hard",
-      "source": ".scratch/p3-online-rag/spec.md §4.3",
-      "text": "Kết luận: Căn cứ [1], mức phạt 400.000-600.000 đồng.",
-      "n_chunks": 1,
-      "check_texts": ["Phạt tiền từ 400.000 đồng đến 600.000 đồng."],
-      "hard": [],
-      "soft": [
-        { "kind": "con_so_khong_trich_dan", "sentence": 1, "start": 31, "end": 38, "text": "400.000" },
-        { "kind": "con_so_khong_trich_dan", "sentence": 1, "start": 39, "end": 46, "text": "600.000" }
-      ]
+     "kind": "trich_dan_ngoai_bang_chung",
+     "sentence": 2,
+     "start": 45,
+     "end": 49,
+     "text": "[99]"
     }
-  ]
+   ],
+   "soft": []
+  },
+  {
+   "name": "frontend-displayOrder-single",
+   "source": "frontend/src/lib/answerText.test.ts",
+   "text": "Dẫn [2] trước.",
+   "n_chunks": 3,
+   "check_texts": [
+    "",
+    "",
+    ""
+   ],
+   "hard": [],
+   "soft": []
+  },
+  {
+   "name": "can-cu-matching-not-flagged",
+   "source": "docs/adr/0003-tiered-citation-check-policy.md",
+   "text": "Kết luận: Căn cứ [1], mức phạt 400.000-600.000 đồng.",
+   "n_chunks": 1,
+   "check_texts": [
+    "Phạt tiền từ 400.000 đồng đến 600.000 đồng."
+   ],
+   "hard": [],
+   "soft": []
+  },
+  {
+   "name": "can-cu-same-sentence-mismatch",
+   "source": "docs/adr/0003-tiered-citation-check-policy.md",
+   "text": "Kết luận: Căn cứ [1], mức phạt 400.000 đồng.",
+   "n_chunks": 1,
+   "check_texts": [
+    "Mức phạt 600.000 đồng."
+   ],
+   "hard": [],
+   "soft": [
+    {
+     "kind": "con_so_khong_khop",
+     "sentence": 1,
+     "start": 31,
+     "end": 38,
+     "text": "400.000"
+    }
+   ]
+  },
+  {
+   "name": "number-in-later-sentence-uncovered",
+   "source": "docs/adr/0003-tiered-citation-check-policy.md",
+   "text": "Kết luận: Căn cứ [1]. Mức phạt 400.000 đồng.",
+   "n_chunks": 1,
+   "check_texts": [
+    "Căn cứ Điều 6."
+   ],
+   "hard": [],
+   "soft": [
+    {
+     "kind": "con_so_khong_trich_dan",
+     "sentence": 1,
+     "start": 31,
+     "end": 38,
+     "text": "400.000"
+    }
+   ]
+  }
+ ]
 }

@@ -240,8 +240,16 @@ def _check_line(
             if not _matches(number, numbers_by_chunk[covered_n]):
                 soft.append(_error("con_so_khong_khop", sentence_base, text, number.start, number.end))
     else:
+        last_cite_n = citations[-1][0]
+        last_cite_sentence = _sentence_index(sentences, citations[-1][1])
         for number in line_numbers:
             if number.start >= last_cite_end:
+                # Số nằm ngay trong câu chứa `[n]` cuối dòng vẫn thuộc `[n]` đó: chỉ báo lỗi
+                # khi giá trị không khớp (ADR-0003, "không từ chối oan câu hợp lệ").
+                if _sentence_index(sentences, number.start) == last_cite_sentence:
+                    if not _matches(number, numbers_by_chunk[last_cite_n]):
+                        soft.append(_error("con_so_khong_khop", sentence_base, text, number.start, number.end))
+                    continue
                 soft.append(_error("con_so_khong_trich_dan", sentence_base, text, number.start, number.end))
                 continue
             # Số đứng trước `[n]` thuộc `[n]` gần nhất phía sau, đúng cách `errorCiteN` gắn lỗi.

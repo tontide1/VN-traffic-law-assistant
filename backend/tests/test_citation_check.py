@@ -114,10 +114,32 @@ def test_sentence_after_last_citation_without_number_is_hard() -> None:
     assert outcome.hard_errors[0].sentence == 2
 
 
-def test_number_after_last_citation_is_soft_not_hard() -> None:
+def test_number_after_last_citation_in_same_sentence_matching_is_clean() -> None:
+    outcome = check_citations(
+        "Kết luận: Căn cứ [1], mức phạt 400.000-600.000 đồng.",
+        [chunk(1, "Phạt tiền từ 400.000 đồng đến 600.000 đồng.")],
+    )
+
+    assert outcome.hard_errors == ()
+    assert outcome.soft_errors == ()
+    assert outcome.status == "answer"
+
+
+def test_number_after_last_citation_in_same_sentence_mismatch_is_soft() -> None:
     outcome = check_citations(
         "Kết luận: Căn cứ [1], mức phạt 400.000 đồng.",
-        [chunk(1, "Mức phạt 400.000 đồng.")],
+        [chunk(1, "Mức phạt 600.000 đồng.")],
+    )
+
+    assert outcome.hard_errors == ()
+    assert kinds(outcome.soft_errors) == ["con_so_khong_khop"]
+    assert outcome.soft_errors[0].text == "400.000"
+
+
+def test_number_in_sentence_after_last_citation_is_uncovered() -> None:
+    outcome = check_citations(
+        "Kết luận: Căn cứ [1]. Mức phạt 400.000 đồng.",
+        [chunk(1, "Căn cứ Điều 6.")],
     )
 
     assert outcome.hard_errors == ()
