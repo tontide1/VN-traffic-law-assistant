@@ -1,0 +1,175 @@
+"""Cấu hình backend: biến môi trường (bí mật/hạ tầng/quota) và TOML tham số hành vi.
+
+Hằng số hợp đồng nằm trong code và không đọc từ TOML; TOML vượt trần phải làm ứng dụng
+từ chối khởi động (ADR-0009).
+"""
+
+from __future__ import annotations
+
+import tomllib
+from pathlib import Path
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# backend/src/traffic_law_chatbot/config.py -> backend/
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+DEFAULT_PIPELINE_CONFIG = BACKEND_DIR / "config" / "pipeline.toml"
+
+# Hằng số hợp đồng (ADR-0009): đổi phải có ADR mới.
+MAX_EVIDENCE_COUNT = 10
+MAX_PINNED_ARTICLE_CHUNKS = 4
+MAX_QUESTION_CHARS = 500
+MAX_REGENERATIONS = 1
+HISTORY_TURNS = 6
+MAX_SUBQUERIES = 3
+ADMIN_SESSION_TTL_HOURS = 8
+
+ReasoningEffort = Literal["none", "minimal", "low", "medium", "high"]
+
+
+class PipelineContractError(ValueError):
+    """TOML vi phạm hằng số hợp đồng hoặc sai lược đồ."""
+
+
+class _Section(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class RetrievalConfig(_Section):
+    rrf_k: int = Field(default=60, ge=1, le=200)
+    candidates: int = Field(default=20, ge=1, le=100)
+    evidence_count: int = Field(default=10, ge=1)
+
+
+class Bm25Config(_Section):
+    k1: float = Field(default=1.5, gt=0, le=5)
+    b: float = Field(default=0.75, ge=0, le=1)
+    w_bi: float = Field(default=0.5, ge=0, le=3)
+    w_header: float = Field(default=1.0, ge=0, le=3)
+    unaccent_penalty: float = Field(default=0.85, gt=0, le=1)
+    unaccent_oov_ratio: float = Field(default=0.30, gt=0, le=1)
+
+
+class EmbeddingConfig(_Section):
+    timeout_seconds: float = Field(default=5.0, gt=0, le=30)
+
+
+class RerankConfig(_Section):
+    batch_size: int = Field(default=20, ge=1, le=50)
+    circuit_breaker_seconds: float = Field(default=45.0, ge=5, le=300)
+    timeout_seconds: float = Field(default=3.0, gt=0, le=120)
+
+
+class GateConfig(_Section):
+    fallback_timeout_seconds: float = Field(default=3.0, gt=0, le=30)
+
+
+class GeneratorConfig(_Section):
+    reasoning_effort: ReasoningEffort = "low"
+    timeout_seconds: float = Field(default=8.0, gt=0, le=180)
+    max_regenerations: int = Field(default=MAX_REGENERATIONS, ge=0)
+
+
+class TurnConfig(_Section):
+    deadline_seconds: float = Field(default=25.0, gt=0, le=120)
+
+
+class BudgetConfig(_Section):
+    turn_cost_reserve_usd: float = Field(default=0.005, gt=0, le=1)
+
+
+class PipelineConfig(_Section):
+    retrieval: RetrievalConfig = RetrievalConfig()
+    bm25: Bm25Config = Bm25Config()
+    embedding: EmbeddingConfig = EmbeddingConfig()
+    rerank: RerankConfig = RerankConfig()
+    gate: GateConfig = GateConfig()
+    generator: GeneratorConfig = GeneratorConfig()
+    turn: TurnConfig = TurnConfig()
+    budget: BudgetConfig = BudgetConfig()
+
+
+def validate_pipeline_contract(config: PipelineConfig) -> None:
+    """Chặn TOML vượt hằng số hợp đồng; gọi ngay sau khi nạp."""
+    if config.retrieval.evidence_count > MAX_EVIDENCE_COUNT:
+        raise PipelineContractError(
+            f"retrieval.evidence_count={config.retrieval.evidence_count} vượt trần hợp đồng {MAX_EVIDENCE_COUNT}"
+        )
+    if config.retrieval.candidates < config.retrieval.evidence_count:
+        raise PipelineContractError("retrieval.candidates phải >= retrieval.evidence_count")
+    if config.generator.max_regenerations > MAX_REGENERATIONS:
+        raise PipelineContractError(
+            f"generator.max_regenerations={config.generator.max_regenerations} vượt trần hợp đồng {MAX_REGENERATIONS}"
+        )
+
+
+def load_pipeline_config(path: Path | str | None = None) -> PipelineConfig:
+    """Nạp và kiểm TOML; lỗi cấu hình phải nổi lên lúc khởi động, không nuốt."""
+    config_path = Path(path) if path else DEFAULT_PIPELINE_CONFIG
+    try:
+        with config_path.open("rb") as handle:
+            raw = tomllib.load(handle)
+    except FileNotFoundError as exc:
+        raise PipelineContractError(f"không tìm thấy pipeline config: {config_path}") from exc
+    try:
+        config = PipelineConfig.model_validate(raw)
+    except ValueError as exc:
+        raise PipelineContractError(f"pipeline config không hợp lệ ({config_path}): {exc}") from exc
+    validate_pipeline_contract(config)
+    return config
+
+
+class Settings(BaseSettings):
+    """Biến môi trường khớp `.env.example`; bí mật dùng SecretStr để không lộ khi in/log."""
+
+    model_config = SettingsConfigDict(
+        env_file=("../.env", ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    database_url: str = "postgresql://traffic_law:traffic_law@127.0.0.1:5433/traffic_law"
+    test_database_url: str = ""
+    corpus_dir: Path = Path("./corpus_v2")
+    pipeline_config: str = ""
+
+    embedding_base_url: str = "http://127.0.0.1:8002"
+    embedding_model: str = "AITeamVN/Vietnamese_Embedding"
+    onnx_intra_op_threads: int = 4
+    onnx_inter_op_threads: int = 1
+
+    openrouter_api_key: SecretStr = SecretStr("")
+    openrouter_base_url: str = "https://openrouter.ai/api"
+    jev_model: str = "typesafe/jev-1.14"
+    jev_enabled: bool = True
+    rewriter_model: str = "deepseek/deepseek-v4.1-flash"
+    generator_model: str = "deepseek/deepseek-v4.1-flash"
+
+    settings_key: SecretStr = SecretStr("")
+    cookie_secure: bool = False
+    allowed_origins: str = (
+        "http://localhost:5173,http://127.0.0.1:5173,http://localhost:58081,http://127.0.0.1:58081"
+    )
+    trusted_proxy_ips: str = "127.0.0.1"
+    bootstrap_super_admin_email: str = ""
+    bootstrap_super_admin_password: SecretStr = SecretStr("")
+
+    app_timezone: str = "Asia/Ho_Chi_Minh"
+    daily_budget_usd: float = 5.00
+    guest_hourly_quota: int = 15
+    user_daily_quota: int = 100
+    max_concurrent_chats: int = 20
+
+    @property
+    def allowed_origins_list(self) -> list[str]:
+        return [item.strip() for item in self.allowed_origins.split(",") if item.strip()]
+
+    @property
+    def trusted_proxy_ips_list(self) -> list[str]:
+        return [item.strip() for item in self.trusted_proxy_ips.split(",") if item.strip()]
+
+    def resolved_pipeline_config(self) -> Path:
+        return Path(self.pipeline_config) if self.pipeline_config else DEFAULT_PIPELINE_CONFIG

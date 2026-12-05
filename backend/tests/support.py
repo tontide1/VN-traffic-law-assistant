@@ -1,0 +1,66 @@
+"""Helper dựng database test trên PostgreSQL thật theo ADR-0009."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
+
+import psycopg
+from alembic.config import Config
+from psycopg import sql
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
+
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+MIGRATION_TEST_SUFFIX = "_migration"
+
+# Dữ liệu mẫu dùng chung giữa fixture và test.
+DOC_WITH_TITLE = "168/2024/NĐ-CP"
+DOC_WITHOUT_TITLE = "100/2019/NĐ-CP"
+
+
+class DatabaseNotConfigured(RuntimeError):
+    """Thiếu TEST_DATABASE_URL: test DB phải báo lỗi, tuyệt đối không `pytest.skip`."""
+
+
+def resolve_test_database() -> tuple[str, str, str]:
+    """Trả (TEST_DATABASE_URL, DSN tới DB `postgres`, tên database test)."""
+    url = os.environ.get("TEST_DATABASE_URL", "").strip()
+    if not url:
+        raise DatabaseNotConfigured(
+            "TEST_DATABASE_URL chưa được đặt: test DB bắt buộc chạy trên PostgreSQL thật (ADR-0009)"
+        )
+    info = conninfo_to_dict(url)
+    dbname = str(info.get("dbname") or "")
+    if not dbname:
+        raise DatabaseNotConfigured("TEST_DATABASE_URL thiếu tên database")
+    admin = dict(info)
+    admin["dbname"] = "postgres"
+    return url, make_conninfo(**admin), dbname
+
+
+def with_dbname(url: str, dbname: str) -> str:
+    parts = urlsplit(url)
+    return urlunsplit(parts._replace(path="/" + dbname))
+
+
+def recreate_database(admin_dsn: str, dbname: str) -> None:
+    with psycopg.connect(admin_dsn, autocommit=True) as conn:
+        conn.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(dbname)))
+        conn.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(dbname)))
+
+
+def drop_database(admin_dsn: str, dbname: str) -> None:
+    with psycopg.connect(admin_dsn, autocommit=True) as conn:
+        conn.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(dbname)))
+
+
+def alembic_config(url: str) -> Config:
+    config = Config(str(BACKEND_DIR / "alembic.ini"))
+    config.set_main_option("script_location", str(BACKEND_DIR / "migrations"))
+    config.set_main_option("sqlalchemy.url", url)
+    return config
+
+
+def vector_literal(dim: int = 1024, value: float = 0.0) -> str:
+    return "[" + ",".join([str(value)] * dim) + "]"

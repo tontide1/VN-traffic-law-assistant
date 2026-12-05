@@ -1,0 +1,54 @@
+{
+  "id": "gen-1796469382-xnWra1Qhphk9D0NDCy4C",
+  "object": "chat.completion",
+  "created": 1796469382,
+  "model": "deepseek/deepseek-v4.1-flash",
+  "provider": "Baidu",
+  "system_fingerprint": null,
+  "service_tier": null,
+  "choices": [
+    {
+      "index": 0,
+      "logprobs": null,
+      "finish_reason": "stop",
+      "native_finish_reason": "stop",
+      "message": {
+        "role": "assistant",
+        "content": "Kết luận: Người điều khiển xe mô tô, xe gắn máy không đội mũ bảo hiểm hoặc đội mũ không cài quai đúng quy cách bị phạt tiền từ 400.000 đồng đến 600.000 đồng [1].\n\nChi tiết:\n- Mức phạt áp dụng đối với hành vi không đội “mũ bảo hiểm cho người đi mô tô, xe máy” hoặc đội mũ không cài quai đúng quy cách khi điều khiển xe tham gia giao thông trên đường bộ [1].\n- Người lái xe mô tô hai bánh, xe mô tô ba bánh, xe gắn máy phải đội mũ bảo hiểm theo đúng quy chuẩn kỹ thuật quốc gia và cài quai đúng quy cách [4].",
+        "refusal": null,
+        "reasoning": "We need answer Vietnamese, based only excerpts. Need mention fine 400k-600k for motorcycle driver not wearing helmet or improper strap [1]. Also legal duty [4]. Keep format exactly. Max 250 words. No markdown. Open \"Kết luận:\" 1-2 sentences direct. Then \"Chi tiết:\" bullets. Need each legal assertion citation. Since question asks mức phạt. Answer direct: từ 400.000 đến 600.000 đồng [1]. Maybe clarify for người điều khiển xe mô tô/xe gắn máy không đội mũ hoặc cài quai không đúng [1]. Could mention Luật requires [4], but legal assertion include citation. Need no extra. Ensure not use [3] because passenger. Fine. Need \"Kết luận:\" line then answer. Then \"Chi tiết:\" bullets. Use plain text. Keep concise.",
+        "reasoning_details": [
+          {
+            "type": "reasoning.text",
+            "text": "We need answer Vietnamese, based only excerpts. Need mention fine 400k-600k for motorcycle driver not wearing helmet or improper strap [1]. Also legal duty [4]. Keep format exactly. Max 250 words. No markdown. Open \"Kết luận:\" 1-2 sentences direct. Then \"Chi tiết:\" bullets. Need each legal assertion citation. Since question asks mức phạt. Answer direct: từ 400.000 đến 600.000 đồng [1]. Maybe clarify for người điều khiển xe mô tô/xe gắn máy không đội mũ hoặc cài quai không đúng [1]. Could mention Luật requires [4], but legal assertion include citation. Need no extra. Ensure not use [3] because passenger. Fine. Need \"Kết luận:\" line then answer. Then \"Chi tiết:\" bullets. Use plain text. Keep concise.",
+            "format": "unknown",
+            "index": 0
+          }
+        ]
+      }
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 4218,
+    "completion_tokens": 420,
+    "total_tokens": 4638,
+    "cost": 0.0002954898,
+    "is_byok": false,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "audio_tokens": 0,
+      "video_tokens": 0
+    },
+    "cost_details": {
+      "upstream_inference_cost": 0.0002954898,
+      "upstream_inference_prompt_cost": 0.0002113218,
+      "upstream_inference_completions_cost": 8.4168e-05
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 197,
+      "image_tokens": 0,
+      "audio_tokens": 0
+    }
+  }
+}

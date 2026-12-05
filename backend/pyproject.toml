@@ -1,0 +1,46 @@
+[project]
+name = "traffic-law-chatbot"
+version = "0.1.0"
+description = "Backend RAG cho trợ lý pháp luật trật tự, an toàn giao thông đường bộ"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "alembic>=1.16",
+    "fastapi>=0.115",
+    "psycopg[binary,pool]>=3.2",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    "sqlalchemy>=2.0",
+    "uvicorn[standard]>=0.32",
+]
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.18.0",
+    "pytest>=8.3",
+    "ruff>=0.8",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/traffic_law_chatbot"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Mặc định loại test gọi dịch vụ ngoài thật (ADR-0009); CI chạy `uv run pytest`.
+addopts = ["-m", "not live"]
+markers = ["live: gọi OpenRouter/embedding-service thật, cần khoá và mạng"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+src = ["src", "tests"]
+extend-exclude = ["migrations/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["traffic_law_chatbot"]

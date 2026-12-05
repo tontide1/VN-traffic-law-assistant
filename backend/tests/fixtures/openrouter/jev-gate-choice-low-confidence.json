@@ -1,0 +1,33 @@
+{
+  "model": "typesafe/jev-1.14-20261014",
+  "answers": {
+    "gate": {
+      "type": "choice",
+      "choice": "phap_luat",
+      "probabilities": {
+        "chao": 0.12,
+        "phap_luat": 0.88,
+        "ngoai_chu_de": 0,
+        "injection": 0
+      },
+      "confidence": 0.84
+    },
+    "injection_prob": {
+      "type": "noul",
+      "noul": 0.02
+    }
+  },
+  "usage": {
+    "input_tokens": 625,
+    "output_tokens": 78,
+    "cost": 2.625e-05,
+    "is_byok": false,
+    "cost_details": {
+      "upstream_inference_cost": 2.625e-05,
+      "upstream_inference_prompt_cost": 2.625e-05,
+      "upstream_inference_completions_cost": 0
+    }
+  },
+  "id": "gen-dec-1796469090-QOhikwZSM1O0O2PHMa5X",
+  "provider": "TypeSafe"
+}

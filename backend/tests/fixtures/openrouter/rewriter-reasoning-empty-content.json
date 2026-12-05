@@ -1,0 +1,54 @@
+{
+  "id": "gen-1796469252-bmpQSjDUVXVdGN64Gxyv",
+  "object": "chat.completion",
+  "created": 1796469252,
+  "model": "deepseek/deepseek-v4.1-flash",
+  "provider": "Baidu",
+  "system_fingerprint": null,
+  "service_tier": null,
+  "choices": [
+    {
+      "index": 0,
+      "logprobs": null,
+      "finish_reason": "length",
+      "native_finish_reason": "length",
+      "message": {
+        "role": "assistant",
+        "content": null,
+        "refusal": null,
+        "reasoning": "我们需要回答用户问题。需要结合对话历史。用户先问“Mức phạt khi không đội mũ bảo hiểm là bao nhiêu?” 助手之前回答但只给了结论“phạt tiền từ 400.000 đồng đến 600.000 đồng [1].” 现在用户问“Còn nếu chở người không đội mũ thì sao?” 需要提供越南交通安全法律关于骑摩托车载人未戴头盔的罚款。需要准确。我们需要用法条。越南道路交通行政违法处罚：Nghị định 100/2019/NĐ-CP (sửa đổi bởi Nghị định 123/2021/NĐ-CP). 关于摩托车骑乘者不戴头盔: Điều 6 khoản 3 điểm i? Phạt tiền từ 400.000-600.000 đ đối với người điều khiển xe không đội mũ bảo hiểm hoặc đội mà không cài quai đúng quy cách. 关于 chở người không đội mũ: Điều 6 khoản 4 điểm? \"Chở người ngồi trên xe không đội mũ bảo hiểm hoặc đội mũ bảo hiểm không cài quai đúng quy cách, trừ trường hợp chở người dưới 06 tuổi\" thì phạt tiền từ 800.000 đồng đến 1.000.000 đồng? 需要确认。Nghị định 100/2019 Điều 6 khoản 4 điểm c? Let's recall. Điều 6 Xử phạt người điều khiển xe mô tô, xe gắn máy... \nKhoản 3: Phạt tiền từ 400",
+        "reasoning_details": [
+          {
+            "type": "reasoning.text",
+            "text": "我们需要回答用户问题。需要结合对话历史。用户先问“Mức phạt khi không đội mũ bảo hiểm là bao nhiêu?” 助手之前回答但只给了结论“phạt tiền từ 400.000 đồng đến 600.000 đồng [1].” 现在用户问“Còn nếu chở người không đội mũ thì sao?” 需要提供越南交通安全法律关于骑摩托车载人未戴头盔的罚款。需要准确。我们需要用法条。越南道路交通行政违法处罚：Nghị định 100/2019/NĐ-CP (sửa đổi bởi Nghị định 123/2021/NĐ-CP). 关于摩托车骑乘者不戴头盔: Điều 6 khoản 3 điểm i? Phạt tiền từ 400.000-600.000 đ đối với người điều khiển xe không đội mũ bảo hiểm hoặc đội mà không cài quai đúng quy cách. 关于 chở người không đội mũ: Điều 6 khoản 4 điểm? \"Chở người ngồi trên xe không đội mũ bảo hiểm hoặc đội mũ bảo hiểm không cài quai đúng quy cách, trừ trường hợp chở người dưới 06 tuổi\" thì phạt tiền từ 800.000 đồng đến 1.000.000 đồng? 需要确认。Nghị định 100/2019 Điều 6 khoản 4 điểm c? Let's recall. Điều 6 Xử phạt người điều khiển xe mô tô, xe gắn máy... \nKhoản 3: Phạt tiền từ 400",
+            "format": "unknown",
+            "index": 0
+          }
+        ]
+      }
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 586,
+    "completion_tokens": 400,
+    "total_tokens": 986,
+    "cost": 0.0001095186,
+    "is_byok": false,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "audio_tokens": 0,
+      "video_tokens": 0
+    },
+    "cost_details": {
+      "upstream_inference_cost": 0.0001095186,
+      "upstream_inference_prompt_cost": 2.93586e-05,
+      "upstream_inference_completions_cost": 8.016e-05
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 402,
+      "image_tokens": 0,
+      "audio_tokens": 0
+    }
+  }
+}

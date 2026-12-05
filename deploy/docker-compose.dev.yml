@@ -1,0 +1,24 @@
+# PostgreSQL + pgvector cho phát triển/test backend (P1-03).
+# Project name riêng và cổng host 5433 để không đụng PostgreSQL 5432 của dự án khác.
+name: vn-traffic-law-assistant-dev
+
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg17
+    environment:
+      POSTGRES_USER: traffic_law
+      POSTGRES_PASSWORD: traffic_law
+      POSTGRES_DB: traffic_law
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U traffic_law -d traffic_law"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+volumes:
+  pgdata:

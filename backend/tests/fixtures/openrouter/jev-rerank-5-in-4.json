@@ -1,0 +1,103 @@
+{
+  "model": "typesafe/jev-1.14-20261014",
+  "answers": {
+    "c01": {
+      "type": "score",
+      "score": 2.54,
+      "legend": {
+        "0": "Không liên quan: không giúp trả lời câu hỏi (khác loại phương tiện, khác chủ đề, chỉ trùng từ ngữ).",
+        "1": "Liên quan yếu: cùng chủ đề pháp luật giao thông nhưng khác hành vi hoặc chỉ nêu nghĩa vụ, không có mức phạt.",
+        "2": "Liên quan một phần: nêu mức phạt cho hành vi gần với câu hỏi (người được chở, loại xe khác) trong cùng khung phạt.",
+        "3": "Trực tiếp trả lời: nêu đúng mức phạt cho đúng hành vi và đúng loại phương tiện mà câu hỏi mô tả."
+      },
+      "probabilities": {
+        "0": 0.09,
+        "1": 0.01,
+        "2": 0.19,
+        "3": 0.71
+      },
+      "confidence": 0.52
+    },
+    "c02": {
+      "type": "score",
+      "score": 2.99,
+      "legend": {
+        "0": "Không liên quan: không giúp trả lời câu hỏi (khác loại phương tiện, khác chủ đề, chỉ trùng từ ngữ).",
+        "1": "Liên quan yếu: cùng chủ đề pháp luật giao thông nhưng khác hành vi hoặc chỉ nêu nghĩa vụ, không có mức phạt.",
+        "2": "Liên quan một phần: nêu mức phạt cho hành vi gần với câu hỏi (người được chở, loại xe khác) trong cùng khung phạt.",
+        "3": "Trực tiếp trả lời: nêu đúng mức phạt cho đúng hành vi và đúng loại phương tiện mà câu hỏi mô tả."
+      },
+      "probabilities": {
+        "0": 0,
+        "1": 0,
+        "2": 0,
+        "3": 1
+      },
+      "confidence": 1
+    },
+    "c03": {
+      "type": "score",
+      "score": 1.97,
+      "legend": {
+        "0": "Không liên quan: không giúp trả lời câu hỏi (khác loại phương tiện, khác chủ đề, chỉ trùng từ ngữ).",
+        "1": "Liên quan yếu: cùng chủ đề pháp luật giao thông nhưng khác hành vi hoặc chỉ nêu nghĩa vụ, không có mức phạt.",
+        "2": "Liên quan một phần: nêu mức phạt cho hành vi gần với câu hỏi (người được chở, loại xe khác) trong cùng khung phạt.",
+        "3": "Trực tiếp trả lời: nêu đúng mức phạt cho đúng hành vi và đúng loại phương tiện mà câu hỏi mô tả."
+      },
+      "probabilities": {
+        "0": 0.03,
+        "1": 0.05,
+        "2": 0.83,
+        "3": 0.09
+      },
+      "confidence": 0.8
+    },
+    "c04": {
+      "type": "score",
+      "score": 1.97,
+      "legend": {
+        "0": "Không liên quan: không giúp trả lời câu hỏi (khác loại phương tiện, khác chủ đề, chỉ trùng từ ngữ).",
+        "1": "Liên quan yếu: cùng chủ đề pháp luật giao thông nhưng khác hành vi hoặc chỉ nêu nghĩa vụ, không có mức phạt.",
+        "2": "Liên quan một phần: nêu mức phạt cho hành vi gần với câu hỏi (người được chở, loại xe khác) trong cùng khung phạt.",
+        "3": "Trực tiếp trả lời: nêu đúng mức phạt cho đúng hành vi và đúng loại phương tiện mà câu hỏi mô tả."
+      },
+      "probabilities": {
+        "0": 0.06,
+        "1": 0.02,
+        "2": 0.82,
+        "3": 0.1
+      },
+      "confidence": 0.76
+    },
+    "c05": {
+      "type": "score",
+      "score": 1,
+      "legend": {
+        "0": "Không liên quan: không giúp trả lời câu hỏi (khác loại phương tiện, khác chủ đề, chỉ trùng từ ngữ).",
+        "1": "Liên quan yếu: cùng chủ đề pháp luật giao thông nhưng khác hành vi hoặc chỉ nêu nghĩa vụ, không có mức phạt.",
+        "2": "Liên quan một phần: nêu mức phạt cho hành vi gần với câu hỏi (người được chở, loại xe khác) trong cùng khung phạt.",
+        "3": "Trực tiếp trả lời: nêu đúng mức phạt cho đúng hành vi và đúng loại phương tiện mà câu hỏi mô tả."
+      },
+      "probabilities": {
+        "0": 0,
+        "1": 1,
+        "2": 0,
+        "3": 0
+      },
+      "confidence": 1
+    }
+  },
+  "usage": {
+    "input_tokens": 2749,
+    "output_tokens": 79,
+    "cost": 0.000115458,
+    "is_byok": false,
+    "cost_details": {
+      "upstream_inference_cost": 0.000115458,
+      "upstream_inference_prompt_cost": 0.000115458,
+      "upstream_inference_completions_cost": 0
+    }
+  },
+  "id": "gen-dec-1796469179-7Smvb5plYvSb004Pgj47",
+  "provider": "TypeSafe"
+}

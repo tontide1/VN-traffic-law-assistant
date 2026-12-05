@@ -1,0 +1,46 @@
+{
+  "id": "gen-1796469232-CAke23tq6zwcYuYwr8Ll",
+  "object": "chat.completion",
+  "created": 1796469232,
+  "model": "deepseek/deepseek-v4.1-flash",
+  "provider": "Baidu",
+  "system_fingerprint": null,
+  "service_tier": null,
+  "choices": [
+    {
+      "index": 0,
+      "logprobs": null,
+      "finish_reason": "stop",
+      "native_finish_reason": "stop",
+      "message": {
+        "role": "assistant",
+        "content": "{\"queries\": [\"mức phạt lỗi vượt đèn đỏ và không có gương chiếu hậu xe máy\", \"vượt đèn đỏ có bị tước giấy phép lái xe không\", \"không gương chiếu hậu và vượt đèn đỏ bị xử phạt thế nào\"]}",
+        "refusal": null,
+        "reasoning": null
+      }
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 540,
+    "completion_tokens": 85,
+    "total_tokens": 625,
+    "cost": 4.4088e-05,
+    "is_byok": false,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "audio_tokens": 0,
+      "video_tokens": 0
+    },
+    "cost_details": {
+      "upstream_inference_cost": 4.4088e-05,
+      "upstream_inference_prompt_cost": 2.7054e-05,
+      "upstream_inference_completions_cost": 1.7034e-05
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "image_tokens": 0,
+      "audio_tokens": 0
+    }
+  }
+}
