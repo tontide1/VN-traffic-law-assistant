@@ -2,13 +2,21 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import math
 import random
 import re
 from collections.abc import Sequence
 
-from traffic_law_chatbot.providers.ports import LLMResult, Message, RerankCandidate, Usage
+from traffic_law_chatbot.providers.ports import (
+    GateResult,
+    LLMResult,
+    Message,
+    RerankCandidate,
+    RerankResult,
+    Usage,
+)
 
 _TOKEN = re.compile(r"\w+", re.UNICODE)
 _GREETINGS = ("xin chào", "chào bạn", "hello", "hi ", "cảm ơn")
@@ -22,10 +30,22 @@ def _tokens(text: str) -> set[str]:
 
 
 class FakeEmbeddingClient:
-    """Vector 1024 chiều tất định theo nội dung, đã chuẩn hoá L2."""
+    """Vector 1024 chiều tất định theo nội dung, đã chuẩn hoá L2.
 
-    def __init__(self, dim: int = 1024) -> None:
+    `error` cho phép test nhánh suy giảm `dense_khong_kha_dung`; `delay_seconds` mô phỏng
+    embedding-service chậm để test ngân sách/huỷ stream.
+    """
+
+    def __init__(
+        self,
+        dim: int = 1024,
+        *,
+        error: Exception | None = None,
+        delay_seconds: float = 0.0,
+    ) -> None:
         self._dim = dim
+        self._error = error
+        self._delay_seconds = delay_seconds
 
     def _vector(self, text: str) -> list[float]:
         seed = int.from_bytes(hashlib.sha256(text.encode("utf-8")).digest()[:8], "big")
@@ -35,28 +55,51 @@ class FakeEmbeddingClient:
         return [value / norm for value in raw]
 
     async def embed(self, texts: Sequence[str]) -> list[list[float]]:
+        if self._delay_seconds:
+            await asyncio.sleep(self._delay_seconds)
+        if self._error is not None:
+            raise self._error
         return [self._vector(text) for text in texts]
 
 
 class FakeDecisionClient:
-    """Cổng vào theo từ khoá và rerank theo tỉ lệ trùng token, cùng thứ tự đầu vào."""
+    """Cổng vào theo từ khoá và rerank theo tỉ lệ trùng token, cùng thứ tự đầu vào.
 
-    async def choose(self, question: str, choices: Sequence[str], *, instruction: str = "") -> str:
-        if not choices:
-            raise ValueError("choices rỗng")
+    `gate_error`/`rerank_error` cấu hình lỗi provider; `delay_seconds` mô phỏng Jev chậm.
+    """
+
+    def __init__(
+        self,
+        *,
+        gate_error: Exception | None = None,
+        rerank_error: Exception | None = None,
+        delay_seconds: float = 0.0,
+    ) -> None:
+        self._gate_error = gate_error
+        self._rerank_error = rerank_error
+        self._delay_seconds = delay_seconds
+
+    async def classify_gate(self, question: str) -> GateResult:
+        if self._delay_seconds:
+            await asyncio.sleep(self._delay_seconds)
+        if self._gate_error is not None:
+            raise self._gate_error
         lowered = question.casefold()
-        preferred = ""
         if any(marker in lowered for marker in _INJECTION):
-            preferred = "injection"
-        elif any(marker in lowered for marker in _GREETINGS):
-            preferred = "xa_giao"
-        elif any(marker in lowered for marker in _LEGAL):
-            preferred = "phap_luat"
-        else:
-            preferred = "ngoai_chu_de"
-        return preferred if preferred in choices else choices[0]
+            return GateResult(intent="injection", injection_prob=0.95)
+        if any(marker in lowered for marker in _GREETINGS):
+            return GateResult(intent="xa_giao")
+        if any(marker in lowered for marker in _LEGAL):
+            return GateResult(intent="phap_luat")
+        if any(marker in lowered for marker in _OFF_TOPIC):
+            return GateResult(intent="ngoai_chu_de")
+        return GateResult(intent="ngoai_chu_de")
 
-    async def score(self, question: str, candidates: Sequence[RerankCandidate]) -> list[float]:
+    async def rerank(self, question: str, candidates: Sequence[RerankCandidate]) -> RerankResult:
+        if self._delay_seconds:
+            await asyncio.sleep(self._delay_seconds)
+        if self._rerank_error is not None:
+            raise self._rerank_error
         question_tokens = _tokens(question)
         scores: list[float] = []
         for candidate in candidates:
@@ -66,28 +109,62 @@ class FakeDecisionClient:
                 continue
             overlap = len(question_tokens & candidate_tokens) / len(question_tokens)
             scores.append(round(min(1.0, overlap), 6))
-        return scores
+        return RerankResult(scores=tuple(scores))
 
 
 class FakeLLMClient:
-    """Sinh văn bản cố định, usage/chi phí tất định."""
+    """Sinh văn bản cố định, usage/chi phí tất định.
 
-    def __init__(self, text: str = "Kết luận: chưa đủ dữ kiện.\nChi tiết:\n- Không có bằng chứng [1]") -> None:
+    `responses` cho phép trả lần lượt nhiều văn bản (test retry); hết danh sách thì lặp lại
+    văn bản cuối. `error`/`delay_seconds` cấu hình lỗi/timeout.
+    """
+
+    def __init__(
+        self,
+        text: str = "Kết luận: chưa đủ dữ kiện.\nChi tiết:\n- Không có bằng chứng [1]",
+        *,
+        responses: Sequence[str] | None = None,
+        error: Exception | None = None,
+        delay_seconds: float = 0.0,
+    ) -> None:
         self._text = text
+        self._responses = list(responses) if responses is not None else []
+        self._error = error
+        self._delay_seconds = delay_seconds
         self.calls: list[list[Message]] = []
+        self.kwargs_log: list[dict[str, object]] = []
 
     async def complete(
         self,
         messages: Sequence[Message],
         *,
+        model: str | None = None,
         reasoning_effort: str = "none",
+        max_tokens: int = 1400,
+        response_schema: dict[str, object] | None = None,
         timeout_seconds: float | None = None,
     ) -> LLMResult:
         self.calls.append(list(messages))
+        self.kwargs_log.append(
+            {
+                "model": model,
+                "reasoning_effort": reasoning_effort,
+                "max_tokens": max_tokens,
+                "response_schema": response_schema,
+                "timeout_seconds": timeout_seconds,
+            }
+        )
+        if self._delay_seconds:
+            await asyncio.sleep(self._delay_seconds)
+        if self._error is not None:
+            raise self._error
+        index = min(len(self.calls) - 1, len(self._responses) - 1)
+        text = self._responses[index] if self._responses else self._text
         prompt_tokens = sum(len(message.content.split()) for message in messages)
         return LLMResult(
-            text=self._text,
-            usage=Usage(prompt_tokens=prompt_tokens, completion_tokens=len(self._text.split())),
+            text=text,
+            usage=Usage(prompt_tokens=prompt_tokens, completion_tokens=len(text.split())),
             cost_usd=0.0,
             latency_ms=0,
+            finish_reason="stop",
         )

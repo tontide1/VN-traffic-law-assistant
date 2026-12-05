@@ -10,7 +10,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Literal, Protocol, runtime_checkable
 
+from traffic_law_chatbot.config import ReasoningEffort
+
 MessageRole = Literal["system", "user", "assistant"]
+GateIntent = Literal["xa_giao", "phap_luat", "ngoai_chu_de", "injection"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,6 +36,28 @@ class LLMResult:
     usage: Usage = field(default_factory=Usage)
     cost_usd: float = 0.0
     latency_ms: int = 0
+    finish_reason: str | None = None
+    cost_unknown: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class GateResult:
+    intent: GateIntent
+    injection_prob: float = 0.0
+    usage: Usage = field(default_factory=Usage)
+    cost_usd: float = 0.0
+    latency_ms: int = 0
+    fallback_used: bool = False
+    cost_unknown: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class RerankResult:
+    scores: tuple[float, ...] = ()
+    usage: Usage = field(default_factory=Usage)
+    cost_usd: float = 0.0
+    latency_ms: int = 0
+    cost_unknown: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,11 +75,11 @@ class EmbeddingClient(Protocol):
 
 @runtime_checkable
 class DecisionClient(Protocol):
-    async def choose(self, question: str, choices: Sequence[str], *, instruction: str = "") -> str:
-        """Chọn một nhãn trong `choices` (Cổng vào: xã giao/pháp luật/ngoài chủ đề/injection)."""
+    async def classify_gate(self, question: str) -> GateResult:
+        """Phân loại câu hỏi ở Cổng vào (xã giao/pháp luật/ngoài chủ đề/injection)."""
         ...
 
-    async def score(self, question: str, candidates: Sequence[RerankCandidate]) -> list[float]:
+    async def rerank(self, question: str, candidates: Sequence[RerankCandidate]) -> RerankResult:
         """Điểm liên quan trong [0, 1], cùng thứ tự với `candidates`."""
         ...
 
@@ -65,7 +90,10 @@ class LLMClient(Protocol):
         self,
         messages: Sequence[Message],
         *,
-        reasoning_effort: str = "none",
+        model: str | None = None,
+        reasoning_effort: ReasoningEffort = "none",
+        max_tokens: int = 1400,
+        response_schema: dict[str, object] | None = None,
         timeout_seconds: float | None = None,
     ) -> LLMResult:
         """Sinh văn bản thuần (rewriter/generator), trả usage và chi phí thật."""

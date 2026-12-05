@@ -32,3 +32,7 @@ class DocumentSearch(Protocol):
     async def search(self, query: str, *, limit: int = DEFAULT_SEARCH_LIMIT) -> Sequence[LookupHit]:
         """Trả tối đa `limit` kết quả cho `query` (gọi chỉ khi query đã đủ dài)."""
         ...
+
+    async def rank_chunks(self, query: str, *, limit: int) -> Sequence[tuple[str, float]]:
+        """Trả `(chunk_id, score)` đã xếp hạng từ chỉ mục BM25F trong RAM (không round-trip DB)."""
+        ...

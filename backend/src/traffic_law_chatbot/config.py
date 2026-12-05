@@ -69,6 +69,15 @@ class GateConfig(_Section):
     fallback_timeout_seconds: float = Field(default=3.0, gt=0, le=30)
 
 
+class AnalyzerConfig(_Section):
+    timeout_seconds: float = Field(default=3.5, gt=0, le=30)
+
+
+class RewriterConfig(_Section):
+    timeout_seconds: float = Field(default=2.0, gt=0, le=30)
+    max_tokens: int = Field(default=400, ge=1, le=4000)
+
+
 class GeneratorConfig(_Section):
     reasoning_effort: ReasoningEffort = "low"
     timeout_seconds: float = Field(default=8.0, gt=0, le=180)
@@ -77,6 +86,10 @@ class GeneratorConfig(_Section):
 
 class TurnConfig(_Section):
     deadline_seconds: float = Field(default=25.0, gt=0, le=120)
+    history_turns: int = Field(default=HISTORY_TURNS, gt=0)
+    history_turn_max_chars: int = Field(default=2000, gt=0)
+    history_max_chars: int = Field(default=6000, gt=0)
+    question_payload_max_chars: int = Field(default=2000, gt=0)
 
 
 class BudgetConfig(_Section):
@@ -89,6 +102,8 @@ class PipelineConfig(_Section):
     embedding: EmbeddingConfig = EmbeddingConfig()
     rerank: RerankConfig = RerankConfig()
     gate: GateConfig = GateConfig()
+    analyzer: AnalyzerConfig = AnalyzerConfig()
+    rewriter: RewriterConfig = RewriterConfig()
     generator: GeneratorConfig = GeneratorConfig()
     turn: TurnConfig = TurnConfig()
     budget: BudgetConfig = BudgetConfig()
@@ -106,6 +121,29 @@ def validate_pipeline_contract(config: PipelineConfig) -> None:
         raise PipelineContractError(
             f"generator.max_regenerations={config.generator.max_regenerations} vượt trần hợp đồng {MAX_REGENERATIONS}"
         )
+    if config.gate.fallback_timeout_seconds > config.analyzer.timeout_seconds:
+        raise PipelineContractError("gate.fallback_timeout_seconds phải <= analyzer.timeout_seconds")
+    step_budget = (
+        config.analyzer.timeout_seconds
+        + config.embedding.timeout_seconds
+        + config.rerank.timeout_seconds
+        + config.generator.timeout_seconds
+    )
+    if step_budget > config.turn.deadline_seconds:
+        raise PipelineContractError(
+            f"tổng timeout analyzer+embedding+rerank+generator={step_budget} vượt turn.deadline_seconds="
+            f"{config.turn.deadline_seconds}"
+        )
+    for field_name in (
+        "history_turns",
+        "history_turn_max_chars",
+        "history_max_chars",
+        "question_payload_max_chars",
+    ):
+        if getattr(config.turn, field_name) <= 0:
+            raise PipelineContractError(f"turn.{field_name} phải > 0")
+    if config.turn.history_max_chars < config.turn.history_turn_max_chars:
+        raise PipelineContractError("turn.history_max_chars phải >= turn.history_turn_max_chars")
 
 
 def load_pipeline_config(path: Path | str | None = None) -> PipelineConfig:
@@ -154,9 +192,7 @@ class Settings(BaseSettings):
 
     settings_key: SecretStr = SecretStr("")
     cookie_secure: bool = False
-    allowed_origins: str = (
-        "http://localhost:5173,http://127.0.0.1:5173,http://localhost:58081,http://127.0.0.1:58081"
-    )
+    allowed_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:58081,http://127.0.0.1:58081"
     trusted_proxy_ips: str = "127.0.0.1"
     bootstrap_super_admin_email: str = ""
     bootstrap_super_admin_password: SecretStr = SecretStr("")
