@@ -46,10 +46,7 @@ def corpus_client(loaded_corpus: str) -> Iterator[TestClient]:
 
 def test_loader_writes_declared_rows_and_version_stamp(loaded_corpus: str, dataset: CorpusDataset) -> None:
     with psycopg.connect(loaded_corpus) as conn:
-        counts = {
-            table: conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
-            for table in EXPECTED_COUNTS
-        }
+        counts = {table: conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0] for table in EXPECTED_COUNTS}
         assert counts == EXPECTED_COUNTS
         version, manifest_sha256, built_at, declared = conn.execute(
             "SELECT dataset_version, manifest_sha256, built_at, counts FROM corpus_meta"
@@ -135,15 +132,15 @@ def test_search_index_drops_only_repealed_stub_chunks(corpus_client: TestClient,
 
     hits = corpus_client.get("/api/documents/search", params={"q": "điều 83 được bãi bỏ"}).json()
     assert hits
-    assert not any(hit["doc_id"] == "49/VBHN-VPQH@2026-03-17" and hit["dia_chi"] == "Điều83" for hit in hits)
+    assert not any(hit["doc_id"] == "49/VBHN-VPQH@2026-03-17" and hit["dia_chi"].endswith("Điều 83") for hit in hits)
 
 
 @pytest.mark.parametrize(
     ("query", "expected"),
     [
-        ("mũ bảo hiểm", ("168/2024/NĐ-CP", "Điều7.Khoản2.Điểmh")),
-        ("nồng độ cồn vượt quá 50 miligam trên 100 mililít máu", ("168/2024/NĐ-CP", "Điều7.Khoản8")),
-        ("chi phí khám sức khỏe cho người lái xe", ("36/2024/TT-BYT", "Điều6")),
+        ("mũ bảo hiểm", ("168/2024/NĐ-CP", "168/2024/NĐ-CP, Điều 7, Khoản 2, Điểm h")),
+        ("nồng độ cồn vượt quá 50 miligam trên 100 mililít máu", ("168/2024/NĐ-CP", "168/2024/NĐ-CP, Điều 7, Khoản 8")),
+        ("chi phí khám sức khỏe cho người lái xe", ("36/2024/TT-BYT", "36/2024/TT-BYT, Điều 6")),
     ],
 )
 def test_search_returns_expected_articles_within_top_20(

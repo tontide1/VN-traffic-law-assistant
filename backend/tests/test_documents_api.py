@@ -39,8 +39,9 @@ def test_search_route_wins_over_path_param_and_parses_address(client: TestClient
 
     base_hits = [hit for hit in hits if hit["doc_id"] == DOC_WITH_TITLE]
     assert len(base_hits) == 2
-    assert all(hit["dia_chi"] == "Điều6.Khoản5.Điểmi" for hit in base_hits)
-    assert all(hit["dieu"] == "Điều6" and hit["khoan"] == "Khoản5" and hit["diem"] == "Điểmi" for hit in base_hits)
+    expected_dia_chi = f"{DOC_WITH_TITLE}, Điều 6, Khoản 5, Điểm i"
+    assert all(hit["dia_chi"] == expected_dia_chi for hit in base_hits)
+    assert all(hit["dieu"] == "Điều 6" and hit["khoan"] == "Khoản 5" and hit["diem"] == "Điểm i" for hit in base_hits)
     assert all(hit["so_hieu"] == DOC_WITH_TITLE and hit["hieu_luc"] == "con_hieu_luc" for hit in base_hits)
     assert all(hit["score"] > 0 for hit in hits)
     assert any("0,25 miligam" in hit["snippet"] for hit in base_hits)
