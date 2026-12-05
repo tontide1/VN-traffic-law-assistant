@@ -340,7 +340,11 @@ class OpenRouterDecisionClient:
             answer = answers.get(key) or {}
             if answer.get("type") != "score":
                 raise ProviderError("rerank_khong_kha_dung")
-            scores.append(float(answer.get("score") or 0.0))
+            # Thiếu `score` là lỗi hợp đồng: gán 0.0 sẽ làm sai thứ hạng một cách âm thầm.
+            score = answer.get("score")
+            if score is None:
+                raise ProviderError("rerank_khong_kha_dung")
+            scores.append(float(score))
         usage, cost, cost_unknown = _usage_from_decisions(data)
         return scores, usage, cost, cost_unknown
 

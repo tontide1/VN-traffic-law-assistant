@@ -166,6 +166,19 @@ def test_gate_both_fail_is_provider_error() -> None:
     assert excinfo.value.reason == "loi_phan_tich"
 
 
+def test_gate_refusal_falls_back_to_llm() -> None:
+    payload = copy.deepcopy(fixture("jev-gate-choice-phap_luat.json"))
+    payload["answers"]["gate"] = {"type": "refusal"}
+    fallback = FakeLLMClient(text='{"intent": "phap_luat"}')
+    client = decision_client(fallback)
+    with respx.mock(assert_all_called=True) as router:
+        router.post(GATE_URL).mock(return_value=httpx.Response(200, json=payload))
+        result = asyncio.run(client.classify_gate("mức phạt không đội mũ bảo hiểm"))
+    assert result.intent == "phap_luat"
+    assert result.fallback_used is True
+    assert len(fallback.calls) == 1
+
+
 def test_rerank_batch_maps_scores_in_candidate_order() -> None:
     client = decision_client()
     candidates = [RerankCandidate(chunk_id=f"c{index:02d}", text=f"đoạn {index}") for index in range(1, 21)]
@@ -184,6 +197,28 @@ def test_rerank_batch_maps_scores_in_candidate_order() -> None:
 def test_rerank_refusal_is_unavailable() -> None:
     payload = copy.deepcopy(fixture("jev-rerank-5-in-4.json"))
     payload["answers"]["c03"] = {"type": "refusal"}
+    client = decision_client()
+    candidates = [RerankCandidate(chunk_id=f"c{index:02d}", text="x") for index in range(1, 6)]
+    with respx.mock(assert_all_called=True) as router:
+        router.post(GATE_URL).mock(return_value=httpx.Response(200, json=payload))
+        with pytest.raises(ProviderError) as excinfo:
+            asyncio.run(client.rerank("câu hỏi", candidates))
+    assert excinfo.value.reason == "rerank_khong_kha_dung"
+
+
+def test_rerank_timeout_is_unavailable() -> None:
+    client = decision_client()
+    candidates = [RerankCandidate(chunk_id="c01", text="x")]
+    with respx.mock(assert_all_called=True) as router:
+        router.post(GATE_URL).mock(side_effect=httpx.ReadTimeout("timed out"))
+        with pytest.raises(ProviderError) as excinfo:
+            asyncio.run(client.rerank("câu hỏi", candidates))
+    assert excinfo.value.reason == "rerank_khong_kha_dung"
+
+
+def test_rerank_missing_score_is_unavailable() -> None:
+    payload = copy.deepcopy(fixture("jev-rerank-5-in-4.json"))
+    del payload["answers"]["c02"]["score"]
     client = decision_client()
     candidates = [RerankCandidate(chunk_id=f"c{index:02d}", text="x") for index in range(1, 6)]
     with respx.mock(assert_all_called=True) as router:
