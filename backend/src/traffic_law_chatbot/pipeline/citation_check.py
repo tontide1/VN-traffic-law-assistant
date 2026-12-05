@@ -1,0 +1,343 @@
+"""Kiểm trích dẫn tất định phân tầng (P3-07, ADR-0003).
+
+Bộ kiểm này chỉ soi cấu trúc và con số, không suy diễn ngữ nghĩa. Mọi offset `start`/`end`
+được tính trên `normalized_text` sau `sanitize_answer_text`; vì văn bản đã loại ký tự ngoài
+BMP nên chỉ số ký tự Python trùng 100% chỉ số UTF-16 của `frontend/src/lib/answerText.ts`.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from collections.abc import Collection, Sequence
+from dataclasses import dataclass
+from typing import Literal
+
+from traffic_law_chatbot.pipeline.types import (
+    CheckErrorData,
+    CheckMode,
+    CitationCheckOutcome,
+    EvidenceChunk,
+)
+
+SENTINEL = "KHONG_DU_CAN_CU"
+
+# Nhóm đơn vị khoá ở ADR-0003; `None` là số chưa xác định được nhóm.
+UnitGroup = Literal["money", "points", "month", "day", "year", "age", "speed", "alcohol", "percent"]
+
+_CITE = re.compile(r"\[(\d+)\]")
+_HEADING = re.compile(r"(?m)^#{1,6}\s*")
+_NUMBER = re.compile(r"(?<![\w/])\d+(?:[.,]\d+)*(?![\w/])")
+_ANY_DIGIT = re.compile(r"\d")
+_BULLET = re.compile(r"^\s*[-*•]\s+")
+_LABEL = re.compile(r"^(Kết luận|Chi tiết)\s*:\s*")
+_ONLY_CITES = re.compile(r"^(?:\s*\[\d+\]\s*)+$")
+_SENTENCE_END = re.compile(r"[.!?]+(?=\s|$)")
+# Số đứng sau các từ này là số hiệu/địa chỉ/ngày, không phải con số pháp lý cần so khớp.
+_PREFIX_EXCLUDE = re.compile(r"(?:Điều|Khoản|Điểm|ngày|tháng|năm|số|mục|chương|phần)\s*$", re.IGNORECASE)
+# Mẫu số của nồng độ cồn (`1 lít`, `100 mililít`) không phải giá trị cần trích dẫn.
+_DENOMINATOR_TAIL = re.compile(r"^\s*(?:lít|mililít|ml|máu)\b", re.IGNORECASE)
+_RANGE_MONEY_TAIL = re.compile(
+    r"^\s*(?:đến|tới|-|\u2013|\u2014)\s*\d[\d.,]*\s*(triệu|nghìn|ngàn)?\s*đồng\b", re.IGNORECASE
+)
+_MULTIPLIER = {"triệu": 1_000_000.0, "nghìn": 1_000.0, "ngàn": 1_000.0}
+
+_UNIT_PATTERNS: tuple[tuple[UnitGroup, re.Pattern[str], float], ...] = (
+    ("money", re.compile(r"^\s*đồng\b", re.IGNORECASE), 1.0),
+    ("points", re.compile(r"^\s*điểm\b", re.IGNORECASE), 1.0),
+    ("month", re.compile(r"^\s*tháng\b", re.IGNORECASE), 1.0),
+    ("day", re.compile(r"^\s*ngày\b", re.IGNORECASE), 1.0),
+    ("year", re.compile(r"^\s*năm\b", re.IGNORECASE), 1.0),
+    ("age", re.compile(r"^\s*tuổi\b", re.IGNORECASE), 1.0),
+    ("speed", re.compile(r"^\s*km\s*/\s*(?:h|giờ)\b", re.IGNORECASE), 1.0),
+    ("alcohol", re.compile(r"^\s*(?:miligam|mg)\b", re.IGNORECASE), 1.0),
+    ("percent", re.compile(r"^\s*(?:%|phần\s+trăm\b)", re.IGNORECASE), 1.0),
+)
+
+
+@dataclass(frozen=True, slots=True)
+class LegalNumber:
+    """Một con số pháp lý đã chuẩn hoá cùng vị trí tuyệt đối trên `normalized_text`."""
+
+    value: float
+    group: UnitGroup | None
+    start: int
+    end: int
+
+
+def sanitize_answer_text(raw: str) -> str:
+    """Chuẩn hoá trước khi tính offset: xuống dòng, bỏ non-BMP, gỡ Markdown thừa."""
+    text = raw.replace("\r\n", "\n")
+    text = "".join(char for char in text if ord(char) <= 0xFFFF)
+    text = text.replace("**", "").replace("__", "").replace("`", "")
+    return _HEADING.sub("", text)
+
+
+def _parse_number(raw: str) -> float:
+    if re.fullmatch(r"\d{1,3}(?:\.\d{3})+", raw):
+        return float(raw.replace(".", ""))
+    if "," in raw and "." in raw:
+        integer, _, fraction = raw.rpartition(",")
+        return float(integer.replace(".", "") + "." + fraction)
+    if "," in raw:
+        return float(raw.replace(",", "."))
+    return float(raw)
+
+
+def _unit_at(text: str, end: int) -> tuple[UnitGroup | None, float]:
+    tail = text[end : end + 32]
+    multiplier = re.match(r"^\s*(triệu|nghìn|ngàn)\s*(?:đồng)?", tail, re.IGNORECASE)
+    if multiplier:
+        return "money", _MULTIPLIER[multiplier.group(1).casefold()]
+    for group, pattern, factor in _UNIT_PATTERNS:
+        if pattern.match(tail):
+            return group, factor
+    return None, 1.0
+
+
+def extract_legal_numbers(text: str, start: int = 0, end: int | None = None) -> list[LegalNumber]:
+    """Trích con số pháp lý trong `text[start:end]`, loại số hiệu/ngày/địa chỉ/`[n]`."""
+    stop = len(text) if end is None else end
+    numbers: list[LegalNumber] = []
+    for match in _NUMBER.finditer(text, start, stop):
+        token_start, token_end = match.span()
+        if text[token_start - 1 : token_start] == "[" and text[token_end : token_end + 1] == "]":
+            continue
+        prefix = text[max(start, token_start - 12) : token_start]
+        if _PREFIX_EXCLUDE.search(prefix):
+            continue
+        if _DENOMINATOR_TAIL.match(text[token_end : token_end + 12]):
+            continue
+        value = _parse_number(match.group())
+        group, multiplier = _unit_at(text, token_end)
+        if group is None:
+            range_tail = _RANGE_MONEY_TAIL.match(text[token_end : token_end + 40])
+            if range_tail:
+                group = "money"
+                multiplier = _MULTIPLIER.get((range_tail.group(1) or "").casefold(), 1.0)
+        numbers.append(LegalNumber(value=value * multiplier, group=group, start=token_start, end=token_end))
+    return numbers
+
+
+def _is_single_sentence_starting_with_cite(text: str, start: int, end: int) -> bool:
+    if len(_sentence_spans(text, start, end)) != 1:
+        return False
+    return _CITE.match(text[start:end].lstrip()) is not None
+
+
+def _content_lines(text: str) -> list[tuple[int, int]]:
+    """Vị trí (start, end) của các dòng nội dung cần kiểm.
+
+    Bỏ nhãn `Kết luận:`/bullet và header `Chi tiết:`, bỏ dòng trống cùng dòng chỉ có `[n]`;
+    mọi dòng còn lại đều được kiểm để câu trả lời không theo rubric cũng không bỏ lọt trích dẫn.
+    """
+    lines: list[tuple[int, int, str]] = []
+    offset = 0
+    for raw in text.split("\n"):
+        line_start = offset
+        offset += len(raw) + 1
+        line_end = line_start + len(raw)
+        if not raw.strip():
+            continue
+        label = _LABEL.match(raw)
+        if label and label.group(1) == "Chi tiết":
+            remainder_start = line_start + label.end()
+            if text[remainder_start:line_end].strip():
+                lines.append((remainder_start, line_end, text[remainder_start:line_end]))
+            continue
+        if label and label.group(1) == "Kết luận":
+            lines.append((line_start + label.end(), line_end, text[line_start + label.end() : line_end]))
+            continue
+        bullet = _BULLET.match(raw)
+        if bullet:
+            lines.append((line_start + bullet.end(), line_end, text[line_start + bullet.end() : line_end]))
+            continue
+        lines.append((line_start, line_end, raw))
+
+    selected = [line for line in lines if line[2].strip() and not _ONLY_CITES.match(line[2])]
+    return [(start, end) for start, end, _ in selected]
+
+
+def _sentence_spans(text: str, start: int, end: int) -> list[tuple[int, int]]:
+    spans: list[tuple[int, int]] = []
+    cursor = start
+    for match in _SENTENCE_END.finditer(text, start, end):
+        sentence_start, sentence_end = cursor, match.end()
+        while sentence_start < sentence_end and text[sentence_start].isspace():
+            sentence_start += 1
+        while sentence_end > sentence_start and text[sentence_end - 1].isspace():
+            sentence_end -= 1
+        if sentence_start < sentence_end:
+            spans.append((sentence_start, sentence_end))
+        cursor = match.end()
+    sentence_start, sentence_end = cursor, end
+    while sentence_start < sentence_end and text[sentence_start].isspace():
+        sentence_start += 1
+    while sentence_end > sentence_start and text[sentence_end - 1].isspace():
+        sentence_end -= 1
+    if sentence_start < sentence_end:
+        spans.append((sentence_start, sentence_end))
+    return spans
+
+
+def _error(kind: str, sentence: int, text: str, start: int, end: int) -> CheckErrorData:
+    return CheckErrorData(kind=kind, sentence=sentence, start=start, end=end, text=text[start:end])
+
+
+def _sentence_index(sentences: Sequence[tuple[int, int]], position: int) -> int:
+    """Chỉ số 0-based của câu chứa `position`; rơi về câu cuối nếu nằm ngoài khoảng."""
+    for index, (sentence_start, sentence_end) in enumerate(sentences):
+        if sentence_start <= position < sentence_end:
+            return index
+    return len(sentences) - 1
+
+
+def _matches(answer: LegalNumber, chunk_numbers: Sequence[LegalNumber]) -> bool:
+    return any(
+        candidate.group == answer.group and math.isclose(candidate.value, answer.value, rel_tol=1e-9, abs_tol=1e-9)
+        for candidate in chunk_numbers
+    )
+
+
+def _check_line(
+    text: str,
+    start: int,
+    end: int,
+    sentence_base: int,
+    chunks: Sequence[EvidenceChunk],
+    allowed_repealed: Collection[str],
+    hard: list[CheckErrorData],
+    soft: list[CheckErrorData],
+    numbers_by_chunk: dict[int, list[LegalNumber]],
+) -> int:
+    """Kiểm một dòng nội dung; trả số câu đã dùng để đánh số câu kế tiếp."""
+    sentences = _sentence_spans(text, start, end)
+    if not sentences:
+        return sentence_base
+
+    citations: list[tuple[int, int, int]] = []
+    for match in _CITE.finditer(text, start, end):
+        n = int(match.group(1))
+        sentence = sentence_base + _sentence_index(sentences, match.start())
+        if not 1 <= n <= len(chunks):
+            hard.append(_error("trich_dan_ngoai_bang_chung", sentence, text, match.start(), match.end()))
+            continue
+        chunk = chunks[n - 1]
+        citations.append((n, match.start(), match.end()))
+        if chunk.hieu_luc == "bi_bai_bo" and chunk.chunk_id not in allowed_repealed:
+            hard.append(_error("trich_dan_dieu_khoan_bai_bo", sentence, text, match.start(), match.end()))
+
+    if not citations:
+        hard.append(_error("cau_khong_trich_dan", sentence_base, text, sentences[0][0], sentences[0][1]))
+        return sentence_base + len(sentences)
+
+    last_cite_end = citations[-1][2]
+    line_numbers = extract_legal_numbers(text, start, end)
+
+    if _is_single_sentence_starting_with_cite(text, start, end):
+        covered_n = citations[0][0]
+        for number in line_numbers:
+            if not _matches(number, numbers_by_chunk[covered_n]):
+                soft.append(_error("con_so_khong_khop", sentence_base, text, number.start, number.end))
+    else:
+        for number in line_numbers:
+            if number.start >= last_cite_end:
+                soft.append(_error("con_so_khong_trich_dan", sentence_base, text, number.start, number.end))
+                continue
+            # Số đứng trước `[n]` thuộc `[n]` gần nhất phía sau, đúng cách `errorCiteN` gắn lỗi.
+            target = next((n for n, cite_start, _ in citations if cite_start >= number.end), None)
+            if target is None or not _matches(number, numbers_by_chunk[target]):
+                kind = "con_so_khong_trich_dan" if target is None else "con_so_khong_khop"
+                soft.append(_error(kind, sentence_base, text, number.start, number.end))
+
+        # Câu nằm sau `[n]` cuối cùng mà không có con số nào là câu khẳng định thiếu căn cứ.
+        for index, (sentence_start, sentence_end) in enumerate(sentences):
+            if sentence_start < last_cite_end:
+                continue
+            if not _ANY_DIGIT.search(text, sentence_start, sentence_end):
+                hard.append(
+                    _error(
+                        "cau_khong_trich_dan",
+                        sentence_base + index,
+                        text,
+                        sentence_start,
+                        sentence_end,
+                    )
+                )
+    return sentence_base + len(sentences)
+
+
+def check_citations(
+    text: str,
+    chunks: Sequence[EvidenceChunk],
+    *,
+    allowed_repealed_chunk_ids: Collection[str] = (),
+    check_mode: CheckMode = "normal",
+) -> CitationCheckOutcome:
+    """Chạy vị ngữ phân tầng ADR-0003 và trả lỗi nặng/mềm kèm offset trên văn bản chuẩn hoá."""
+    normalized = sanitize_answer_text(text)
+
+    if check_mode == "metadata_only":
+        if _CITE.search(normalized):
+            raise ValueError("câu trả lời metadata_only không được chứa [n]")
+        return CitationCheckOutcome(
+            normalized_text=normalized,
+            status="answer",
+            check_mode="metadata_only",
+        )
+
+    if SENTINEL in normalized:
+        return CitationCheckOutcome(
+            normalized_text=normalized,
+            status="refusal",
+            abstained=True,
+        )
+
+    cited_numbers: list[int] = []
+    for match in _CITE.finditer(normalized):
+        n = int(match.group(1))
+        if 1 <= n <= len(chunks) and n not in cited_numbers:
+            cited_numbers.append(n)
+
+    numbers_by_chunk: dict[int, list[LegalNumber]] = {
+        n: extract_legal_numbers(chunk.check_text) for n, chunk in enumerate(chunks, start=1)
+    }
+
+    hard: list[CheckErrorData] = []
+    soft: list[CheckErrorData] = []
+    sentence_index = 1
+    for start, end in _content_lines(normalized):
+        sentence_index = _check_line(
+            normalized,
+            start,
+            end,
+            sentence_index,
+            chunks,
+            allowed_repealed_chunk_ids,
+            hard,
+            soft,
+            numbers_by_chunk,
+        )
+
+    def _dedupe(errors: list[CheckErrorData]) -> tuple[CheckErrorData, ...]:
+        seen: set[tuple[str, int, int]] = set()
+        unique: list[CheckErrorData] = []
+        for error in sorted(errors, key=lambda item: (item.start, item.end, item.kind)):
+            key = (error.kind, error.start, error.end)
+            if key not in seen:
+                seen.add(key)
+                unique.append(error)
+        return tuple(unique)
+
+    hard_errors = _dedupe(hard)
+    soft_errors = _dedupe(soft)
+    status: Literal["answer", "answer_warning", "refusal"] = (
+        "answer_warning" if hard_errors or soft_errors else "answer"
+    )
+    return CitationCheckOutcome(
+        normalized_text=normalized,
+        status=status,
+        hard_errors=hard_errors,
+        soft_errors=soft_errors,
+        cited_numbers=tuple(sorted(cited_numbers)),
+    )
