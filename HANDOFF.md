@@ -15,6 +15,48 @@ Không ghi bí mật, khoá API, nội dung `.env`.
 
 ---
 
+## Phiên 2026-12-06 (P3 phần thư viện: tickets 01–04 hợp nhất, P1 kiểm trích dẫn đã sửa)
+
+### Mục tiêu phiên
+
+Chốt thiết kế P3 qua council có trọng tài, triển khai T01 tuần tự rồi T02–T04 song song trên 3 worktree/3 agent, review độc lập 3 PR, sửa finding chặn merge và hợp nhất vào `master`.
+
+### Đã làm
+
+1. **Chốt thiết kế P3** trước khi viết code: tách 5 ticket trong [.scratch/p3-online-rag/](.scratch/p3-online-rag/) (`spec.md` + `issues/01..05`), khoá vị ngữ tất định của kiểm trích dẫn vào [ADR-0003](docs/adr/0003-tiered-citation-check-policy.md).
+2. **T01** (`6286f2b`): hợp đồng + phụ thuộc (`httpx`, `langgraph`, `respx`), ports `GateIntent/GateResult/RerankResult`, `LLMResult.finish_reason/cost_unknown`, `DecisionClient`.
+3. **T02–T04 song song** (mỗi lane một worktree + một agent opencode, DB test riêng `traffic_law_test_t0N`):
+   - T02 (`7008b3c`): [providers/openrouter.py](backend/src/traffic_law_chatbot/providers/openrouter.py), [providers/embedding.py](backend/src/traffic_law_chatbot/providers/embedding.py), [pipeline/analyzer.py](backend/src/traffic_law_chatbot/pipeline/analyzer.py), [pipeline/legal_address.py](backend/src/traffic_law_chatbot/pipeline/legal_address.py).
+   - T03 (`84f22a4`): [db/vector.py](backend/src/traffic_law_chatbot/db/vector.py), [retrieval/hybrid.py](backend/src/traffic_law_chatbot/retrieval/hybrid.py), [retrieval/structure.py](backend/src/traffic_law_chatbot/retrieval/structure.py), `retrieval/address.py`, `retrieval/search.py`.
+   - T04 (`725548a`): [pipeline/generator.py](backend/src/traffic_law_chatbot/pipeline/generator.py), [pipeline/citation_check.py](backend/src/traffic_law_chatbot/pipeline/citation_check.py), golden fixture offset UTF-16.
+4. **Review 3 PR** (một reviewer độc lập + supervisor kiểm lại bằng lệnh thật), kết quả lưu tại `~/.herdr-orch/VN-traffic-law-assistant/task-p3-pr-review/review.md`. Phát hiện chặn merge: ADR-0003 mâu thuẫn nội tại khiến **câu mẫu của chính ADR bị gắn cảnh báo dù số khớp**; sửa ở `b1ddfc1` (số sau `[n]` cuối nhưng cùng câu chứa `[n]` thì quy về `[n]` đó — khớp `check_text` thì không lỗi, lệch mới là `con_so_khong_khop`) và siết lại ADR-0003/spec §4.3/ticket 04 ở `2ed9f5c`.
+5. **Vá 2 gap test P2**: T02 thêm test gate-refusal, rerank-timeout và lỗi thiếu `score` (thay `float(answer.get("score") or 0.0)` bằng `ProviderError("rerank_khong_kha_dung")`); T03 thêm 4 test cho `_insert_active_amendments` + sửa biên “không đẩy chính chunk bị sửa”.
+6. **Dọn dẹp**: xoá 3 worktree `~/coding/vn-law-wt/t02..t04`, 3 branch local + 3 branch remote (đã kiểm từng branch lệch `master` = 0 theo nội dung), đóng workspace/agent herdr `wN`/`wP`.
+
+### Đã kiểm chứng
+
+- Từng lane trước merge: `uv run ruff check` sạch; `TEST_DATABASE_URL=…/traffic_law_test_t0N uv run pytest -q` → T02 **85**, T03 **72**, T04 **81** passed.
+- **Hợp nhất trên `master` sau merge** (bằng chứng thật sự, không cộng số từng lane): `cd backend && uv run ruff check && TEST_DATABASE_URL=postgresql://traffic_law:traffic_law@127.0.0.1:5433/traffic_law_test uv run pytest` → **128 passed** (18.0s).
+- Phạm vi từng PR đối chiếu `git diff --name-only origin/master...HEAD` và `compare/master...<branch>`: 6 / 8 / 5 file, `ahead_by=1` trước khi review; PR #1 từng hiện 16 file do `origin/master` thiếu T01 + ADR, đã xử lý bằng cách push `master` rồi `PATCH /pulls/{n} -f base=master`.
+- **Chưa kiểm**: không gọi OpenRouter/embedding-service thật (toàn bộ test dùng `respx`/fake, marker `live` bị loại), `frontend/` không chạy lại vì phiên này không sửa frontend, `corpus_v2` không đụng nên không chạy lại `sha256sum -c`.
+
+### Cảnh báo & Việc tiếp theo
+
+Nghĩa vụ bắt buộc của **T05 (LangGraph + SSE + traces)**, nếu quên sẽ hỏng hợp đồng hoặc sai bất biến:
+
+1. `QuestionTooLongError` ([analyzer.py](backend/src/traffic_law_chatbot/pipeline/analyzer.py)) phải map thành `refusal(vuot_tran_do_dai)` → `done(refusal)`, không phải `error`.
+2. `rerank()` **raise** `ProviderError("rerank_khong_kha_dung")` — `RerankResult` không có trường `reason`; phải catch và giữ thứ tự RRF khi degraded.
+3. Retry quyết định theo `attempt` + `hard_errors`, **không** theo `CitationCheckOutcome.status` (status `answer_warning` xuất hiện cả khi lần 1 còn lỗi nặng).
+4. `detail.metadata_only` lấy từ `StructureOutcome.metadata_branch`, không phải `.metadata_only`.
+5. Guard `CẢNH BÁO KHO` cần carrier `loaded=false`: `EvidenceChunk` là frozen+slots nên phải dùng dataclass con frozen hoặc map `doc_id → DocumentGuard`.
+
+Việc tiếp theo: triển khai T05 theo [.scratch/p3-online-rag/issues/05-langgraph-sse-and-traces.md](.scratch/p3-online-rag/issues/05-langgraph-sse-and-traces.md) để khép P3-01/P3-02/P3-03/P3-05/P3-08 và mốc **M1**; backlog nhỏ đã ghi trong `review.md` (ưu tiên `kind` khi xếp `relations` cho nhánh metadata, tách breaker Gate/Rerank, tiền biên dịch regex alias, cho `answerText.test.ts` đọc chung golden JSON).
+
+### Trạng thái git
+
+- `master` = `bfa9231`, đã push `origin`; các commit của phiên: `6286f2b` (T01), `7008b3c` (T02), `84f22a4` (T03), `725548a` (T04), `2ed9f5c` (siết ADR-0003), `bfa9231` (ROADMAP).
+- Working tree sạch, không stash, không worktree/branch phụ; `origin` chỉ còn `refs/heads/master`.
+
 ## Phiên 2026-12-05 (hoàn thành P2 — Offline Corpus Loader, ADR-0007 Lookups, BM25F RAM & Embedding Service ONNX)
 
 ### Mục tiêu phiên
