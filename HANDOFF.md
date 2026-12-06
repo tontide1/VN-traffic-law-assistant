@@ -15,6 +15,35 @@ Không ghi bí mật, khoá API, nội dung `.env`.
 
 ---
 
+## Phiên 2026-12-06 (P4/T01 + vá review độc lập thiết kế P4)
+
+### Đã làm
+
+- Triển khai **P4/T01** trong worktree `p4-t01`, merge `master`: auth Argon2id, phiên `tlc_session` 30 ngày, `/api/auth/*`, rate limit RAM, Origin, client IP hash; `display_name` 40 ký tự.
+- Review độc lập của agy (`pass-with-findings`, 3 HIGH/8 MEDIUM/3 LOW), đã đối chiếu code và vá ngay trong T01:
+  - `PASSWORD_HASH_CONCURRENCY = 3` cho Argon2 (tránh ~2,5 GiB RSS với 40 thread mặc định).
+  - `RateLimiter.reserve()/release()`: chiếm chỗ trước verify, login thành công trả reservation — đóng race check-rồi-ghi.
+  - IPv6 gom `/64`; `TRUSTED_PROXY_IPS` nhận CIDR; IP hash `v1:` dẫn xuất subkey từ `SETTINGS_KEY`, fallback ngẫu nhiên khi `COOKIE_SECURE=true`.
+  - Origin: thiếu header chỉ cho qua khi không có cookie phiên.
+- Thêm migration nền `0005_p4_foundations.py`: `turns.answer_text` + 2 GIN trigram, `budget_reservations.actual_usd` (quyết toán idempotent, late settle sau dọn mồ côi).
+- Cập nhật spec/ticket P4 + ADR-0008 cho 3 HIGH còn lại: quota đếm mọi trace trừ budget/`quota_exempt`; settle `max(recorded, reserved)` khi huỷ/timeout; `TurnLease` + response wrapper giữ permit; finalizer `settle → finalize_trace → save_turn`; clock rule; chunk_id validation + rate limit feedback.
+
+### Đã kiểm chứng
+
+- `cd backend && uv run ruff check` → sạch.
+- `TEST_DATABASE_URL=postgresql://traffic_law:traffic_law@127.0.0.1:5433/traffic_law_test uv run pytest -q` → **208 passed**.
+- Chưa chạy lại frontend/corpus vì không đụng hai phần này.
+
+### Còn lại
+
+- **T02–T05 chưa triển khai**: quota/Budget Guard, conversations/search, feedback/citation, chat preflight + `TurnLease`. Spec/ticket đã cập nhật đúng finding.
+- P4-02 chỉ xong endpoint auth; hook khoá tài khoản thu hồi phiên thuộc P5-02.
+- Chưa gọi OpenRouter/embedding-service thật; toàn bộ test dùng Fake/respx.
+
+### Trạng thái git
+
+- `master` local, chưa push: `b4444d7` (T01), `0e6caa1` (hardening), `0ba9bab` (migration 0005), `731a253` (docs ADR/ROADMAP), commit HANDOFF ngay sau.
+
 ## Phiên 2026-12-06 (đồng bộ tài liệu trạng thái sau T05)
 
 ### Đã làm
