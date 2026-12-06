@@ -94,7 +94,9 @@ Chạy nhanh trước hoặc song song P1 để khoá rủi ro ngoại vi trư�
 
 **Xong khi**: Toàn bộ endpoint `/api/auth/*`, `/api/conversations*`, `/api/feedback`, `/api/citation-reports` khớp hợp đồng; test auth, CSRF/Origin, thu hồi phiên, hạn mức `429`, đặt giữ ngân sách nguyên tử, và replay hội thoại pass.
 
-- [ ] P4-01 Argon2id + giới hạn tần suất theo IP/email và giới hạn đồng thời; session server-side SHA-256 trong cookie `HttpOnly; SameSite=Lax; Secure`.
+> **Đang triển khai (2026-12-06)**: thiết kế đã chốt qua grill 2 vòng; spec + 5 ticket tại `.scratch/p4-auth-conversations/` (T01 auth foundation → T02 quota/budget ∥ T03 conversations ∥ T04 feedback → T05 chat integration + review).
+
+- [~] P4-01 Argon2id + giới hạn tần suất theo IP/email và giới hạn đồng thời; session server-side SHA-256 trong cookie `HttpOnly; SameSite=Lax; Secure`.
 - [ ] P4-02 Endpoint `/api/auth/{me,login,register,logout,password}`; đổi mật khẩu / khoá tài khoản thu hồi phiên tức thì.
 - [ ] P4-03 Hạn mức đếm từ `traces`: guest theo `client_ip_hash`/giờ và tài khoản/ngày (`429 vuot_han_muc`), trần đồng thời bằng `asyncio.Semaphore` trong 1 process (`429 he_thong_ban`).
 - [ ] P4-04 `Budget Guard`: đặt giữ một lần mỗi lượt bằng `UPDATE` có điều kiện trên `budget_days` theo ngày `Asia/Ho_Chi_Minh` **trước** mọi lệnh gọi Jev/LLM, quyết toán theo `usage.cost` thật khi kết thúc (kể cả lỗi/hủy), dọn đặt giữ mồ côi ([ADR-0009](docs/adr/0009-backend-v1-foundations.md)).

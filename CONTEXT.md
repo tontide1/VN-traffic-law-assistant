@@ -14,7 +14,7 @@ Tài liệu tham chiếu vận hành cho AI agent: trạng thái repo, bản đ�
 | Sơ đồ pipeline | `RAG-PIPELINE.svg`, `RAG-PIPELINE.png` | Hoàn chỉnh (đã khớp pgvector / ONNX CPU / kiểm trích dẫn phân tầng) |
 | Corpus đóng băng | `corpus_v2/` | Hoàn chỉnh, xác minh bằng `MANIFEST.sha256` (chỉ đọc) |
 | Frontend Chat + Admin SPA | `frontend/` | Hoàn chỉnh, 21 tệp / 116 test pass, build pass |
-| Backend FastAPI + PG/pgvector + LangGraph | `backend/` (`traffic_law_chatbot`) | **P1–P3 xong, khép M1**: FastAPI, migrations `0001–0004`, `load-corpus`, BM25F, `/api/documents*`, Hybrid Retrieval + Rerank, LegalStructure, LangGraph + `/api/chat` SSE, `traces` 2 pha; **162 test**; chờ P4–P5 |
+| Backend FastAPI + PG/pgvector + LangGraph | `backend/` (`traffic_law_chatbot`) | **P1–P3 xong (M1), P4/M2 đang triển khai**: FastAPI, migrations `0001–0004`, `load-corpus`, BM25F, `/api/documents*`, Hybrid Retrieval + Rerank, LegalStructure, LangGraph + `/api/chat` SSE, `traces` 2 pha; **162 test**; P4 thêm auth/phiên/quota/Budget Guard/hội thoại |
 | Dịch vụ embedding ONNX CPU | `embedding-service/` | Hoàn chỉnh (P2: FastAPI `/healthz` + `/v1/embeddings`, CLI `fetch-model`, ONNX CPU FP32 rev `dea33aa1`, `17` unit/API test + cổng `cosine >= 0.995` pass) |
 | Triển khai (compose, nginx) | `deploy/` | Đã có `docker-compose.dev.yml` (PG/pgvector `:5433`); compose + nginx sản phẩm ở P8 |
 | Golden set 100 câu & eval harness | `backend/eval/` | **Chưa khởi tạo (P7)** |
@@ -86,7 +86,11 @@ Chỉ mục tệp hợp đồng gốc phía client (đọc trực tiếp tệp t
 
 **Tài khoản và hội thoại**
 - `GET/PATCH /api/auth/me`, `POST /api/auth/{login,register,logout,password}`
-- `GET /api/conversations`, `GET /api/conversations?q=` (tìm không dấu từ 2 ký tự: `replace(unaccent(lower(s)), 'đ', 'd')` + `pg_trgm`), `GET /api/conversations/{id}` (frontend hiện không có endpoint xoá từng hội thoại lẻ)
+- Phiên user: cookie `tlc_session` (`Path=/; HttpOnly; SameSite=Lax; Secure=COOKIE_SECURE`), TTL tuyệt đối 30 ngày; `401` khi thiếu/hết phiên. `POST /api/chat` gặp cookie hỏng coi như guest; tài khoản bị khoá → `403`.
+- `Account` trả `{email, is_admin, role, display_name, created_at}`; `is_admin` suy từ `role`; đăng ký trùng email → `409`; sai mật khẩu → `401`.
+- `GET /api/conversations` trả `[{id, title, updated_at}]`; `GET /api/conversations?q=` (≥ 2 ký tự) trả hit `{id, title, updated_at, match:{field, content, trace_id}}`; tìm không dấu trên title + câu hỏi + câu trả lời (`replace(unaccent(lower(s)), 'đ', 'd')` + `pg_trgm`).
+- `GET /api/conversations/{id}` trả `[{question, payload:{events}}]` để replay; id không thuộc account → `404`. Lượt của user đăng nhập lấy 6 lượt trước từ PostgreSQL và **bỏ qua** `history` client; `done.conversation_id` xuất hiện ở mọi lượt của user, guest không có.
+- `POST /api/feedback` upsert theo `trace_id` (`204`); `POST /api/citation-reports` trùng `(trace_id, chunk_id, reason)` → `409`; cả hai kiểm quyền sở hữu trace (account hoặc IP hash của guest).
 
 **Quản trị** (cookie riêng `path=/api/admin`, TTL 8 giờ; chi tiết ở [ADR-0008](docs/adr/0008-auth-security-and-budget-reservation.md))
 - `POST/GET/DELETE /api/admin/session`
