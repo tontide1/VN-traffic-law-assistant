@@ -166,16 +166,32 @@ def _merge_structure_outcomes(
     evidence_outcome: StructureOutcome,
     metadata_outcome: StructureOutcome,
 ) -> StructureOutcome:
-    """Ghép bằng chứng truy hồi với chunk nguồn metadata; metadata không làm mất truy hồi."""
-    chunks: list[EvidenceChunk] = []
-    seen: set[str] = set()
-    for chunk in (*evidence_outcome.chunks, *metadata_outcome.chunks):
-        if chunk.chunk_id in seen:
+    """Ghép bằng chứng truy hồi với chunk nguồn metadata; metadata không làm mất truy hồi.
+
+    Truy hồi thật thường trả đủ `MAX_EVIDENCE_COUNT`, nên phải **giữ chỗ trước** cho chunk
+    nguồn metadata (Điều 52, 94/2026:Điều41, ...) rồi mới cắt phần đuôi truy hồi; nếu nối
+    tuần tự, metadata bị đánh rơi 100% khi bằng chứng đã đầy 10 ô.
+    """
+    evidence_chunks: list[EvidenceChunk] = []
+    evidence_ids: set[str] = set()
+    for chunk in evidence_outcome.chunks:
+        if chunk.chunk_id in evidence_ids:
             continue
-        seen.add(chunk.chunk_id)
-        chunks.append(replace(chunk, n=len(chunks) + 1))
-        if len(chunks) >= MAX_EVIDENCE_COUNT:
-            break
+        evidence_ids.add(chunk.chunk_id)
+        evidence_chunks.append(chunk)
+
+    metadata_chunks: list[EvidenceChunk] = []
+    metadata_ids: set[str] = set()
+    for chunk in metadata_outcome.chunks:
+        if chunk.chunk_id in evidence_ids or chunk.chunk_id in metadata_ids:
+            continue
+        metadata_ids.add(chunk.chunk_id)
+        metadata_chunks.append(chunk)
+    metadata_chunks = metadata_chunks[:MAX_EVIDENCE_COUNT]
+
+    evidence_slots = MAX_EVIDENCE_COUNT - len(metadata_chunks)
+    merged = [*evidence_chunks[: max(0, evidence_slots)], *metadata_chunks]
+    chunks = [replace(chunk, n=index) for index, chunk in enumerate(merged, start=1)]
     return StructureOutcome(
         chunks=tuple(chunks),
         allowed_repealed_chunk_ids=tuple(
@@ -552,7 +568,6 @@ class _TurnRunner:
                 RERANK_CAP_SECONDS,
                 config_cap=self.deps.pipeline.rerank.timeout_seconds,
             )
-            self.recorder.rerank_called = True
             try:
                 # Provider tự áp `timeout` để `httpx` kịp ném lỗi và mở circuit breaker; trần
                 # ngoài chỉ là lưới an toàn cho Fake/implementation không tôn trọng tham số.
@@ -565,6 +580,9 @@ class _TurnRunner:
             except Exception:
                 reasons.append(RERANK_DEGRADED_REASON)
             else:
+                self.recorder.rerank_called = True
+                self.recorder.jev_cost += result.cost_usd
+                self.recorder.cost_unknown = self.recorder.cost_unknown or result.cost_unknown
                 if len(result.scores) != len(candidates):
                     reasons.append(RERANK_DEGRADED_REASON)
                 else:
@@ -572,8 +590,6 @@ class _TurnRunner:
                     order = {chunk_id: index for index, chunk_id in enumerate(candidates)}
                     scored.sort(key=lambda item: (-item[1], order[item[0].chunk_id]))
                     ordered = tuple(item[0].chunk_id for item in scored)[: self.deps.pipeline.retrieval.evidence_count]
-                    self.recorder.jev_cost += result.cost_usd
-                    self.recorder.cost_unknown = self.recorder.cost_unknown or result.cost_unknown
             self.recorder.mark("jev", jev_started)
 
         for reason in reasons:

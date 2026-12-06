@@ -34,6 +34,7 @@ DOC_82 = "82/2024/TT-BCA"
 
 CHUNK_168 = f"{DOC_168}:Điều6.Khoản5.Điểmi"
 CHUNK_94 = f"{DOC_94}:Điều41"
+EXTRA_168_CHUNKS = tuple(f"{DOC_168}:Điều7.Khoản{index}" for index in range(1, 11))
 
 LEGAL_Q = "Mức phạt nồng độ cồn với xe máy là bao nhiêu?"
 VALID_ANSWER = "Kết luận: Có quy định về nồng độ cồn [1].\nChi tiết:\n- Nội dung [1]."
@@ -93,6 +94,14 @@ def _seed(conn: psycopg.Connection) -> None:
             CHUNK_94,
             f"{DOC_94}\nĐiều 41. Hiệu lực thi hành",
             "2. Nghị định này bãi bỏ Nghị định số 160/2024/NĐ-CP ngày 18 tháng 12 năm 2024.",
+        ),
+        *(
+            (
+                chunk_id,
+                f"{DOC_168}\nĐiều 7. Xử phạt người điều khiển xe trên đường",
+                f"{index}. Phạt tiền người điều khiển xe vi phạm khoản {index}.",
+            )
+            for index, chunk_id in enumerate(EXTRA_168_CHUNKS, start=1)
         ),
     ]
     for chunk_id, header, body in chunks:
@@ -325,6 +334,7 @@ def test_degraded_dense_and_rerank_keep_every_reason(chat_database: str) -> None
     trace = wait_trace(chat_database, done["trace_id"])
     assert trace["degraded"] is True
     assert trace["detail"]["degraded_reasons"] == ["dense_khong_kha_dung", "rerank_khong_kha_dung"]
+    assert "jev" not in trace["detail"]
 
 
 def test_embedding_stall_degrades_to_bm25_instead_of_error(chat_database: str) -> None:
@@ -444,6 +454,25 @@ def test_metadata_mixed_merges_retrieval_with_source_chunks(chat_database: str) 
     assert "CẢNH BÁO KHO" in prompt
     assert "160/2024" in prompt
     assert data_of(events, "answer")[0]["status"] == "answer"
+
+
+def test_metadata_chunks_are_reserved_when_retrieval_fills_ten_slots(chat_database: str) -> None:
+    llm = FakeLLMClient(responses=[VALID_ANSWER])
+    search = _StaticDocumentSearch([(chunk_id, 20.0 - index) for index, chunk_id in enumerate(EXTRA_168_CHUNKS)])
+    vector_store = _StaticVectorStore(
+        [VectorHit(query_index=0, chunk_id=chunk_id, score=0.9) for chunk_id in EXTRA_168_CHUNKS]
+    )
+    events = chat(
+        make_app(chat_database, llm=llm, search=search, vector_store=vector_store),
+        {"question": "So sánh mức phạt giữa Nghị định 168/2024 và Nghị định 160/2024?", "history": []},
+    )
+
+    evidence = data_of(events, "evidence")[0]
+    chunk_ids = [chunk["chunk_id"] for chunk in evidence["chunks"]]
+    assert len(chunk_ids) == 10
+    assert CHUNK_94 in chunk_ids
+    assert sum(chunk_id.startswith(f"{DOC_168}:") for chunk_id in chunk_ids) == 9
+    assert "160/2024" in llm.calls[0][1].content
 
 
 def test_metadata_multiple_unloaded_documents_all_get_store_warning(chat_database: str) -> None:
