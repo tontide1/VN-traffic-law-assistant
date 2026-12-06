@@ -94,10 +94,12 @@ Chạy nhanh trước hoặc song song P1 để khoá rủi ro ngoại vi trư�
 
 **Xong khi**: Toàn bộ endpoint `/api/auth/*`, `/api/conversations*`, `/api/feedback`, `/api/citation-reports` khớp hợp đồng; test auth, CSRF/Origin, thu hồi phiên, hạn mức `429`, đặt giữ ngân sách nguyên tử, và replay hội thoại pass.
 
-> **Đang triển khai (2026-12-06)**: thiết kế đã chốt qua grill 2 vòng; spec + 5 ticket tại `.scratch/p4-auth-conversations/` (T01 auth foundation → T02 quota/budget ∥ T03 conversations ∥ T04 feedback → T05 chat integration + review).
+> **Đang triển khai (2026-12-06)**: thiết kế đã chốt qua grill 2 vòng + review độc lập của agy (3 HIGH/8 MEDIUM/3 LOW đã đưa vào spec); spec + 5 ticket tại `.scratch/p4-auth-conversations/`. T01 xong và đã merge: `b4444d7` + `0e6caa1` (Argon2 `CapacityLimiter(3)`, rate limit reserve-trước-verify, IPv6 `/64`, CIDR proxy, IP hash `v1:`), migration nền `0005`; `ruff` sạch, **208 passed**.
+>
+> P4-02 mới xong phần endpoint auth; hook khoá tài khoản thu hồi phiên thuộc P5-02 (P4 chỉ kiểm `locked` khi tra phiên).
 
-- [~] P4-01 Argon2id + giới hạn tần suất theo IP/email và giới hạn đồng thời; session server-side SHA-256 trong cookie `HttpOnly; SameSite=Lax; Secure`.
-- [ ] P4-02 Endpoint `/api/auth/{me,login,register,logout,password}`; đổi mật khẩu / khoá tài khoản thu hồi phiên tức thì.
+- [x] P4-01 Argon2id + giới hạn tần suất theo IP/email và giới hạn đồng thời; session server-side SHA-256 trong cookie `HttpOnly; SameSite=Lax; Secure`.
+- [~] P4-02 Endpoint `/api/auth/{me,login,register,logout,password}`; đổi mật khẩu / khoá tài khoản thu hồi phiên tức thì.
 - [ ] P4-03 Hạn mức đếm từ `traces`: guest theo `client_ip_hash`/giờ và tài khoản/ngày (`429 vuot_han_muc`), trần đồng thời bằng `asyncio.Semaphore` trong 1 process (`429 he_thong_ban`).
 - [ ] P4-04 `Budget Guard`: đặt giữ một lần mỗi lượt bằng `UPDATE` có điều kiện trên `budget_days` theo ngày `Asia/Ho_Chi_Minh` **trước** mọi lệnh gọi Jev/LLM, quyết toán theo `usage.cost` thật khi kết thúc (kể cả lỗi/hủy), dọn đặt giữ mồ côi ([ADR-0009](docs/adr/0009-backend-v1-foundations.md)).
 - [ ] P4-05 Hội thoại: user đăng nhập lấy 6 lượt trước từ PG (bỏ qua `history` từ client), lưu đủ `payload.events` gồm `done` để replay; tìm kiếm không dấu (`unaccent` + `đ`→`d` + `pg_trgm`); **kiểm quyền sở hữu `conversation_id`** trước khi gắn trace (`TraceRepository.conversation_exists` hiện chỉ kiểm tồn tại; guest `account_id=None` phải bỏ id).

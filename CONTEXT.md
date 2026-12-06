@@ -14,7 +14,7 @@ Tài liệu tham chiếu vận hành cho AI agent: trạng thái repo, bản đ�
 | Sơ đồ pipeline | `RAG-PIPELINE.svg`, `RAG-PIPELINE.png` | Hoàn chỉnh (đã khớp pgvector / ONNX CPU / kiểm trích dẫn phân tầng) |
 | Corpus đóng băng | `corpus_v2/` | Hoàn chỉnh, xác minh bằng `MANIFEST.sha256` (chỉ đọc) |
 | Frontend Chat + Admin SPA | `frontend/` | Hoàn chỉnh, 21 tệp / 116 test pass, build pass |
-| Backend FastAPI + PG/pgvector + LangGraph | `backend/` (`traffic_law_chatbot`) | **P1–P3 xong (M1), P4/M2 đang triển khai**: FastAPI, migrations `0001–0004`, `load-corpus`, BM25F, `/api/documents*`, Hybrid Retrieval + Rerank, LegalStructure, LangGraph + `/api/chat` SSE, `traces` 2 pha; **162 test**; P4 thêm auth/phiên/quota/Budget Guard/hội thoại |
+| Backend FastAPI + PG/pgvector + LangGraph | `backend/` (`traffic_law_chatbot`) | **P1–P3 xong (M1), P4/M2 đang triển khai**: FastAPI, migrations `0001–0005`, `load-corpus`, BM25F, `/api/documents*`, Hybrid Retrieval + Rerank, LegalStructure, LangGraph + `/api/chat` SSE, `traces` 2 pha, auth/phiên; migrations `0001–0005`; **208 test**; còn quota/Budget Guard/hội thoại/feedback |
 | Dịch vụ embedding ONNX CPU | `embedding-service/` | Hoàn chỉnh (P2: FastAPI `/healthz` + `/v1/embeddings`, CLI `fetch-model`, ONNX CPU FP32 rev `dea33aa1`, `17` unit/API test + cổng `cosine >= 0.995` pass) |
 | Triển khai (compose, nginx) | `deploy/` | Đã có `docker-compose.dev.yml` (PG/pgvector `:5433`); compose + nginx sản phẩm ở P8 |
 | Golden set 100 câu & eval harness | `backend/eval/` | **Chưa khởi tạo (P7)** |
@@ -38,17 +38,17 @@ Tài liệu tham chiếu vận hành cho AI agent: trạng thái repo, bản đ�
 ├── backend/                   # (P1+) Python package quản lý bằng uv
 │   ├── pyproject.toml
 │   ├── config/pipeline.toml   # Tham số hành vi/tinh chỉnh (ADR-0009); env chỉ giữ bí mật/hạ tầng/quota/ngân sách
-│   ├── migrations/            # Alembic SQL thuần 0001–0004 (corpus, bảng tra cứu ADR-0007 + ràng buộc, nghiệp vụ/auth/traces)
+│   ├── migrations/            # Alembic SQL thuần 0001–0005 (corpus, bảng tra cứu ADR-0007, nghiệp vụ/auth/traces, cột tìm kiếm + quyết toán ngân sách)
 │   ├── src/traffic_law_chatbot/
 │   │   ├── api/               # create_app(), routers HTTP/SSE (/healthz, /api/documents*, /api/chat)
 │   │   ├── config.py          # Đọc biến môi trường (.env.example) + pipeline.toml
-│   │   ├── db/                # Async psycopg pool, documents, VectorStore, TraceRepository; BudgetGuard (P4)
+│   │   ├── db/                # Async psycopg pool, documents, VectorStore, TraceRepository; accounts/sessions (P4); BudgetGuard (P4)
 │   │   ├── corpus/            # Xong P2: offline loader corpus_v2 (`load-corpus`) + 4 bảng tra cứu ADR-0007
 │   │   ├── retrieval/         # Xong P3: tokenizer, BM25F stdlib, expansion, CorpusBm25Search, RRF, LegalStructureStep
 │   │   ├── providers/         # Xong P3: ports.py + OpenRouter (LLM/Decision) và HTTP embedding adapter
 │   │   ├── pipeline/          # Xong P3: LangGraph state graph, analyzer, generator, CitationCheck (ADR-0003, ADR-0004)
-│   │   └── security/          # (P4–P5) Argon2id, dual-cookie sessions, CSRF, hạn mức, AEAD SETTINGS_KEY (ADR-0008)
-│   ├── tests/                 # 162 test hợp đồng & ranh giới hệ thống (pytest); fixtures/openrouter/ (ADR-0009)
+│   │   └── security/          # P4: Argon2id, phiên, rate limit, Origin, client IP hash; P5: AEAD SETTINGS_KEY (ADR-0008)
+│   ├── tests/                 # 208 test hợp đồng & ranh giới hệ thống (pytest); fixtures/openrouter/ (ADR-0009)
 │   └── eval/                  # (P7) Golden set 100 câu + harness 13 metrics
 ├── embedding-service/         # Xong P2: pyproject.toml, src/embedding_service/, tests/ (FastAPI + ONNX Runtime CPU)
 └── deploy/                    # Đã có docker-compose.dev.yml; (P8) docker-compose.yml + nginx.conf
@@ -155,7 +155,7 @@ uv run uvicorn --factory traffic_law_chatbot.api:create_app --reload
 uv run ruff check
 DATABASE_URL=postgresql://traffic_law:traffic_law@127.0.0.1:5433/traffic_law \
   TEST_DATABASE_URL=postgresql://traffic_law:traffic_law@127.0.0.1:5433/traffic_law_test \
-  uv run pytest -q                 # mặc định -m "not live" (162 passed)
+  uv run pytest -q                 # mặc định -m "not live" (208 passed)
 uv run pytest -m live            # tuỳ chọn, gọi OpenRouter thật, cần OPENROUTER_API_KEY
 
 # Embedding Service (từ P2, dùng uv; cần chạy fetch-model hoặc đặt EMBEDDING_MODEL_DIR trước)
