@@ -169,5 +169,6 @@ def app(
 
 @pytest.fixture
 def client(seeded_database: str, app: FastAPI) -> Iterator[TestClient]:
-    with TestClient(app, client=("127.0.0.1", 50000)) as test_client:
+    # Trình duyệt luôn gửi Origin cho POST/PATCH same-origin; client test mô phỏng đúng như vậy.
+    with TestClient(app, client=("127.0.0.1", 50000), headers={"Origin": "http://localhost:5173"}) as test_client:
         yield test_client

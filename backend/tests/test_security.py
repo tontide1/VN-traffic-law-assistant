@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
+import threading
+import time
 from datetime import timedelta
 
 import pytest
@@ -15,7 +18,7 @@ from tests.support import FakeClock
 from traffic_law_chatbot.config import Settings
 from traffic_law_chatbot.security.client_ip import client_ip_hash, resolve_client_ip
 from traffic_law_chatbot.security.origin import enforce_origin
-from traffic_law_chatbot.security.passwords import PasswordHasher
+from traffic_law_chatbot.security.passwords import PASSWORD_HASH_CONCURRENCY, PasswordHasher
 from traffic_law_chatbot.security.rate_limit import RateLimiter
 from traffic_law_chatbot.security.sessions import (
     SESSION_MAX_AGE_SECONDS,
@@ -134,6 +137,52 @@ def test_rate_limit_reset_clears_key() -> None:
     assert limiter.allowed("register-ip:127.0.0.1", 3, window) is True
 
 
+def test_rate_limit_reserve_is_atomic_and_release_is_exact() -> None:
+    clock = FakeClock()
+    limiter = RateLimiter(clock)
+    window = timedelta(minutes=15)
+    reservations = [limiter.reserve("pair", 5, window) for _ in range(5)]
+    assert all(item is not None for item in reservations)
+    assert limiter.reserve("pair", 5, window) is None
+
+    first = reservations[0]
+    assert first is not None
+    limiter.release(first)
+    limiter.release(first)  # idempotent
+    assert limiter.reserve("pair", 5, window) is not None
+    assert limiter.reserve("pair", 5, window) is None
+
+
+def test_password_hash_concurrency_is_capped() -> None:
+    class _TrackingArgon:
+        time_cost = 3
+        memory_cost = 65536
+        parallelism = 4
+
+        def __init__(self) -> None:
+            self.active = 0
+            self.peak = 0
+            self._lock = threading.Lock()
+
+        def hash(self, password: str) -> str:
+            with self._lock:
+                self.active += 1
+                self.peak = max(self.peak, self.active)
+            time.sleep(0.02)
+            with self._lock:
+                self.active -= 1
+            return f"hash:{password}"
+
+    tracker = _TrackingArgon()
+    hasher = PasswordHasher(tracker)  # type: ignore[arg-type]
+
+    async def run() -> None:
+        await asyncio.gather(*(hasher.hash_async(f"p{index}") for index in range(8)))
+
+    asyncio.run(run())
+    assert tracker.peak <= PASSWORD_HASH_CONCURRENCY
+
+
 def test_origin_same_origin_passes_and_cross_origin_rejected() -> None:
     settings = Settings()
     enforce_origin(_request(headers={"origin": "http://localhost:5173"}), settings)
@@ -150,10 +199,12 @@ def test_origin_referer_fallback_and_safe_methods_skip() -> None:
     enforce_origin(_request(method="GET", headers={"origin": "http://evil.example"}), settings)
 
 
-def test_missing_origin_depends_on_cookie_secure() -> None:
-    enforce_origin(_request(), Settings(cookie_secure=False))
+def test_missing_origin_requires_session_cookie_not_https_setting() -> None:
+    # Không có cookie phiên: không có credential để CSRF, cho qua kể cả khi COOKIE_SECURE=true.
+    enforce_origin(_request(), Settings(cookie_secure=True))
+    # Có cookie phiên: bắt buộc Origin/Referer bất kể HTTP hay HTTPS.
     with pytest.raises(HTTPException) as exc_info:
-        enforce_origin(_request(), Settings(cookie_secure=True))
+        enforce_origin(_request(headers={"cookie": "tlc_session=token"}), Settings(cookie_secure=False))
     assert exc_info.value.detail == "origin_khong_hop_le"
 
 
@@ -166,10 +217,35 @@ def test_client_ip_trusts_proxy_only_from_trusted_socket() -> None:
     assert resolve_client_ip(direct, settings) == "198.51.100.5"
 
 
+def test_client_ip_trusts_proxy_cidr_network() -> None:
+    settings = Settings(trusted_proxy_ips="172.16.0.0/12")
+    proxied = _request(headers={"x-real-ip": "203.0.113.9"}, client=("172.20.0.5", 50000))
+    assert resolve_client_ip(proxied, settings) == "203.0.113.9"
+    outside = _request(headers={"x-real-ip": "203.0.113.9"}, client=("10.0.0.5", 50000))
+    assert resolve_client_ip(outside, settings) == "10.0.0.5"
+
+
 def test_client_ip_rejects_invalid_forwarded_value() -> None:
     settings = Settings(trusted_proxy_ips="127.0.0.1")
     request = _request(headers={"x-real-ip": "khong-phai-ip"}, client=("127.0.0.1", 50000))
     assert resolve_client_ip(request, settings) == "127.0.0.1"
+
+
+def test_ipv6_is_grouped_to_64_and_hashed_with_version() -> None:
+    settings = Settings(settings_key="khoa-a")
+    first = client_ip_hash("2001:db8:1:2::1", settings)
+    same_network = client_ip_hash("2001:db8:1:2::ffff", settings)
+    other_network = client_ip_hash("2001:db8:1:3::1", settings)
+    assert first.startswith("v1:")
+    assert first == same_network
+    assert first != other_network
+    request = _request(client=("2001:db8:1:2::1", 50000))
+    assert resolve_client_ip(request, settings) == "2001:db8:1:2::/64"
+
+
+def test_ipv4_mapped_ipv6_uses_ipv4_hash() -> None:
+    settings = Settings(settings_key="khoa-a")
+    assert client_ip_hash("::ffff:203.0.113.9", settings) == client_ip_hash("203.0.113.9", settings)
 
 
 def test_client_ip_hash_is_stable_and_keyed_by_settings_key() -> None:
@@ -178,3 +254,12 @@ def test_client_ip_hash_is_stable_and_keyed_by_settings_key() -> None:
     assert client_ip_hash("203.0.113.9", first) == client_ip_hash("203.0.113.9", first)
     assert client_ip_hash("203.0.113.9", first) != client_ip_hash("203.0.113.10", first)
     assert client_ip_hash("203.0.113.9", first) != client_ip_hash("203.0.113.9", second)
+
+
+def test_client_ip_hash_without_key_is_stable_in_dev_and_random_when_secure() -> None:
+    dev = Settings(settings_key="", cookie_secure=False)
+    first = client_ip_hash("203.0.113.9", dev)
+    assert first == client_ip_hash("203.0.113.9", dev)
+    # Production thiếu khoá dùng khoá ngẫu nhiên theo process, không phải hằng công khai.
+    secure = Settings(settings_key="", cookie_secure=True)
+    assert client_ip_hash("203.0.113.9", secure) != first

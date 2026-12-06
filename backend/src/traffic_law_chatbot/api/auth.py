@@ -8,7 +8,6 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, EmailStr, Field
-from starlette.concurrency import run_in_threadpool
 
 from traffic_law_chatbot.api.deps import (
     ACCOUNT_LOCKED_DETAIL,
@@ -27,6 +26,7 @@ from traffic_law_chatbot.security.rate_limit import (
     REGISTER_IP_LIMIT,
     REGISTER_IP_WINDOW,
     RateLimiter,
+    Reservation,
 )
 from traffic_law_chatbot.security.sessions import (
     SESSION_COOKIE_NAME,
@@ -45,7 +45,7 @@ WRONG_PASSWORD_DETAIL = "Mật khẩu hiện tại không đúng"
 DUPLICATE_EMAIL_DETAIL = "Email đã được đăng ký"
 RATE_LIMITED_DETAIL = "Quá nhiều yêu cầu, thử lại sau."
 RATE_LIMITED_CODE = "qua_nhieu_yeu_cau"
-DISPLAY_NAME_MAX_CHARS = 80
+DISPLAY_NAME_MAX_CHARS = 40
 
 
 class CredentialsRequest(BaseModel):
@@ -87,9 +87,10 @@ def _rate_limited() -> JSONResponse:
     )
 
 
-def _record_login_failure(limiter: RateLimiter, pair_key: str, ip_key: str) -> None:
-    limiter.record(pair_key, LOGIN_PAIR_WINDOW)
-    limiter.record(ip_key, LOGIN_IP_WINDOW)
+def _release_reservations(limiter: RateLimiter, reservations: tuple[Reservation | None, ...]) -> None:
+    for reservation in reservations:
+        if reservation is not None:
+            limiter.release(reservation)
 
 
 async def _new_session(
@@ -119,11 +120,11 @@ async def register(
     state = request.app.state
     limiter: RateLimiter = state.rate_limiter
     register_key = f"register-ip:{ip}"
-    if not limiter.allowed(register_key, REGISTER_IP_LIMIT, REGISTER_IP_WINDOW):
+    # Ghi nhận lượt trước khi băm để nhiều request song song không cùng lọt cửa sổ.
+    if limiter.reserve(register_key, REGISTER_IP_LIMIT, REGISTER_IP_WINDOW) is None:
         return _rate_limited()
-    limiter.record(register_key, REGISTER_IP_WINDOW)
 
-    password_hash = await run_in_threadpool(state.password_hasher.hash, payload.password)
+    password_hash = await state.password_hasher.hash_async(payload.password)
     try:
         account = await state.account_repository.create(payload.email, password_hash)
     except EmailExists as exc:
@@ -145,28 +146,30 @@ async def login(
     email = normalize_email(payload.email)
     pair_key = f"login-pair:{ip}:{email}"
     ip_key = f"login-ip:{ip}"
-    if not limiter.allowed(pair_key, LOGIN_PAIR_LIMIT, LOGIN_PAIR_WINDOW) or not limiter.allowed(
-        ip_key, LOGIN_IP_LIMIT, LOGIN_IP_WINDOW
-    ):
+    # Chiếm chỗ trước khi verify: mọi request song song đều thấy bộ đếm đã tăng.
+    pair_reservation = limiter.reserve(pair_key, LOGIN_PAIR_LIMIT, LOGIN_PAIR_WINDOW)
+    ip_reservation = limiter.reserve(ip_key, LOGIN_IP_LIMIT, LOGIN_IP_WINDOW)
+    if pair_reservation is None or ip_reservation is None:
+        _release_reservations(limiter, (pair_reservation, ip_reservation))
         return _rate_limited()
 
     account = await state.account_repository.find_by_email(email)
     if account is None:
         # Vẫn băm để thời gian phản hồi không tiết lộ email có tồn tại hay không.
-        await run_in_threadpool(state.password_hasher.verify_dummy, payload.password)
-        _record_login_failure(limiter, pair_key, ip_key)
+        await state.password_hasher.verify_dummy_async(payload.password)
         raise HTTPException(status_code=401, detail=LOGIN_FAILED_DETAIL)
     if account.locked:
         raise HTTPException(status_code=403, detail=ACCOUNT_LOCKED_DETAIL)
 
-    valid = await run_in_threadpool(state.password_hasher.verify, account.password_hash, payload.password)
+    valid = await state.password_hasher.verify_async(account.password_hash, payload.password)
     if not valid:
-        _record_login_failure(limiter, pair_key, ip_key)
         raise HTTPException(status_code=401, detail=LOGIN_FAILED_DETAIL)
 
+    # Đăng nhập đúng không tiêu hạn mức: trả chỗ đã chiếm và xoá lịch sử sai của cặp (ip,email).
+    _release_reservations(limiter, (pair_reservation, ip_reservation))
     limiter.reset(pair_key)
-    if await run_in_threadpool(state.password_hasher.needs_rehash, account.password_hash):
-        new_hash = await run_in_threadpool(state.password_hasher.hash, payload.password)
+    if await state.password_hasher.needs_rehash_async(account.password_hash):
+        new_hash = await state.password_hasher.hash_async(payload.password)
         await state.account_repository.update_password(account.id, new_hash)
     # Dọn phiên hết hạn của chính tài khoản trước khi thêm phiên mới.
     await state.session_repository.delete_expired(account.id, now=state.clock.now())
@@ -216,10 +219,10 @@ async def change_password(
     account: Annotated[Account, Depends(require_account)],
 ) -> Response:
     state = request.app.state
-    valid = await run_in_threadpool(state.password_hasher.verify, account.password_hash, payload.old_password)
+    valid = await state.password_hasher.verify_async(account.password_hash, payload.old_password)
     if not valid:
         raise HTTPException(status_code=401, detail=WRONG_PASSWORD_DETAIL)
-    password_hash = await run_in_threadpool(state.password_hasher.hash, payload.new_password)
+    password_hash = await state.password_hasher.hash_async(payload.new_password)
     await state.account_repository.update_password(account.id, password_hash)
     await state.session_repository.revoke_all(account.id, except_session_id=request.state.session_id)
     return Response(status_code=204)

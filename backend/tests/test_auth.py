@@ -173,6 +173,17 @@ def test_successful_login_resets_pair_counter(client: TestClient) -> None:
     assert _login(client, password="sai-mat-khau").status_code == 429
 
 
+def test_successful_login_releases_ip_reservation(client: TestClient) -> None:
+    assert _register(client).status_code == 200
+    client.cookies.clear()
+    for index in range(19):
+        assert _login(client, f"unknown{index}@example.com", "sai-mat-khau").status_code == 401
+    assert _login(client).status_code == 200
+    # Lượt thành công trả lại chỗ đã chiếm: còn đúng 1 suất sai trước khi chạm trần 20/giờ.
+    assert _login(client, "unknown19@example.com", "sai-mat-khau").status_code == 401
+    assert _login(client, "unknown20@example.com", "sai-mat-khau").status_code == 429
+
+
 def test_login_ip_rate_limit_aggregates_across_emails(client: TestClient, fake_clock: FakeClock) -> None:
     for index in range(20):
         assert _login(client, f"unknown{index}@example.com", "sai-mat-khau").status_code == 401
@@ -269,8 +280,8 @@ def test_patch_display_name_updates_clears_and_validates(client: TestClient) -> 
     assert client.patch(ME, json={"display_name": ""}).json()["display_name"] is None
     assert client.patch(ME, json={"display_name": None}).json()["display_name"] is None
     assert client.patch(ME, json={}).status_code == 422
-    assert client.patch(ME, json={"display_name": "x" * 80}).status_code == 200
-    assert client.patch(ME, json={"display_name": "x" * 81}).status_code == 422
+    assert client.patch(ME, json={"display_name": "x" * 40}).status_code == 200
+    assert client.patch(ME, json={"display_name": "x" * 41}).status_code == 422
 
 
 def test_patch_display_name_requires_session(client: TestClient) -> None:

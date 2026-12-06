@@ -8,6 +8,7 @@ from fastapi import HTTPException
 from starlette.requests import Request
 
 from traffic_law_chatbot.config import Settings
+from traffic_law_chatbot.security.sessions import SESSION_COOKIE_NAME
 
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 ORIGIN_MISMATCH_CODE = "origin_khong_hop_le"
@@ -25,8 +26,9 @@ def enforce_origin(request: Request, settings: Settings) -> None:
         return
     source = request.headers.get("origin") or request.headers.get("referer")
     if not source:
-        # Dev chạy HTTP không có Origin (curl/test) vẫn cho qua; production bắt buộc.
-        if settings.cookie_secure:
+        # Không có credential thì không có gì để CSRF lợi dụng (curl/test, login chưa có cookie).
+        # Có cookie phiên thì bắt buộc Origin/Referer, độc lập với HTTPS/COOKIE_SECURE.
+        if request.cookies.get(SESSION_COOKIE_NAME):
             raise HTTPException(status_code=403, detail=ORIGIN_MISMATCH_CODE)
         return
     origin = _origin(source)
