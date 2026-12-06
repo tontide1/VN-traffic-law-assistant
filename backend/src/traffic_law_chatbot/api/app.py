@@ -5,15 +5,23 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+import httpx
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from psycopg_pool import AsyncConnectionPool
 
 from traffic_law_chatbot import __version__
+from traffic_law_chatbot.api.chat import router as chat_router
 from traffic_law_chatbot.api.documents import router as documents_router
 from traffic_law_chatbot.config import PipelineConfig, Settings, load_pipeline_config
 from traffic_law_chatbot.db.documents import DocumentRepository
-from traffic_law_chatbot.db.pool import create_pool
+from traffic_law_chatbot.db.pool import DEFAULT_MAX_SIZE, create_pool
+from traffic_law_chatbot.db.traces import TraceRepository
+from traffic_law_chatbot.db.vector import PgVectorStore, VectorStore
+from traffic_law_chatbot.pipeline.graph import load_doc_aliases
+from traffic_law_chatbot.pipeline.legal_address import AliasMap
+from traffic_law_chatbot.providers.embedding import HttpEmbeddingClient
+from traffic_law_chatbot.providers.openrouter import OpenRouterDecisionClient, OpenRouterLLMClient
 from traffic_law_chatbot.providers.ports import DecisionClient, EmbeddingClient, LLMClient
 from traffic_law_chatbot.retrieval.ports import DocumentSearch
 from traffic_law_chatbot.retrieval.search import build_bm25_search
@@ -25,16 +33,55 @@ DB_PROBE_TIMEOUT_SECONDS = 2.0
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     pool: AsyncConnectionPool = app.state.db_pool
     await pool.open()
+
+    created_http = app.state.http_client is None
+    if created_http:
+        app.state.http_client = httpx.AsyncClient()
+    created_llm = app.state.llm_client is None
+    created_decision = app.state.decision_client is None
+    created_embedding = app.state.embedding_client is None
     try:
+        settings = app.state.settings
+        pipeline = app.state.pipeline
+        if created_llm:
+            app.state.llm_client = OpenRouterLLMClient(app.state.http_client, settings)
+        if created_decision:
+            app.state.decision_client = OpenRouterDecisionClient(
+                app.state.http_client,
+                settings,
+                pipeline,
+                app.state.llm_client,
+            )
+        if created_embedding:
+            app.state.embedding_client = HttpEmbeddingClient(
+                app.state.http_client,
+                settings,
+                pipeline.embedding.timeout_seconds,
+            )
         if app.state.document_search is None:
             # Kiểm `corpus_meta` và dựng chỉ mục BM25 trước khi nhận request đầu tiên.
             app.state.document_search = await build_bm25_search(
                 pool,
-                corpus_dir=app.state.settings.resolved_corpus_dir(),
-                config=app.state.pipeline.bm25,
+                corpus_dir=settings.resolved_corpus_dir(),
+                config=pipeline.bm25,
             )
+        if app.state.vector_store is None:
+            app.state.vector_store = PgVectorStore(pool)
+        if app.state.doc_aliases is None:
+            app.state.doc_aliases = await load_doc_aliases(pool)
+        if app.state.trace_repository is None:
+            app.state.trace_repository = TraceRepository(pool)
         yield
     finally:
+        if created_llm:
+            app.state.llm_client = None
+        if created_decision:
+            app.state.decision_client = None
+        if created_embedding:
+            app.state.embedding_client = None
+        if created_http and app.state.http_client is not None:
+            await app.state.http_client.aclose()
+            app.state.http_client = None
         # Pool do test tiêm vào thuộc sở hữu của fixture, đóng ở đây sẽ không mở lại được.
         if app.state.owns_pool:
             await pool.close()
@@ -47,15 +94,22 @@ def create_app(
     db_pool: AsyncConnectionPool | None = None,
     document_repository: DocumentRepository | None = None,
     document_search: DocumentSearch | None = None,
+    vector_store: VectorStore | None = None,
     decision_client: DecisionClient | None = None,
     llm_client: LLMClient | None = None,
     embedding_client: EmbeddingClient | None = None,
+    trace_repository: TraceRepository | None = None,
+    alias_map: AliasMap | None = None,
+    http_client: httpx.AsyncClient | None = None,
 ) -> FastAPI:
     """Dựng ứng dụng với mọi phụ thuộc ngoài có thể thay bằng bản Fake khi test (ADR-0009)."""
     resolved_settings = settings or Settings()
     resolved_pipeline = pipeline or load_pipeline_config(resolved_settings.resolved_pipeline_config())
     owns_pool = db_pool is None
-    pool = db_pool or create_pool(resolved_settings.database_url)
+    pool = db_pool or create_pool(
+        resolved_settings.database_url,
+        max_size=max(DEFAULT_MAX_SIZE, resolved_settings.max_concurrent_chats),
+    )
 
     app = FastAPI(
         title="Trợ lý pháp luật giao thông đường bộ",
@@ -67,13 +121,18 @@ def create_app(
     app.state.db_pool = pool
     app.state.owns_pool = owns_pool
     app.state.document_repository = document_repository or DocumentRepository(pool)
-    # `None` = dựng BM25 từ PostgreSQL trong lifespan; test có thể tiêm bản Fake.
+    # `None` = dựng từ PostgreSQL trong lifespan; test có thể tiêm bản Fake.
     app.state.document_search = document_search
+    app.state.vector_store = vector_store
+    app.state.http_client = http_client
     app.state.decision_client = decision_client
     app.state.llm_client = llm_client
     app.state.embedding_client = embedding_client
+    app.state.trace_repository = trace_repository
+    app.state.doc_aliases = alias_map
 
     app.include_router(documents_router, prefix="/api")
+    app.include_router(chat_router, prefix="/api")
 
     @app.get("/healthz", tags=["health"], responses={503: {"description": "database_khong_kha_dung"}})
     async def healthz(request: Request) -> JSONResponse:

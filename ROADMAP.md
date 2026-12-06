@@ -11,7 +11,7 @@ Tài liệu tham chiếu: [AGENTS.md](AGENTS.md) · [ARCHITECTURE.md](ARCHITECTU
 | Mốc | Gồm | Giá trị kiểm chứng |
 |---|---|---|
 | **M0 — Nền tảng** | P0 | Kiến trúc, 9 ADR, `corpus_v2`, Frontend Chat + Admin pass test/build (đã đạt) |
-| **M1 — Walking skeleton** | Spikes + P1 + P2 + P3 | Một câu hỏi đi hết pipeline RAG thật qua `/api/chat` SSE + kiểm trích dẫn (đã đạt Spikes + P1 + P2; còn P3) |
+| **M1 — Walking skeleton** | Spikes + P1 + P2 + P3 | Một câu hỏi đi hết pipeline RAG thật qua `/api/chat` SSE + kiểm trích dẫn (đã đạt) |
 | **M2 — Sản phẩm dùng được** | P4 | Auth, hội thoại lưu/replay, hạn mức, Budget Guard nguyên tử, feedback & báo lỗi |
 | **M3 — Vận hành được** | P5 + P6 | Admin SPA chạy backend thật, E2E sạch không mock |
 | **M4 — Phát hành** | P7 + P8 + P9 | Đạt ngưỡng Golden Set 100 câu (13 metrics + 0-tolerance bãi bỏ), Docker Compose + gia cố |
@@ -75,16 +75,18 @@ Chạy nhanh trước hoặc song song P1 để khoá rủi ro ngoại vi trư�
 
 **Xong khi**: Frontend thật (không mock) chạy trọn lượt hỏi tới `done`; test kiểm trích dẫn phủ đủ `refusal` và `answer_warning` (kèm khớp offset UTF-16); test hủy kết nối SSE dừng lệnh gọi model; p95 mục tiêu ≤ 10 giây.
 
-> **Đã kiểm chứng (2026-12-06, phần thư viện của P3)**: ticket 02–04 hợp nhất qua PR #1/#2/#3 (`7008b3c` adapters + analyzer, `84f22a4` hybrid RRF + legal structure, `725548a` generator + citation check), ADR-0003 siết vị ngữ phân tầng ở `2ed9f5c`. `cd backend && uv run ruff check && TEST_DATABASE_URL=postgresql://traffic_law:traffic_law@127.0.0.1:5433/traffic_law_test uv run pytest` → **128 passed** trên master sau hợp nhất. Các mục P3-02/P3-03/P3-05 vẫn mở vì phần nối SSE (refusal `vuot_tran_do_dai`, degraded `rerank_khong_kha_dung`) thuộc P3-01/P3-08.
+> **Đã kiểm chứng (2026-12-06, phần thư viện của P3)**: ticket 02–04 hợp nhất qua PR #1/#2/#3 (`7008b3c` adapters + analyzer, `84f22a4` hybrid RRF + legal structure, `725548a` generator + citation check), ADR-0003 siết vị ngữ phân tầng ở `2ed9f5c`. `cd backend && uv run ruff check && TEST_DATABASE_URL=postgresql://traffic_law:traffic_law@127.0.0.1:5433/traffic_law_test uv run pytest` → **128 passed** trên master sau hợp nhất.
 
-- [ ] P3-01 Đồ thị **LangGraph** ([ADR-0004](docs/adr/0004-pgvector-and-langgraph-orchestration.md)) cho các chặng online, ánh xạ chuẩn sang SSE events và `detail.ms` của trace.
-- [ ] P3-02 Input Gate: chặn quá dài (>500 ký tự → SSE `refusal` `vuot_tran_do_dai`), ngoài chủ đề, prompt injection, trả lời xã giao; `DecisionClient` gọi Jev (`/api/alpha/decisions`) kèm circuit breaker 30–60s và fallback sang `REWRITER_MODEL` (fail-closed khi cả hai lỗi).
-- [ ] P3-03 Trích `LegalAddress` tất định (regex + bảng alias VBHN, chuẩn hoá `#pN`/`~n`/`#tail`/`Khoản 2a`/`Điểm đ`) và Rewriter có điều kiện (đa lượt / nhiều vế, tối đa 3 truy vấn con, tắt reasoning).
+> **Đã kiểm chứng (2026-12-06, T05 khép P3 + M1)**: `pipeline/graph.py`, `api/chat.py`, `db/traces.py` nối đủ 9 event SSE, ngân sách động, retry dựa trên `hard_errors`, nhánh metadata và `traces` 2 pha shielded. `cd backend && uv run ruff check && TEST_DATABASE_URL=postgresql://traffic_law:traffic_law@127.0.0.1:5433/traffic_law_test uv run pytest` → **146 passed**; `cd frontend && bun run test && bun run build` → **21 tệp / 116 test**, build sạch; `corpus_v2` giữ nguyên 86/86 SHA-256.
+
+- [x] P3-01 Đồ thị **LangGraph** ([ADR-0004](docs/adr/0004-pgvector-and-langgraph-orchestration.md)) cho các chặng online, ánh xạ chuẩn sang SSE events và `detail.ms` của trace.
+- [x] P3-02 Input Gate: chặn quá dài (>500 ký tự → SSE `refusal` `vuot_tran_do_dai`), ngoài chủ đề, prompt injection, trả lời xã giao; `DecisionClient` gọi Jev (`/api/alpha/decisions`) kèm circuit breaker 30–60s và fallback sang `REWRITER_MODEL` (fail-closed khi cả hai lỗi).
+- [x] P3-03 Trích `LegalAddress` tất định (regex + bảng alias VBHN, chuẩn hoá `#pN`/`~n`/`#tail`/`Khoản 2a`/`Điểm đ`) và Rewriter có điều kiện (đa lượt / nhiều vế, tối đa 3 truy vấn con, tắt reasoning).
 - [x] P3-04 Truy hồi song song BM25 + `pgvector` exact cosine scan → RRF (`k=60`); degraded mode `dense_khong_kha_dung` khi `embedding-service` lỗi.
-- [ ] P3-05 Rerank Jev 20 → 10 (`rerank.batch_size` trong `pipeline.toml`); degraded mode `rerank_khong_kha_dung` giữ thứ tự RRF khi lỗi.
+- [x] P3-05 Rerank Jev 20 → 10 (`rerank.batch_size` trong `pipeline.toml`); degraded mode `rerank_khong_kha_dung` giữ thứ tự RRF khi lỗi.
 - [x] P3-06 Bước cấu trúc pháp lý trong trần cứng 10 chunk: ghim địa chỉ (≤4 chunk cho cấp Điều), kéo sửa đổi hậu-VBHN, chặn điều khoản bãi bỏ (trừ tra cứu lịch sử trả qua `answer`), gắn cảnh báo hiệu lực tương lai theo ngày `Asia/Ho_Chi_Minh`.
 - [x] P3-07 Generator (`deepseek/deepseek-v4.1-flash`) tuân thủ plain-text rubric (`Kết luận:`, `Chi tiết:`, `-`, `[n]`) + kiểm trích dẫn tất định ([ADR-0003](docs/adr/0003-tiered-citation-check-policy.md)): tối đa 1 lần sinh lại với vị trí lỗi, sau đó phân tầng `refusal` (`khong_dat_cong`) vs `answer_warning` (chuẩn hoá `\r\n`→`\n` và lọc non-BMP trước khi tính `start`/`end`).
-- [ ] P3-08 Streaming SSE đầy đủ 9 event + ghi `traces` (`detail.ms`, `detail.analyzer.usage`, `detail.jev.cost_usd`) + test hủy stream client dừng task đang chạy.
+- [x] P3-08 Streaming SSE đầy đủ 9 event + ghi `traces` (`detail.ms`, `detail.analyzer.usage`, `detail.jev.cost_usd`) + test hủy stream client dừng task đang chạy.
 
 ---
 

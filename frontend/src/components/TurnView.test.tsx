@@ -82,6 +82,22 @@ describe("TurnView", () => {
     expect(screen.getByText("Đã kiểm tra 1 trích dẫn với nguyên văn")).toBeTruthy();
   });
 
+  it("banner chế độ hạn chế không chồng lên thẻ từ chối dù còn bằng chứng", () => {
+    render(
+      <TurnView
+        t={{ ...mockTurn, status: "refusal", degraded: true, refusalReason: "khong_dat_cong", text: "" }}
+        activeN={null}
+        onCite={vi.fn()}
+        onRetry={vi.fn()}
+        onAsk={vi.fn()}
+        onRated={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByText(/chế độ hạn chế/i)).toBeNull();
+    expect(screen.getByText("Mình chưa đưa ra được câu trả lời đủ tin cậy")).toBeTruthy();
+  });
+
   it("đang xử lý: thanh 5 bước vẫn hiện và bằng chứng hiện ngay khi có (p4/08)", () => {
     const { container } = render(
       <TurnView

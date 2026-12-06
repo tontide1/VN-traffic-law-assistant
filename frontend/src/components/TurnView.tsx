@@ -206,7 +206,7 @@ export function TurnView({ t, activeN, onCite, onRetry, onAsk, onRated }: Props)
   const cited = answered ? citedNumbers(t.text, t.chunks.length).sort((a, b) => order.disp.get(a)! - order.disp.get(b)!) : [];
   const mismatch = new Set(t.loi.map((e) => errorCiteN(t.text, e, t.chunks.length)).filter((n): n is number => n != null));
   const extraNotes = t.ghiChu.filter((g) => !t.chunks.some((c) => c.ghi_chu.includes(g)));
-  const mode = t.degraded && (answered || pending || t.chunks.length > 0);
+  const mode = t.degraded && (answered || pending);
 
   // Hiệu ứng chạy chữ sinh động (typewriter/streaming) cho câu trả lời mới sinh trong phiên
   const wasAlreadyAnswered = useRef(answered);
