@@ -38,6 +38,15 @@ Review độc lập của agent khác kết luận `VERDICT: fail` dù test xanh
 - **LOW-R2-1**: chỉ đặt `rerank_called=True` và cộng `jev_cost` khi `rerank()` trả kết quả; Jev tắt/mạch mở hoặc lỗi trước khi có kết quả không còn xuất `detail.jev` khống. Thêm assertion vào test degraded.
 - **LOW-R2-2**: giữ kiểm tồn tại ở P3; đã ghi rõ yêu cầu kiểm **quyền sở hữu** `conversation_id` vào checklist P4-05 trong `ROADMAP.md` (guest `account_id=None` phải bỏ id).
 
+### Vòng 3 (review-round3)
+
+- **Kết quả: `VERDICT: pass`** — toàn bộ HIGH/MEDIUM của 2 vòng trước đã đóng; reviewer chạy lại trên corpus thật 3.190 chunk:
+  - `168/2024 + 100/2019` → 10 chunk, `[1..5]` điều khoản xử phạt + `[6..10]` `Điều52.Khoản1..4` + `336/2025:Điều25`.
+  - `168/2024 + 160/2024` → 10 chunk, `[10]` là `94/2026:Điều41` kèm ghi chú bãi bỏ `160/2024`.
+  - `168/2024 + 100/2019 + 160/2024` → `[5..10]` đủ chunk nguồn của cả hai văn bản `loaded=false`.
+  - `JEV_ENABLED=false` → không còn `detail.jev`; score-count mismatch vẫn hạch toán `jev_cost`.
+- **Ghi chú optional, không chặn**: `_merge_structure_outcomes` lấy `evidence_ids` trên toàn bộ evidence trước khi cắt; nếu một chunk metadata trùng đúng chunk nằm ở đuôi bị cắt, nó có thể bị bỏ cả hai phía. Chưa sửa để giữ nguyên SHA đã pass; ghi lại cho lần chạm hàm sau (khử trùng lặp metadata trước rồi lọc evidence theo `metadata_ids`).
+
 ### Đã kiểm chứng
 
 - `cd backend && uv run ruff check` → sạch.
@@ -61,7 +70,8 @@ Review độc lập của agent khác kết luận `VERDICT: fail` dù test xanh
 
 - Commit sửa finding vòng 1: `84dad01` (`fix(p3-05): address independent review findings`).
 - Commit sửa vòng 2: `9b21cc2` (`fix(p3-05): reserve evidence slots for metadata chunks`).
-- Commit tài liệu HANDOFF/ROADMAP ngay sau; `master` local, chưa push.
+- Commit tài liệu vòng 2: `b873c68` (`docs(handoff): record T05 round-2 review fixes`).
+- Review vòng 3 (`review-round3.md`) kết luận `VERDICT: pass`; commit tài liệu ghi nhận pass ngay sau; `master` local, chưa push.
 
 ## Phiên 2026-12-06 (T05: LangGraph + `POST /api/chat` SSE + traces 2 pha, khép P3 & M1)
 
