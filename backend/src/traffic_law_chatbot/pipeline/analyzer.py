@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import time
@@ -12,6 +13,7 @@ from traffic_law_chatbot.pipeline.legal_address import AliasMap, extract_legal_a
 from traffic_law_chatbot.pipeline.types import AnalyzerOutput
 from traffic_law_chatbot.providers.ports import (
     DecisionClient,
+    GateResult,
     LLMClient,
     Message,
     Usage,
@@ -34,6 +36,9 @@ _COMPOUND_MARKERS = ("đồng thời", "ngoài ra", "bên cạnh đó")
 _VUA_VUA = re.compile(r"\bvừa\b[^.!?]{0,80}\bvừa\b")
 _LONG_COMPOUND_CHARS = 160
 _JOINERS = re.compile(r"\b(và|hoặc|hay)\b")
+# Chừa một khe nhỏ để timeout của Rewriter luôn nổ trước trần Analyzer.
+_REWRITE_MARGIN_SECONDS = 0.05
+_MIN_REWRITE_SECONDS = 0.05
 
 
 class QuestionTooLongError(ValueError):
@@ -66,36 +71,51 @@ async def analyze_question(
     pipeline: PipelineConfig,
     settings: Settings,
     clock: Callable[[], float] = time.monotonic,
+    timeout_seconds: float | None = None,
+    on_gate: Callable[[GateResult], None] | None = None,
 ) -> AnalyzerOutput:
     if len(question) > MAX_QUESTION_CHARS:
         raise QuestionTooLongError(question)
 
+    budget = pipeline.analyzer.timeout_seconds
+    if timeout_seconds is not None:
+        budget = min(budget, timeout_seconds)
+
     started = clock()
     gate = await decision_client.classify_gate(question)
+    if on_gate is not None:
+        # Ghi nhận chi phí ngay khi Gate xong để client huỷ giữa Rewriter vẫn quyết toán đủ.
+        on_gate(gate)
     usage = gate.usage
     cost = gate.cost_usd
+    cost_unknown = gate.cost_unknown
 
     addresses = ()
     queries: tuple[str, ...] = (question,)
     if gate.intent == "phap_luat":
         addresses = extract_legal_addresses(question, alias_map)
         if should_rewrite(question, history):
-            timeout = min(
+            rewrite_timeout = min(
                 pipeline.rewriter.timeout_seconds,
-                pipeline.analyzer.timeout_seconds - (clock() - started),
+                budget - (clock() - started) - _REWRITE_MARGIN_SECONDS,
             )
-            if timeout > 0:
-                rewritten, rewrite_usage, rewrite_cost = await _rewrite(
-                    question,
-                    history=history,
-                    llm_client=llm_client,
-                    settings=settings,
-                    pipeline=pipeline,
-                    timeout=timeout,
-                )
+            if rewrite_timeout > _MIN_REWRITE_SECONDS:
+                try:
+                    async with asyncio.timeout(rewrite_timeout):
+                        rewritten, rewrite_usage, rewrite_cost, rewrite_unknown = await _rewrite(
+                            question,
+                            history=history,
+                            llm_client=llm_client,
+                            settings=settings,
+                            pipeline=pipeline,
+                            timeout=rewrite_timeout,
+                        )
+                except TimeoutError:
+                    rewritten, rewrite_usage, rewrite_cost, rewrite_unknown = (question,), Usage(), 0.0, False
                 queries = rewritten
                 usage = _add_usage(usage, rewrite_usage)
                 cost += rewrite_cost
+                cost_unknown = cost_unknown or rewrite_unknown
 
     return AnalyzerOutput(
         queries=queries,
@@ -104,6 +124,7 @@ async def analyze_question(
         usage=usage,
         cost_usd=cost,
         fallback_used=gate.fallback_used,
+        cost_unknown=cost_unknown,
     )
 
 
@@ -115,7 +136,7 @@ async def _rewrite(
     settings: Settings,
     pipeline: PipelineConfig,
     timeout: float,
-) -> tuple[tuple[str, ...], Usage, float]:
+) -> tuple[tuple[str, ...], Usage, float, bool]:
     system = Message(
         role="system",
         content=(
@@ -138,12 +159,12 @@ async def _rewrite(
             timeout_seconds=timeout,
         )
     except Exception:
-        return (question,), Usage(), 0.0
+        return (question,), Usage(), 0.0, False
 
     queries = _parse_queries(result.text)
     if not queries:
-        return (question,), result.usage, result.cost_usd
-    return queries, result.usage, result.cost_usd
+        return (question,), result.usage, result.cost_usd, result.cost_unknown
+    return queries, result.usage, result.cost_usd, result.cost_unknown
 
 
 def _parse_queries(text: str) -> tuple[str, ...]:

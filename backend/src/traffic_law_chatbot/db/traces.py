@@ -38,6 +38,12 @@ class TraceRepository:
     def __init__(self, pool: AsyncConnectionPool) -> None:
         self._pool = pool
 
+    async def conversation_exists(self, conversation_id: int) -> bool:
+        """Kiểm tra FK trước khi chèn để id rác không biến thành lỗi DB 503."""
+        async with self._pool.connection() as conn, conn.cursor() as cur:
+            await cur.execute("SELECT 1 FROM conversations WHERE id = %s", (conversation_id,))
+            return await cur.fetchone() is not None
+
     async def begin_trace(
         self,
         *,

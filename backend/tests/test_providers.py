@@ -216,6 +216,29 @@ def test_rerank_timeout_is_unavailable() -> None:
     assert excinfo.value.reason == "rerank_khong_kha_dung"
 
 
+def test_rerank_per_call_timeout_is_passed_to_http_client() -> None:
+    observed: dict[str, float] = {}
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        observed.update(request.extensions.get("timeout") or {})
+        return httpx.Response(200, json=fixture("jev-rerank-5-in-4.json"))
+
+    async def run() -> None:
+        http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        client = OpenRouterDecisionClient(http, settings(), load_pipeline_config(), FakeLLMClient())
+        try:
+            await client.rerank(
+                "câu hỏi",
+                [RerankCandidate(chunk_id="c01", text="x")],
+                timeout_seconds=0.05,
+            )
+        finally:
+            await http.aclose()
+
+    asyncio.run(run())
+    assert observed["read"] == pytest.approx(0.05)
+
+
 def test_rerank_missing_score_is_unavailable() -> None:
     payload = copy.deepcopy(fixture("jev-rerank-5-in-4.json"))
     del payload["answers"]["c02"]["score"]

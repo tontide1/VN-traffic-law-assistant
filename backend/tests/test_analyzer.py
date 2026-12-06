@@ -140,6 +140,21 @@ def test_usage_and_cost_are_aggregated() -> None:
     assert output.cost_usd == pytest.approx(0.1)
 
 
+def test_rewriter_timeout_falls_back_to_original_question() -> None:
+    llm = FakeLLMClient(delay_seconds=1.0)
+    output = _run(
+        LEGAL_QUESTION,
+        history=(("Mức phạt không đội mũ bảo hiểm?", "Phạt 400.000 đồng [1]."),),
+        decision_client=FakeDecisionClient(delay_seconds=0.2),
+        llm_client=llm,
+        timeout_seconds=0.5,
+    )
+
+    assert output.queries == (LEGAL_QUESTION,)
+    assert output.intent == "phap_luat"
+    assert llm.calls  # đã thử Rewriter nhưng quá hạn thì fallback, không lỗi lượt
+
+
 def test_question_over_limit_raises_before_any_model_call() -> None:
     class FailIfCalled:
         calls = 0

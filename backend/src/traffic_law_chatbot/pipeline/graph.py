@@ -9,8 +9,9 @@ Quy ước quan trọng:
 
 * Câu hỏi > 500 ký tự trả `refusal(vuot_tran_do_dai)` trước khi vào đồ thị (không phát
   `analyzing`).
-* Quyết định sinh lại dựa trên `attempt` + `hard_errors`, **không** dựa trên
-  `CitationCheckOutcome.status` (status `answer_warning` xuất hiện cả khi lần 1 còn lỗi nặng).
+* Quyết định sinh lại dựa trên `attempt` + lỗi kiểm trích dẫn (nặng **hoặc** mềm), **không**
+  dựa trên `CitationCheckOutcome.status` (status `answer_warning` xuất hiện cả khi lần 1 còn
+  lỗi nặng).
 * `detail.metadata_only` lấy từ `StructureOutcome.metadata_branch`; nhánh metadata không có
   nguồn cấp điều (`82/2024`) trả câu tất định với `chunks=()` và không phát `retrieving`.
 """
@@ -20,20 +21,22 @@ from __future__ import annotations
 import asyncio
 import time
 from collections.abc import AsyncIterator, Callable, Sequence
-from dataclasses import dataclass, field
+from contextlib import suppress
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from langgraph.graph import END, StateGraph
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 
-from traffic_law_chatbot.config import MAX_QUESTION_CHARS, PipelineConfig, Settings
+from traffic_law_chatbot.config import MAX_EVIDENCE_COUNT, MAX_QUESTION_CHARS, PipelineConfig, Settings
 from traffic_law_chatbot.db.traces import TraceRepository
 from traffic_law_chatbot.db.vector import VectorStore
 from traffic_law_chatbot.pipeline.analyzer import QuestionTooLongError, analyze_question
 from traffic_law_chatbot.pipeline.citation_check import check_citations
 from traffic_law_chatbot.pipeline.generator import (
     GENERATOR_MAX_TOKENS,
+    DocumentGuard,
     build_metadata_only_answer,
     build_retry_messages,
     generate_answer,
@@ -55,6 +58,7 @@ from traffic_law_chatbot.providers.openrouter import ProviderError
 from traffic_law_chatbot.providers.ports import (
     DecisionClient,
     EmbeddingClient,
+    GateResult,
     LLMClient,
     LLMResult,
     RerankCandidate,
@@ -141,17 +145,11 @@ class _MetadataDocument:
 
 
 @dataclass(frozen=True, slots=True)
-class _GuardedEvidenceChunk(EvidenceChunk):
-    """Carrier `documents.loaded=false` cho khối `CẢNH BÁO KHO` của Generator.
+class _MetadataProbe:
+    """Văn bản `loaded=false` trong câu hỏi và việc câu hỏi có kèm văn bản đã nạp hay không."""
 
-    `EvidenceChunk` là frozen+slots nên không thể gắn thuộc tính sau khi tạo; dataclass con
-    giữ nguyên 14 trường wire và thêm đúng bốn trường mà `_unloaded_documents()` duck-type.
-    """
-
-    loaded: bool = False
-    label: str = ""
-    status: str = ""
-    status_note: str = ""
+    documents: tuple[_MetadataDocument, ...]
+    has_loaded: bool
 
 
 def _usage_dict(usage: Usage, cost: float) -> dict[str, object]:
@@ -164,27 +162,27 @@ def _usage_dict(usage: Usage, cost: float) -> dict[str, object]:
     }
 
 
-def _guard_chunk(chunk: EvidenceChunk, document: _MetadataDocument) -> _GuardedEvidenceChunk:
-    return _GuardedEvidenceChunk(
-        n=chunk.n,
-        chunk_id=chunk.chunk_id,
-        dia_chi=chunk.dia_chi,
-        noi_dung=chunk.noi_dung,
-        doc_id=chunk.doc_id,
-        check_text=chunk.check_text,
-        so_hieu=chunk.so_hieu,
-        loai_van_ban=chunk.loai_van_ban,
-        nhan=chunk.nhan,
-        dieu=chunk.dieu,
-        khoan=chunk.khoan,
-        diem=chunk.diem,
-        hieu_luc=chunk.hieu_luc,
-        ngay_hieu_luc=chunk.ngay_hieu_luc,
-        ghi_chu=chunk.ghi_chu,
-        loaded=document.loaded,
-        label=document.label,
-        status=document.status,
-        status_note=document.status_note,
+def _merge_structure_outcomes(
+    evidence_outcome: StructureOutcome,
+    metadata_outcome: StructureOutcome,
+) -> StructureOutcome:
+    """Ghép bằng chứng truy hồi với chunk nguồn metadata; metadata không làm mất truy hồi."""
+    chunks: list[EvidenceChunk] = []
+    seen: set[str] = set()
+    for chunk in (*evidence_outcome.chunks, *metadata_outcome.chunks):
+        if chunk.chunk_id in seen:
+            continue
+        seen.add(chunk.chunk_id)
+        chunks.append(replace(chunk, n=len(chunks) + 1))
+        if len(chunks) >= MAX_EVIDENCE_COUNT:
+            break
+    return StructureOutcome(
+        chunks=tuple(chunks),
+        allowed_repealed_chunk_ids=tuple(
+            dict.fromkeys((*evidence_outcome.allowed_repealed_chunk_ids, *metadata_outcome.allowed_repealed_chunk_ids))
+        ),
+        metadata_only=False,
+        metadata_branch=evidence_outcome.metadata_branch or metadata_outcome.metadata_branch,
     )
 
 
@@ -212,7 +210,9 @@ class TurnRecorder:
     analyzer_usage: Usage = field(default_factory=Usage)
     analyzer_cost: float = 0.0
     analyzer_fallback: bool = False
+    analyzer_called: bool = False
     jev_cost: float = 0.0
+    rerank_called: bool = False
     generations: list[dict[str, object]] = field(default_factory=list)
     degraded_reasons: list[str] = field(default_factory=list)
     metadata_only: bool = False
@@ -238,11 +238,20 @@ class TurnRecorder:
     def degraded(self) -> bool:
         return bool(self.degraded_reasons)
 
+    def add_gate(self, gate: GateResult) -> None:
+        """Chốt chi phí Gate ngay khi xong để huỷ giữa Rewriter không làm hụt trace."""
+        self.analyzer_called = True
+        self.analyzer_usage = gate.usage
+        self.analyzer_cost = gate.cost_usd
+        self.cost_unknown = self.cost_unknown or gate.cost_unknown
+
     def add_analyzer(self, output: AnalyzerOutput) -> None:
+        self.analyzer_called = True
         self.analyzer_usage = output.usage
         self.analyzer_cost = output.cost_usd
         self.analyzer_fallback = output.fallback_used
         self.intent = output.intent
+        self.cost_unknown = self.cost_unknown or output.cost_unknown
 
     def add_generation(self, result: LLMResult, attempt: int) -> None:
         self.generations.append(
@@ -261,14 +270,8 @@ class TurnRecorder:
 
     def build_detail(self) -> dict[str, Any]:
         total_ms = self.total_ms if self.total_ms is not None else self.elapsed_ms()
-        return {
+        detail: dict[str, Any] = {
             "ms": {**self.ms, "total": total_ms},
-            "analyzer": {
-                "usage": _usage_dict(self.analyzer_usage, self.analyzer_cost),
-                "fallback_used": self.analyzer_fallback,
-                "intent": self.intent,
-            },
-            "jev": {"cost_usd": round(self.jev_cost, 6)},
             "generations": list(self.generations),
             "chi_phi": {
                 "total_usd": round(self.total_cost(), 6),
@@ -277,6 +280,16 @@ class TurnRecorder:
             "degraded_reasons": list(self.degraded_reasons),
             "metadata_only": self.metadata_only,
         }
+        # Admin SPA đếm lần gọi model theo sự hiện diện của hai khoá này.
+        if self.analyzer_called:
+            detail["analyzer"] = {
+                "usage": _usage_dict(self.analyzer_usage, self.analyzer_cost),
+                "fallback_used": self.analyzer_fallback,
+                "intent": self.intent,
+            }
+        if self.rerank_called:
+            detail["jev"] = {"cost_usd": round(self.jev_cost, 6)}
+        return detail
 
 
 class _Finalizer:
@@ -360,43 +373,53 @@ class _TurnRunner:
         self._emit_frame = emit
         self._structure = LegalStructureStep(dependencies.pool)
         self._metadata_outcome: StructureOutcome | None = None
-        self._metadata_document: _MetadataDocument | None = None
+        self._metadata_documents: tuple[_MetadataDocument, ...] = ()
         self._ordered_candidates: tuple[str, ...] = ()
 
     def emit(self, event: SseEventName, data: dict[str, object]) -> None:
         self._emit_frame(SseFrame(event=event, data=data))
 
+    def _guards(self) -> tuple[DocumentGuard, ...]:
+        return tuple(
+            DocumentGuard(label=document.label, status=document.status, status_note=document.status_note)
+            for document in self._metadata_documents
+        )
+
     # -- ngân sách động --------------------------------------------------------
 
-    def _step_timeout(self, cap: float) -> float:
-        return max(0.05, min(cap, self.recorder.remaining() - GENERAL_RESERVE_SECONDS))
+    def _step_timeout(self, cap: float, *, config_cap: float | None = None) -> float:
+        limit = cap if config_cap is None else min(cap, config_cap)
+        return max(0.05, min(limit, self.recorder.remaining() - GENERAL_RESERVE_SECONDS))
 
     def _generator_timeout(self, attempt: int) -> float:
+        config_cap = self.deps.pipeline.generator.timeout_seconds
+        remaining = self.recorder.remaining()
         if attempt <= 1:
-            return max(0.05, min(GENERATOR_CAP_SECONDS, self.recorder.remaining() - GENERATOR_RESERVE_SECONDS))
-        return max(0.05, min(RETRY_CAP_SECONDS, self.recorder.remaining() - RETRY_RESERVE_SECONDS))
+            # Chỉ giữ chỗ cho Retry khi phần còn lại thật sự đủ để chạy nó; nếu không,
+            # trả thời gian cho Generator #1 thay vì bóp xuống 50ms.
+            reserve = GENERATOR_RESERVE_SECONDS
+            if remaining - reserve < MIN_RETRY_BUDGET_SECONDS:
+                reserve = RETRY_RESERVE_SECONDS
+            return max(0.05, min(GENERATOR_CAP_SECONDS, config_cap, remaining - reserve))
+        return max(0.05, min(RETRY_CAP_SECONDS, config_cap, remaining - RETRY_RESERVE_SECONDS))
 
     # -- dữ liệu phụ -----------------------------------------------------------
 
-    async def _probe_metadata(
-        self, addresses: Sequence[LegalAddress]
-    ) -> tuple[StructureOutcome, _MetadataDocument] | None:
+    async def _probe_metadata(self, addresses: Sequence[LegalAddress]) -> _MetadataProbe | None:
         doc_ids = tuple(dict.fromkeys(doc_id for address in addresses for doc_id in address.resolved_doc_ids))
         if not doc_ids:
             return None
         async with self.deps.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
             await cur.execute(_DOCUMENTS_SQL, (list(doc_ids),))
             rows = await cur.fetchall()
-        metadata_rows = [row for row in rows if not row["loaded"]]
-        if not metadata_rows:
+        documents = tuple(_MetadataDocument(**row) for row in rows)
+        metadata_documents = tuple(document for document in documents if not document.loaded)
+        if not metadata_documents:
             return None
-        document = _MetadataDocument(**metadata_rows[0])
-        try:
-            async with asyncio.timeout(self._step_timeout(ANALYZER_CAP_SECONDS)):
-                outcome = await self._structure.run((), addresses)
-        except TimeoutError as exc:
-            raise TurnError("timeout", MESSAGE_TIMEOUT) from exc
-        return outcome, document
+        return _MetadataProbe(
+            documents=metadata_documents,
+            has_loaded=any(document.loaded for document in documents),
+        )
 
     async def _candidate_texts(self, chunk_ids: Sequence[str]) -> dict[str, str]:
         async with self.deps.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
@@ -410,23 +433,26 @@ class _TurnRunner:
         self.emit("analyzing", {})
         started = self.clock()
         try:
-            async with asyncio.timeout(self._step_timeout(ANALYZER_CAP_SECONDS)):
-                output = await analyze_question(
-                    self.question,
-                    history=self.context.history,
-                    alias_map=self.deps.alias_map,
-                    decision_client=self.deps.decision_client,
-                    llm_client=self.deps.llm_client,
-                    pipeline=self.deps.pipeline,
-                    settings=self.deps.settings,
-                    clock=self.clock,
-                )
+            output = await analyze_question(
+                self.question,
+                history=self.context.history,
+                alias_map=self.deps.alias_map,
+                decision_client=self.deps.decision_client,
+                llm_client=self.deps.llm_client,
+                pipeline=self.deps.pipeline,
+                settings=self.deps.settings,
+                clock=self.clock,
+                timeout_seconds=self._step_timeout(
+                    ANALYZER_CAP_SECONDS,
+                    config_cap=self.deps.pipeline.analyzer.timeout_seconds,
+                ),
+                on_gate=self.recorder.add_gate,
+            )
         except QuestionTooLongError:
             self.recorder.mark("analyzer", started)
             return self._refusal("vuot_tran_do_dai")
-        except TimeoutError as exc:
-            raise TurnError("timeout", MESSAGE_TIMEOUT) from exc
         except ProviderError as exc:
+            self.recorder.mark("analyzer", started)
             raise TurnError(exc.reason, MESSAGE_ERROR) from exc
 
         self.recorder.mark("analyzer", started)
@@ -440,12 +466,24 @@ class _TurnRunner:
             reason = "injection" if output.intent == "injection" else "ngoai_pham_vi"
             return {**self._refusal(reason), "analyzer": output}
 
-        metadata = await self._probe_metadata(output.addresses)
-        if metadata is None:
+        probe = await self._probe_metadata(output.addresses)
+        if probe is None:
             return {"analyzer": output}
 
-        outcome, document = metadata
+        self._metadata_documents = probe.documents
+        if probe.has_loaded:
+            # Câu hỏi trộn văn bản đã nạp: vẫn truy hồi bình thường, chỉ giữ cảnh báo kho
+            # cho văn bản `loaded=false` để ghép vào bằng chứng cuối.
+            return {"analyzer": output}
+
+        try:
+            async with asyncio.timeout(self._step_timeout(ANALYZER_CAP_SECONDS)):
+                outcome = await self._structure.run((), output.addresses)
+        except TimeoutError as exc:
+            raise TurnError("timeout", MESSAGE_TIMEOUT) from exc
+
         if outcome.metadata_only:
+            document = probe.documents[0]
             answer = build_metadata_only_answer(document.status_note, label=document.label)
             self.recorder.metadata_only = True
             self.recorder.status = "answer"
@@ -463,7 +501,6 @@ class _TurnRunner:
 
         # Nhánh metadata còn nguồn: giữ outcome để bước cấu trúc dùng lại, khỏi truy hồi lần nữa.
         self._metadata_outcome = outcome
-        self._metadata_document = document
         return {"analyzer": output}
 
     async def retrieve_and_rerank(self, state: GraphState) -> dict[str, object]:
@@ -489,7 +526,12 @@ class _TurnRunner:
             )
 
         try:
-            async with asyncio.timeout(self._step_timeout(EMBEDDING_CAP_SECONDS)):
+            async with asyncio.timeout(
+                self._step_timeout(
+                    EMBEDDING_CAP_SECONDS,
+                    config_cap=self.deps.pipeline.embedding.timeout_seconds,
+                )
+            ):
                 retrieval = await retrieve(self.deps.embedding_client)
         except TimeoutError:
             # Dense quá hạn bị cắt theo thứ tự ưu tiên của spec; BM25 trong RAM vẫn chạy và
@@ -506,9 +548,20 @@ class _TurnRunner:
                 RerankCandidate(chunk_id=chunk_id, text=texts.get(chunk_id, "")) for chunk_id in candidates
             ]
             jev_started = self.clock()
+            rerank_timeout = self._step_timeout(
+                RERANK_CAP_SECONDS,
+                config_cap=self.deps.pipeline.rerank.timeout_seconds,
+            )
+            self.recorder.rerank_called = True
             try:
-                async with asyncio.timeout(self._step_timeout(RERANK_CAP_SECONDS)):
-                    result = await self.deps.decision_client.rerank(self.question, rerank_candidates)
+                # Provider tự áp `timeout` để `httpx` kịp ném lỗi và mở circuit breaker; trần
+                # ngoài chỉ là lưới an toàn cho Fake/implementation không tôn trọng tham số.
+                async with asyncio.timeout(rerank_timeout + 0.1):
+                    result = await self.deps.decision_client.rerank(
+                        self.question,
+                        rerank_candidates,
+                        timeout_seconds=rerank_timeout,
+                    )
             except Exception:
                 reasons.append(RERANK_DEGRADED_REASON)
             else:
@@ -541,12 +594,24 @@ class _TurnRunner:
         addresses = analysis.addresses if analysis is not None else ()
         outcome = self._metadata_outcome
         if outcome is None:
-            outcome = await self._structure.run(self._ordered_candidates, addresses)
+            if self._metadata_documents:
+                metadata_ids = {document.doc_id for document in self._metadata_documents}
+                metadata_addresses = tuple(
+                    address
+                    for address in addresses
+                    if any(doc_id in metadata_ids for doc_id in address.resolved_doc_ids)
+                )
+                loaded_addresses = tuple(address for address in addresses if address not in metadata_addresses)
+                evidence_outcome = await self._structure.run(self._ordered_candidates, loaded_addresses)
+                metadata_outcome = await self._structure.run((), metadata_addresses)
+                outcome = _merge_structure_outcomes(evidence_outcome, metadata_outcome)
+            else:
+                outcome = await self._structure.run(self._ordered_candidates, addresses)
 
         self.recorder.metadata_only = self.recorder.metadata_only or outcome.metadata_branch
 
         if outcome.metadata_only:
-            document = self._metadata_document
+            document = self._metadata_documents[0] if self._metadata_documents else None
             if document is None:
                 raise TurnError("loi_he_thong", MESSAGE_ERROR)
             answer = build_metadata_only_answer(document.status_note, label=document.label)
@@ -566,8 +631,6 @@ class _TurnRunner:
             return self._refusal("khong_dat_cong")
 
         chunks: tuple[EvidenceChunk, ...] = outcome.chunks
-        if outcome.metadata_branch and self._metadata_document is not None:
-            chunks = tuple(_guard_chunk(chunk, self._metadata_document) for chunk in chunks)
 
         self.emit(
             "evidence",
@@ -598,6 +661,7 @@ class _TurnRunner:
         )
 
         timeout = self._generator_timeout(attempt)
+        documents = self._guards()
         started = self.clock()
         try:
             async with asyncio.timeout(timeout):
@@ -608,6 +672,7 @@ class _TurnRunner:
                             chunks,
                             previous.normalized_text,
                             previous_errors,
+                            documents=documents,
                         ),
                         model=self.deps.settings.generator_model,
                         reasoning_effort=self.deps.pipeline.generator.reasoning_effort,
@@ -622,6 +687,7 @@ class _TurnRunner:
                         settings=self.deps.settings,
                         pipeline=self.deps.pipeline,
                         timeout_seconds=timeout,
+                        documents=documents,
                     )
         except TimeoutError as exc:
             raise TurnError("timeout", MESSAGE_TIMEOUT) from exc
@@ -651,10 +717,12 @@ class _TurnRunner:
             }
 
         if (
-            outcome.hard_errors
+            (outcome.hard_errors or outcome.soft_errors)
             and attempt <= self.deps.pipeline.generator.max_regenerations
             and self.recorder.remaining() - RETRY_RESERVE_SECONDS >= MIN_RETRY_BUDGET_SECONDS
         ):
+            # ADR-0003: lần 1 hễ còn lỗi (nặng hoặc mềm) đều được sinh lại; chỉ sau lần 2
+            # mới phân tầng refusal (nặng) / answer_warning (mềm).
             return {
                 "citation": outcome,
                 "answer_text": outcome.normalized_text,
@@ -764,6 +832,7 @@ async def stream_turn(
     )
     finalizer = _Finalizer(dependencies.traces, trace_id, recorder)
     task = asyncio.create_task(_execute(runner, recorder, finalizer, question, context, trace_id, queue))
+    done_seen = False
 
     try:
         while True:
@@ -771,11 +840,30 @@ async def stream_turn(
             if item is _END:
                 await finalizer.wait()
                 break
+            if isinstance(item, SseFrame) and item.event == "done":
+                done_seen = True
             yield item  # type: ignore[misc]
     finally:
+        # Consumer có thể đóng ngay sau frame `done` (frontend `break`); lúc đó lượt đã xong,
+        # phải chờ task tự ghi trace thay vì huỷ nhầm. Ngắt giữa lượt thì huỷ model ngay.
         if not task.done():
-            task.cancel()
+            if done_seen:
+                with suppress(asyncio.CancelledError):
+                    await task
+            else:
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
+        if done_seen:
+            await finalizer.wait()
+        else:
             finalizer.schedule(status="error", reason=CLIENT_CANCELLED_REASON)
+
+
+async def drain_background_tasks() -> None:
+    """Chờ mọi lần ghi `traces` nền xong trước khi đóng pool lúc shutdown."""
+    while _BACKGROUND_TASKS:
+        await asyncio.gather(*tuple(_BACKGROUND_TASKS), return_exceptions=True)
 
 
 async def _execute(

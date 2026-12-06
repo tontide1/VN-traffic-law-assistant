@@ -6,6 +6,7 @@ import asyncio
 import json
 import time
 from collections.abc import Sequence
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -24,7 +25,7 @@ from traffic_law_chatbot.pipeline import graph as graph_module
 from traffic_law_chatbot.pipeline.graph import TurnDependencies, stream_turn
 from traffic_law_chatbot.pipeline.legal_address import build_alias_map
 from traffic_law_chatbot.pipeline.types import ChatContext
-from traffic_law_chatbot.providers.ports import LLMResult, Message
+from traffic_law_chatbot.providers.ports import GateResult, LLMResult, Message, Usage
 
 DOC_168 = "168/2024/NĐ-CP"
 DOC_160 = "160/2024/NĐ-CP"
@@ -233,6 +234,8 @@ def test_question_over_500_refuses_without_analyzing_or_retrieval(chat_database:
     trace = wait_trace(chat_database, done["trace_id"])
     assert trace["status"] == "refusal"
     assert len(trace["question"]) == 500
+    assert "analyzer" not in trace["detail"]
+    assert "jev" not in trace["detail"]
 
 
 def test_greeting_returns_xa_giao_without_retrieval(chat_database: str) -> None:
@@ -243,7 +246,10 @@ def test_greeting_returns_xa_giao_without_retrieval(chat_database: str) -> None:
     assert answer == {"text": "", "status": "xa_giao", "degraded": False, "loi": []}
     done = data_of(events, "done")[0]
     assert done["status"] == "xa_giao"
-    assert wait_trace(chat_database, done["trace_id"])["intent"] == "xa_giao"
+    trace = wait_trace(chat_database, done["trace_id"])
+    assert trace["intent"] == "xa_giao"
+    assert "analyzer" in trace["detail"]
+    assert "jev" not in trace["detail"]
 
 
 @pytest.mark.parametrize(
@@ -401,6 +407,69 @@ def test_metadata_without_article_pointer_answers_without_retrieval(chat_databas
     assert "retrieval" not in trace["detail"]["ms"]
 
 
+def test_metadata_mixed_with_loaded_document_still_retrieves(chat_database: str) -> None:
+    llm = FakeLLMClient(responses=[VALID_ANSWER])
+    events = chat(
+        make_app(chat_database, llm=llm),
+        {"question": "Mức phạt theo Nghị định 168/2024 và Thông tư 82/2024?", "history": []},
+    )
+
+    assert [name for name, _ in events] == [
+        "analyzing",
+        "retrieving",
+        "evidence",
+        "generating",
+        "checking",
+        "answer",
+        "done",
+    ]
+    evidence = data_of(events, "evidence")[0]
+    assert [chunk["chunk_id"] for chunk in evidence["chunks"]] == [CHUNK_168]
+    prompt = llm.calls[0][1].content
+    assert "CẢNH BÁO KHO" in prompt
+    assert "82/2024/TT-BCA" in prompt
+    assert data_of(events, "answer")[0]["status"] == "answer"
+
+
+def test_metadata_mixed_merges_retrieval_with_source_chunks(chat_database: str) -> None:
+    llm = FakeLLMClient(responses=[VALID_ANSWER])
+    events = chat(
+        make_app(chat_database, llm=llm),
+        {"question": "So sánh mức phạt giữa Nghị định 168/2024 và Nghị định 160/2024?", "history": []},
+    )
+
+    evidence = data_of(events, "evidence")[0]
+    assert {chunk["chunk_id"] for chunk in evidence["chunks"]} == {CHUNK_168, CHUNK_94}
+    prompt = llm.calls[0][1].content
+    assert "CẢNH BÁO KHO" in prompt
+    assert "160/2024" in prompt
+    assert data_of(events, "answer")[0]["status"] == "answer"
+
+
+def test_metadata_multiple_unloaded_documents_all_get_store_warning(chat_database: str) -> None:
+    llm = FakeLLMClient(responses=[VALID_ANSWER])
+    events = chat(
+        make_app(chat_database, llm=llm),
+        {"question": "Nghị định 160/2024 và Thông tư 82/2024 về giao thông còn hiệu lực không?", "history": []},
+    )
+
+    evidence = data_of(events, "evidence")[0]
+    assert [chunk["chunk_id"] for chunk in evidence["chunks"]] == [CHUNK_94]
+    prompt = llm.calls[0][1].content
+    assert "160/2024" in prompt and "82/2024" in prompt
+    assert prompt.count("CẢNH BÁO KHO") == 2
+
+
+def test_empty_draft_retries_then_refuses_without_empty_answer(chat_database: str) -> None:
+    llm = FakeLLMClient(responses=["", ""])
+    events = chat(make_app(chat_database, llm=llm), {"question": LEGAL_Q, "history": []})
+
+    assert data_of(events, "answer") == []
+    assert [name for name, _ in events].count("generating") == 2
+    assert data_of(events, "refusal")[0]["reason"] == "khong_dat_cong"
+    assert data_of(events, "done")[0]["status"] == "refusal"
+
+
 def test_retry_then_clean_answer(chat_database: str) -> None:
     llm = FakeLLMClient(responses=[HARD_ANSWER, VALID_ANSWER])
     events = chat(make_app(chat_database, llm=llm), {"question": LEGAL_Q, "history": []})
@@ -430,10 +499,25 @@ def test_retry_then_clean_answer(chat_database: str) -> None:
     assert {"generator_retry", "check_retry"} <= set(detail["ms"])
 
 
-def test_retry_residual_soft_errors_returns_answer_warning(chat_database: str) -> None:
-    llm = FakeLLMClient(responses=[HARD_ANSWER, SOFT_ANSWER])
+def test_retry_after_soft_errors_then_clean_answer(chat_database: str) -> None:
+    llm = FakeLLMClient(responses=[SOFT_ANSWER, VALID_ANSWER])
     events = chat(make_app(chat_database, llm=llm), {"question": LEGAL_Q, "history": []})
 
+    names = [name for name, _ in events]
+    assert names.count("generating") == 2
+    assert names.count("checking") == 2
+    assert data_of(events, "generating")[1]["retry"] is True
+    answer = data_of(events, "answer")[0]
+    assert answer["status"] == "answer" and answer["loi"] == []
+    done = data_of(events, "done")[0]
+    assert done["status"] == "answer"
+
+
+def test_retry_residual_soft_errors_returns_answer_warning(chat_database: str) -> None:
+    llm = FakeLLMClient(responses=[SOFT_ANSWER, SOFT_ANSWER])
+    events = chat(make_app(chat_database, llm=llm), {"question": LEGAL_Q, "history": []})
+
+    assert [name for name, _ in events].count("generating") == 2
     answer = data_of(events, "answer")[0]
     assert answer["status"] == "answer_warning"
     assert [error["kind"] for error in answer["loi"]] == ["con_so_khong_khop"]
@@ -589,6 +673,139 @@ def test_closing_stream_cancels_model_and_finalizes_trace(chat_database: str) ->
     assert cancelled is True
     assert finalized is not None
     assert finalized["status"] == "error"
+    assert finalized["detail"]["reason"] == "client_cancelled"
+
+
+def test_generator_timeout_skips_retry_reserve_when_retry_cannot_fit() -> None:
+    dependencies = SimpleNamespace(
+        pool=None,
+        pipeline=load_pipeline_config(),
+        settings=Settings(openrouter_api_key="test-key"),
+    )
+    recorder = graph_module.TurnRecorder(started=0.0, deadline_seconds=8.3, clock=lambda: 0.0)
+    runner = graph_module._TurnRunner(
+        question=LEGAL_Q,
+        context=ChatContext(),
+        dependencies=dependencies,  # type: ignore[arg-type]
+        recorder=recorder,
+        emit=lambda frame: None,
+    )
+
+    # Còn 8.3s: không đủ 8.4s dự phòng Retry nên Generator #1 nhận 7.5s, không bị bóp 50ms.
+    assert runner._generator_timeout(1) == pytest.approx(7.5)
+
+
+def test_unknown_conversation_id_falls_back_to_guest(chat_database: str) -> None:
+    events = chat(
+        make_app(chat_database),
+        {"question": LEGAL_Q, "history": [], "conversation_id": 999999},
+    )
+
+    done = data_of(events, "done")[0]
+    assert "conversation_id" not in done
+    wait_trace(chat_database, done["trace_id"])
+    with psycopg.connect(chat_database) as conn:
+        row = conn.execute("SELECT conversation_id FROM traces WHERE id = %s", (done["trace_id"],)).fetchone()
+    assert row[0] is None
+
+
+def test_closing_stream_after_done_finalizes_the_answer_trace(chat_database: str) -> None:
+    async def run() -> tuple[dict[str, Any] | None, list[str]]:
+        pool = AsyncConnectionPool(chat_database, min_size=1, max_size=2, open=False)
+        await pool.open()
+        try:
+            traces = _RecordingTraceRepository()
+            dependencies = TurnDependencies(
+                settings=Settings(database_url=chat_database),
+                pipeline=load_pipeline_config(),
+                pool=pool,
+                document_search=_StaticDocumentSearch([(CHUNK_168, 5.0)]),
+                vector_store=_StaticVectorStore([VectorHit(query_index=0, chunk_id=CHUNK_168, score=0.9)]),
+                decision_client=FakeDecisionClient(),
+                llm_client=FakeLLMClient(responses=[VALID_ANSWER]),
+                embedding_client=FakeEmbeddingClient(),
+                alias_map=_ALIAS_MAP,
+                traces=traces,  # type: ignore[arg-type]
+            )
+            frames = stream_turn(
+                question=LEGAL_Q,
+                context=ChatContext(),
+                dependencies=dependencies,
+                trace_id=8,
+            )
+            seen: list[str] = []
+            async for frame in frames:
+                seen.append(frame.event)
+                if frame.event == "done":
+                    break
+            await frames.aclose()
+            await asyncio.wait_for(traces.finalized.wait(), timeout=2.0)
+            return traces.kwargs, seen
+        finally:
+            await pool.close()
+
+    finalized, seen = asyncio.run(run())
+    assert seen[-1] == "done"
+    assert finalized is not None
+    assert finalized["status"] == "answer"
+    assert "reason" not in finalized["detail"]
+
+
+class _CostlyGateDecision:
+    def __init__(self, gate_done: asyncio.Event) -> None:
+        self._gate_done = gate_done
+
+    async def classify_gate(self, question: str) -> GateResult:
+        self._gate_done.set()
+        return GateResult(
+            intent="phap_luat",
+            usage=Usage(prompt_tokens=4, completion_tokens=1),
+            cost_usd=0.25,
+        )
+
+    async def rerank(self, question, candidates, *, timeout_seconds=None):  # pragma: no cover - không dùng
+        raise AssertionError("không được rerank khi đã huỷ ở Rewriter")
+
+
+def test_cancelling_during_rewriter_keeps_gate_cost_in_trace(chat_database: str) -> None:
+    async def run() -> dict[str, Any] | None:
+        pool = AsyncConnectionPool(chat_database, min_size=1, max_size=2, open=False)
+        await pool.open()
+        try:
+            gate_done = asyncio.Event()
+            traces = _RecordingTraceRepository()
+            dependencies = TurnDependencies(
+                settings=Settings(database_url=chat_database),
+                pipeline=load_pipeline_config(),
+                pool=pool,
+                document_search=_StaticDocumentSearch([(CHUNK_168, 5.0)]),
+                vector_store=_StaticVectorStore([VectorHit(query_index=0, chunk_id=CHUNK_168, score=0.9)]),
+                decision_client=_CostlyGateDecision(gate_done),  # type: ignore[arg-type]
+                llm_client=_BlockingLLM(),
+                embedding_client=FakeEmbeddingClient(),
+                alias_map=_ALIAS_MAP,
+                traces=traces,  # type: ignore[arg-type]
+            )
+            frames = stream_turn(
+                question=LEGAL_Q,
+                context=ChatContext(history=(("câu hỏi trước", "câu trả lời trước"),)),
+                dependencies=dependencies,
+                trace_id=9,
+            )
+            async for frame in frames:
+                if frame.event == "analyzing":
+                    break
+            await asyncio.wait_for(gate_done.wait(), timeout=1.0)
+            await frames.aclose()
+            await asyncio.wait_for(traces.finalized.wait(), timeout=2.0)
+            return traces.kwargs
+        finally:
+            await pool.close()
+
+    finalized = asyncio.run(run())
+    assert finalized is not None
+    assert float(finalized["cost_usd"]) == pytest.approx(0.25)
+    assert finalized["detail"]["chi_phi"]["total_usd"] == pytest.approx(0.25)
     assert finalized["detail"]["reason"] == "client_cancelled"
 
 

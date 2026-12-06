@@ -79,7 +79,13 @@ class DecisionClient(Protocol):
         """Phân loại câu hỏi ở Cổng vào (xã giao/pháp luật/ngoài chủ đề/injection)."""
         ...
 
-    async def rerank(self, question: str, candidates: Sequence[RerankCandidate]) -> RerankResult:
+    async def rerank(
+        self,
+        question: str,
+        candidates: Sequence[RerankCandidate],
+        *,
+        timeout_seconds: float | None = None,
+    ) -> RerankResult:
         """Điểm liên quan trong [0, 1], cùng thứ tự với `candidates`."""
         ...
 

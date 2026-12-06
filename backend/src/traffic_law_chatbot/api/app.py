@@ -18,7 +18,7 @@ from traffic_law_chatbot.db.documents import DocumentRepository
 from traffic_law_chatbot.db.pool import DEFAULT_MAX_SIZE, create_pool
 from traffic_law_chatbot.db.traces import TraceRepository
 from traffic_law_chatbot.db.vector import PgVectorStore, VectorStore
-from traffic_law_chatbot.pipeline.graph import load_doc_aliases
+from traffic_law_chatbot.pipeline.graph import drain_background_tasks, load_doc_aliases
 from traffic_law_chatbot.pipeline.legal_address import AliasMap
 from traffic_law_chatbot.providers.embedding import HttpEmbeddingClient
 from traffic_law_chatbot.providers.openrouter import OpenRouterDecisionClient, OpenRouterLLMClient
@@ -73,6 +73,8 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
             app.state.trace_repository = TraceRepository(pool)
         yield
     finally:
+        # Trace nền phải ghi xong trước khi trả kết nối về/đóng pool.
+        await drain_background_tasks()
         if created_llm:
             app.state.llm_client = None
         if created_decision:

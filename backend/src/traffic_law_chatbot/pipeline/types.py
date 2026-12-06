@@ -182,6 +182,7 @@ class AnalyzerOutput:
     usage: Usage = field(default_factory=Usage)
     cost_usd: float = 0.0
     fallback_used: bool = False
+    cost_unknown: bool = False
 
 
 @dataclass(frozen=True, slots=True)

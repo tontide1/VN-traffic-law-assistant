@@ -46,14 +46,18 @@ class DocumentGuard:
     status_note: str
 
 
-def _unloaded_documents(evidence: Sequence[EvidenceChunk]) -> list[DocumentGuard]:
-    """Lấy các văn bản `loaded=false` nếu item bằng chứng mang metadata tương ứng.
-
-    `EvidenceChunk` hiện chưa có trường `loaded/status/status_note`; hàm đọc duck-typing để
-    ticket 05 có thể truyền kèm metadata mà không phải sửa `pipeline/types.py`.
-    """
-    documents: list[DocumentGuard] = []
+def _unloaded_documents(
+    evidence: Sequence[EvidenceChunk], documents: Sequence[DocumentGuard] = ()
+) -> list[DocumentGuard]:
+    """Gộp cảnh báo kho khai báo tường minh với metadata duck-type trên bằng chứng."""
+    merged: list[DocumentGuard] = []
     seen: set[str] = set()
+    for document in documents:
+        label = document.label
+        if label in seen:
+            continue
+        seen.add(label)
+        merged.append(document)
     for item in evidence:
         if getattr(item, "loaded", None) is not False:
             continue
@@ -61,14 +65,14 @@ def _unloaded_documents(evidence: Sequence[EvidenceChunk]) -> list[DocumentGuard
         if label in seen:
             continue
         seen.add(label)
-        documents.append(
+        merged.append(
             DocumentGuard(
                 label=label,
                 status=str(getattr(item, "status", "") or ""),
                 status_note=str(getattr(item, "status_note", "") or ""),
             )
         )
-    return documents
+    return merged
 
 
 def _guard_line(document: DocumentGuard) -> str:
@@ -94,10 +98,12 @@ def _evidence_block(evidence: Sequence[EvidenceChunk]) -> str:
     return "\n".join(blocks)
 
 
-def build_generator_messages(question: str, evidence: Sequence[EvidenceChunk]) -> list[Message]:
+def build_generator_messages(
+    question: str, evidence: Sequence[EvidenceChunk], *, documents: Sequence[DocumentGuard] = ()
+) -> list[Message]:
     """Prompt lần 1: rubric + bằng chứng + cảnh báo kho cho văn bản `loaded=false`."""
     user_parts: list[str] = []
-    for document in _unloaded_documents(evidence):
+    for document in _unloaded_documents(evidence, documents):
         user_parts.append(_guard_line(document))
     user_parts.append(f"CÂU HỎI: {question.strip()}")
     user_parts.append(_evidence_block(evidence))
@@ -112,6 +118,8 @@ def build_retry_messages(
     evidence: Sequence[EvidenceChunk],
     draft: str,
     errors: Sequence[CheckErrorData],
+    *,
+    documents: Sequence[DocumentGuard] = (),
 ) -> list[Message]:
     """Prompt sinh lại: giữ rubric và liệt kê đúng vị trí câu/con số cần sửa."""
     issues: list[str] = []
@@ -130,7 +138,7 @@ def build_retry_messages(
         "Bản nháp dưới đây chưa đạt kiểm trích dẫn. Hãy viết lại toàn bộ câu trả lời theo đúng "
         "định dạng, sửa các lỗi sau và chỉ dùng đoạn trích trong BẰNG CHỨNG:\n" + "\n".join(issues)
     )
-    messages = build_generator_messages(question, evidence)
+    messages = build_generator_messages(question, evidence, documents=documents)
     messages.append(Message(role="assistant", content=draft))
     messages.append(Message(role="user", content=instruction))
     return messages
@@ -144,10 +152,11 @@ async def generate_answer(
     settings: Settings,
     pipeline: PipelineConfig,
     timeout_seconds: float | None = None,
+    documents: Sequence[DocumentGuard] = (),
 ) -> LLMResult:
     """Gọi Generator với cấu hình khoá ở ADR-0005/0009."""
     return await client.complete(
-        build_generator_messages(question, evidence),
+        build_generator_messages(question, evidence, documents=documents),
         model=settings.generator_model,
         reasoning_effort=pipeline.generator.reasoning_effort,
         max_tokens=GENERATOR_MAX_TOKENS,

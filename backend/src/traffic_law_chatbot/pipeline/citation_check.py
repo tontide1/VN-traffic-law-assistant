@@ -327,6 +327,18 @@ def check_citations(
             numbers_by_chunk,
         )
 
+    # ADR-0003: "toàn bài không có [n] hợp lệ nào" là lỗi nặng, kể cả văn bản rỗng.
+    if not cited_numbers and not hard:
+        hard.append(
+            CheckErrorData(
+                kind="cau_khong_trich_dan",
+                sentence=1,
+                start=0,
+                end=len(normalized),
+                text=normalized,
+            )
+        )
+
     def _dedupe(errors: list[CheckErrorData]) -> tuple[CheckErrorData, ...]:
         seen: set[tuple[str, int, int]] = set()
         unique: list[CheckErrorData] = []

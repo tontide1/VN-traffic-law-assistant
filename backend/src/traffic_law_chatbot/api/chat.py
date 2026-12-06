@@ -75,12 +75,22 @@ async def chat(payload: ChatRequest, request: Request) -> StreamingResponse:
         traces=state.trace_repository,
     )
     history = trim_history(payload.history, pipeline)
-    context = ChatContext(conversation_id=payload.conversation_id, history=history)
+    conversation_id = payload.conversation_id
+    if conversation_id is not None:
+        try:
+            exists = await dependencies.traces.conversation_exists(conversation_id)
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail="database_khong_kha_dung") from exc
+        if not exists:
+            # Client giữ id của hội thoại đã xoá: tiếp tục như khách thay vì biến input
+            # lỗi thành 503 hạ tầng hoặc gắn trace vào hội thoại không tồn tại.
+            conversation_id = None
+    context = ChatContext(conversation_id=conversation_id, history=history)
 
     try:
         trace_id = await dependencies.traces.begin_trace(
             question=question,
-            conversation_id=payload.conversation_id,
+            conversation_id=conversation_id,
         )
     except Exception as exc:
         raise HTTPException(status_code=503, detail="database_khong_kha_dung") from exc

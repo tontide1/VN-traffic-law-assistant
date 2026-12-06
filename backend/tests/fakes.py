@@ -95,7 +95,13 @@ class FakeDecisionClient:
             return GateResult(intent="ngoai_chu_de")
         return GateResult(intent="ngoai_chu_de")
 
-    async def rerank(self, question: str, candidates: Sequence[RerankCandidate]) -> RerankResult:
+    async def rerank(
+        self,
+        question: str,
+        candidates: Sequence[RerankCandidate],
+        *,
+        timeout_seconds: float | None = None,
+    ) -> RerankResult:
         if self._delay_seconds:
             await asyncio.sleep(self._delay_seconds)
         if self._rerank_error is not None:

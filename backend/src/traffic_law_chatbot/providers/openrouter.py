@@ -193,11 +193,19 @@ class OpenRouterDecisionClient:
             raise ProviderError("loi_phan_tich")
         return await self._gate_via_llm(question, remaining)
 
-    async def rerank(self, question: str, candidates: Sequence[RerankCandidate]) -> RerankResult:
+    async def rerank(
+        self,
+        question: str,
+        candidates: Sequence[RerankCandidate],
+        *,
+        timeout_seconds: float | None = None,
+    ) -> RerankResult:
         if not self._settings.jev_enabled or self._breaker_open():
             raise ProviderError("rerank_khong_kha_dung")
         batch_size = self._pipeline.rerank.batch_size
         timeout = self._pipeline.rerank.timeout_seconds
+        if timeout_seconds is not None:
+            timeout = min(timeout, timeout_seconds)
         scores: list[float] = []
         usage = Usage()
         cost = 0.0

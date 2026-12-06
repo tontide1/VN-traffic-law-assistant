@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 from collections import defaultdict
 from collections.abc import Sequence
+from contextlib import suppress
 
 from traffic_law_chatbot.db.vector import VectorStore
 from traffic_law_chatbot.pipeline.types import RetrievalOutcome
@@ -87,17 +88,24 @@ async def hybrid_retrieve(
     limit = per_query_limit if per_query_limit is not None else max(candidates, 1)
     bm25_task = asyncio.create_task(_bm25_search(cleaned, document_search=document_search, limit=limit))
     try:
-        vectors = await embedding_client.embed(cleaned)
-        if len(vectors) != len(cleaned):
-            raise ValueError(f"số vector {len(vectors)} khác số truy vấn {len(cleaned)}")
-    except Exception:
-        dense_hits: list[tuple[int, str]] = []
-        vector_error: str | None = DENSE_DEGRADED_REASON
-    else:
-        dense_task = asyncio.create_task(_dense_search(vectors, vector_store=vector_store, limit=limit))
-        dense_hits, vector_error = await dense_task
+        try:
+            vectors = await embedding_client.embed(cleaned)
+            if len(vectors) != len(cleaned):
+                raise ValueError(f"số vector {len(vectors)} khác số truy vấn {len(cleaned)}")
+        except Exception:
+            dense_hits: list[tuple[int, str]] = []
+            vector_error: str | None = DENSE_DEGRADED_REASON
+        else:
+            dense_task = asyncio.create_task(_dense_search(vectors, vector_store=vector_store, limit=limit))
+            dense_hits, vector_error = await dense_task
 
-    bm25_lists = await bm25_task
+        bm25_lists = await bm25_task
+    finally:
+        # Bị cắt khi đang chờ embedding: không để task BM25 mồ côi rồi chạy lại lần hai.
+        if not bm25_task.done():
+            bm25_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await bm25_task
     reasons = tuple(degraded_reasons)
     if vector_error is not None:
         reasons = append_degraded_reason(reasons, vector_error)
