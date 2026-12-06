@@ -27,6 +27,7 @@ MAX_REGENERATIONS = 1
 HISTORY_TURNS = 6
 MAX_SUBQUERIES = 3
 ADMIN_SESSION_TTL_HOURS = 8
+USER_SESSION_TTL_DAYS = 30
 
 ReasoningEffort = Literal["none", "minimal", "low", "medium", "high"]
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
@@ -17,6 +18,22 @@ MIGRATION_TEST_SUFFIX = "_migration"
 # Dữ liệu mẫu dùng chung giữa fixture và test.
 DOC_WITH_TITLE = "168/2024/NĐ-CP"
 DOC_WITHOUT_TITLE = "100/2019/NĐ-CP"
+
+
+class FakeClock:
+    """Đồng hồ điều khiển được cho TTL phiên, rate limit, quota và ngân sách."""
+
+    def __init__(self, now: datetime | None = None) -> None:
+        self._now = now or datetime(2026, 12, 6, 9, 0, tzinfo=UTC)
+
+    def now(self) -> datetime:
+        return self._now
+
+    def advance(self, **kwargs: int | float) -> None:
+        self._now += timedelta(**kwargs)
+
+    def set(self, now: datetime) -> None:
+        self._now = now
 
 
 class DatabaseNotConfigured(RuntimeError):

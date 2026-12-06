@@ -1,1 +1,1 @@
-"""security (P1: khung; triển khai ở phase sau)."""
+"""Lớp bảo mật: mật khẩu, phiên, rate limit, origin và client IP (P4)."""

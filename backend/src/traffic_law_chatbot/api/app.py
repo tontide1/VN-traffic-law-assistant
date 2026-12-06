@@ -11,11 +11,14 @@ from fastapi.responses import JSONResponse
 from psycopg_pool import AsyncConnectionPool
 
 from traffic_law_chatbot import __version__
+from traffic_law_chatbot.api.auth import router as auth_router
 from traffic_law_chatbot.api.chat import router as chat_router
 from traffic_law_chatbot.api.documents import router as documents_router
 from traffic_law_chatbot.config import PipelineConfig, Settings, load_pipeline_config
+from traffic_law_chatbot.db.accounts import AccountRepository
 from traffic_law_chatbot.db.documents import DocumentRepository
 from traffic_law_chatbot.db.pool import DEFAULT_MAX_SIZE, create_pool
+from traffic_law_chatbot.db.sessions import SessionRepository
 from traffic_law_chatbot.db.traces import TraceRepository
 from traffic_law_chatbot.db.vector import PgVectorStore, VectorStore
 from traffic_law_chatbot.pipeline.graph import drain_background_tasks, load_doc_aliases
@@ -25,6 +28,10 @@ from traffic_law_chatbot.providers.openrouter import OpenRouterDecisionClient, O
 from traffic_law_chatbot.providers.ports import DecisionClient, EmbeddingClient, LLMClient
 from traffic_law_chatbot.retrieval.ports import DocumentSearch
 from traffic_law_chatbot.retrieval.search import build_bm25_search
+from traffic_law_chatbot.security.client_ip import warn_if_dev_settings_key
+from traffic_law_chatbot.security.clock import Clock, SystemClock
+from traffic_law_chatbot.security.passwords import PasswordHasher
+from traffic_law_chatbot.security.rate_limit import RateLimiter
 
 DB_PROBE_TIMEOUT_SECONDS = 2.0
 
@@ -75,6 +82,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     finally:
         # Trace nền phải ghi xong trước khi trả kết nối về/đóng pool.
         await drain_background_tasks()
+        app.state.rate_limiter.clear()
         if created_llm:
             app.state.llm_client = None
         if created_decision:
@@ -103,10 +111,15 @@ def create_app(
     trace_repository: TraceRepository | None = None,
     alias_map: AliasMap | None = None,
     http_client: httpx.AsyncClient | None = None,
+    password_hasher: PasswordHasher | None = None,
+    rate_limiter: RateLimiter | None = None,
+    clock: Clock | None = None,
 ) -> FastAPI:
     """Dựng ứng dụng với mọi phụ thuộc ngoài có thể thay bằng bản Fake khi test (ADR-0009)."""
     resolved_settings = settings or Settings()
     resolved_pipeline = pipeline or load_pipeline_config(resolved_settings.resolved_pipeline_config())
+    resolved_clock = clock or SystemClock()
+    warn_if_dev_settings_key(resolved_settings)
     owns_pool = db_pool is None
     pool = db_pool or create_pool(
         resolved_settings.database_url,
@@ -132,9 +145,15 @@ def create_app(
     app.state.embedding_client = embedding_client
     app.state.trace_repository = trace_repository
     app.state.doc_aliases = alias_map
+    app.state.clock = resolved_clock
+    app.state.password_hasher = password_hasher or PasswordHasher()
+    app.state.rate_limiter = rate_limiter or RateLimiter(resolved_clock)
+    app.state.account_repository = AccountRepository(pool)
+    app.state.session_repository = SessionRepository(pool)
 
     app.include_router(documents_router, prefix="/api")
     app.include_router(chat_router, prefix="/api")
+    app.include_router(auth_router, prefix="/api")
 
     @app.get("/healthz", tags=["health"], responses={503: {"description": "database_khong_kha_dung"}})
     async def healthz(request: Request) -> JSONResponse:

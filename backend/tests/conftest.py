@@ -7,12 +7,15 @@ from collections.abc import Iterator
 import psycopg
 import pytest
 from alembic import command
+from argon2 import PasswordHasher as Argon2PasswordHasher
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from tests.support import (
     DOC_WITH_TITLE,
     DOC_WITHOUT_TITLE,
     MIGRATION_TEST_SUFFIX,
+    FakeClock,
     alembic_config,
     drop_database,
     recreate_database,
@@ -22,6 +25,13 @@ from tests.support import (
 )
 from traffic_law_chatbot.api import create_app
 from traffic_law_chatbot.config import Settings
+from traffic_law_chatbot.security.passwords import PasswordHasher
+from traffic_law_chatbot.security.rate_limit import RateLimiter
+
+APP_TABLES_TRUNCATE = (
+    "TRUNCATE feedback, citation_reports, budget_reservations, budget_days, turns, traces, "
+    "conversations, sessions, accounts RESTART IDENTITY CASCADE"
+)
 
 
 @pytest.fixture(scope="session")
@@ -46,6 +56,13 @@ def migration_database_url(test_database_url: str) -> Iterator[str]:
         yield with_dbname(test_database_url, cycle_db)
     finally:
         drop_database(admin_dsn, cycle_db)
+
+
+@pytest.fixture(autouse=True)
+def clean_app_tables(test_database_url: str) -> None:
+    """Mỗi test bắt đầu với bảng nghiệp vụ rỗng; bảng corpus/documents do fixture riêng quản lý."""
+    with psycopg.connect(test_database_url) as conn:
+        conn.execute(APP_TABLES_TRUNCATE)
 
 
 @pytest.fixture
@@ -120,7 +137,37 @@ def seeded_database(test_database_url: str) -> Iterator[str]:
 
 
 @pytest.fixture
-def client(seeded_database: str) -> Iterator[TestClient]:
-    app = create_app(settings=Settings(database_url=seeded_database))
-    with TestClient(app) as test_client:
+def fake_clock() -> FakeClock:
+    return FakeClock()
+
+
+@pytest.fixture
+def password_hasher() -> PasswordHasher:
+    """Hasher nhẹ cho test; một test riêng khoá tham số Argon2id mặc định."""
+    return PasswordHasher(Argon2PasswordHasher(time_cost=1, memory_cost=8192, parallelism=1))
+
+
+@pytest.fixture
+def rate_limiter(fake_clock: FakeClock) -> RateLimiter:
+    return RateLimiter(fake_clock)
+
+
+@pytest.fixture
+def app(
+    test_database_url: str,
+    password_hasher: PasswordHasher,
+    rate_limiter: RateLimiter,
+    fake_clock: FakeClock,
+) -> FastAPI:
+    return create_app(
+        settings=Settings(database_url=test_database_url),
+        password_hasher=password_hasher,
+        rate_limiter=rate_limiter,
+        clock=fake_clock,
+    )
+
+
+@pytest.fixture
+def client(seeded_database: str, app: FastAPI) -> Iterator[TestClient]:
+    with TestClient(app, client=("127.0.0.1", 50000)) as test_client:
         yield test_client
