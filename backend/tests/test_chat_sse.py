@@ -20,6 +20,7 @@ from traffic_law_chatbot.api import create_app
 from traffic_law_chatbot.config import Settings, load_pipeline_config
 from traffic_law_chatbot.db.traces import TraceRepository
 from traffic_law_chatbot.db.vector import VectorHit
+from traffic_law_chatbot.pipeline import graph as graph_module
 from traffic_law_chatbot.pipeline.graph import TurnDependencies, stream_turn
 from traffic_law_chatbot.pipeline.legal_address import build_alias_map
 from traffic_law_chatbot.pipeline.types import ChatContext
@@ -148,12 +149,14 @@ def make_app(
     llm: FakeLLMClient | None = None,
     decision: FakeDecisionClient | None = None,
     embedding: FakeEmbeddingClient | None = None,
+    search: _StaticDocumentSearch | None = None,
+    vector_store: _StaticVectorStore | None = None,
     max_concurrent_chats: int = 20,
 ):
     return create_app(
         settings=Settings(database_url=database_url, max_concurrent_chats=max_concurrent_chats),
-        document_search=_StaticDocumentSearch([(CHUNK_168, 5.0)]),
-        vector_store=_StaticVectorStore([VectorHit(query_index=0, chunk_id=CHUNK_168, score=0.9)]),
+        document_search=search or _StaticDocumentSearch([(CHUNK_168, 5.0)]),
+        vector_store=vector_store or _StaticVectorStore([VectorHit(query_index=0, chunk_id=CHUNK_168, score=0.9)]),
         decision_client=decision or FakeDecisionClient(),
         llm_client=llm or FakeLLMClient(responses=[VALID_ANSWER]),
         embedding_client=embedding or FakeEmbeddingClient(),
@@ -318,6 +321,38 @@ def test_degraded_dense_and_rerank_keep_every_reason(chat_database: str) -> None
     assert trace["detail"]["degraded_reasons"] == ["dense_khong_kha_dung", "rerank_khong_kha_dung"]
 
 
+def test_embedding_stall_degrades_to_bm25_instead_of_error(chat_database: str) -> None:
+    app = make_app(chat_database, embedding=FakeEmbeddingClient(delay_seconds=3.0))
+    events = chat(app, {"question": LEGAL_Q, "history": []})
+
+    assert data_of(events, "error") == []
+    evidence = data_of(events, "evidence")[0]
+    assert evidence["degraded"] is True
+    assert evidence["degraded_reason"] == "dense_khong_kha_dung"
+    assert data_of(events, "answer")[0]["status"] == "answer"
+    done = data_of(events, "done")[0]
+    assert done["status"] == "answer"
+    assert wait_trace(chat_database, done["trace_id"])["detail"]["degraded_reasons"] == ["dense_khong_kha_dung"]
+
+
+def test_zero_candidates_refuses_without_evidence_frames(chat_database: str) -> None:
+    app = make_app(
+        chat_database,
+        search=_StaticDocumentSearch([]),
+        vector_store=_StaticVectorStore([]),
+    )
+    events = chat(app, {"question": LEGAL_Q, "history": []})
+
+    assert [name for name, _ in events] == ["analyzing", "retrieving", "refusal", "done"]
+    assert data_of(events, "refusal")[0]["reason"] == "khong_dat_cong"
+    assert data_of(events, "evidence") == []
+    assert data_of(events, "generating") == []
+    assert data_of(events, "checking") == []
+    done = data_of(events, "done")[0]
+    assert done["status"] == "refusal"
+    assert wait_trace(chat_database, done["trace_id"])["status"] == "refusal"
+
+
 def test_metadata_with_source_emits_evidence_and_generator_guard(chat_database: str) -> None:
     llm = FakeLLMClient(responses=[VALID_ANSWER])
     events = chat(
@@ -434,6 +469,15 @@ def test_provider_error_maps_to_error_frame(chat_database: str) -> None:
     assert data_of(events, "error")[0]["reason"] == "loi_he_thong"
     assert data_of(events, "done")[0]["status"] == "error"
     assert wait_trace(chat_database, data_of(events, "done")[0]["trace_id"])["status"] == "error"
+
+
+def test_generator_timeout_maps_to_error_timeout(chat_database: str) -> None:
+    llm = FakeLLMClient(error=TimeoutError("slow"))
+    events = chat(make_app(chat_database, llm=llm), {"question": LEGAL_Q, "history": []})
+
+    error = data_of(events, "error")[0]
+    assert error["reason"] == "timeout"
+    assert data_of(events, "done")[0]["status"] == "error"
 
 
 # ---------------------------------------------------------------------------
@@ -558,7 +602,7 @@ def test_twenty_concurrent_chats_do_not_exhaust_the_pool(chat_database: str) -> 
                 responses = await asyncio.gather(
                     *(client.post("/api/chat", json={"question": LEGAL_Q, "history": []}) for _ in range(20))
                 )
-            await asyncio.sleep(0.2)
+            assert not [task for task in graph_module._BACKGROUND_TASKS if not task.done()]
         return list(responses)
 
     responses = asyncio.run(run())

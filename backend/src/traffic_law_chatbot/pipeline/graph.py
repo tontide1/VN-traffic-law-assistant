@@ -108,6 +108,13 @@ class TurnError(RuntimeError):
         self.message = message
 
 
+class _UnavailableEmbedding:
+    """Nhúng luôn lỗi: dùng khi bước embedding vượt ngân sách để giữ nhánh BM25."""
+
+    async def embed(self, texts: Sequence[str]) -> list[list[float]]:
+        raise ProviderError("embedding_khong_kha_dung")
+
+
 @dataclass(frozen=True, slots=True)
 class TurnDependencies:
     """Provider, kho dữ liệu và cấu hình cần cho một lượt chat."""
@@ -209,7 +216,6 @@ class TurnRecorder:
     generations: list[dict[str, object]] = field(default_factory=list)
     degraded_reasons: list[str] = field(default_factory=list)
     metadata_only: bool = False
-    metadata_without_source: bool = False
     status: str = "error"
     intent: str | None = None
     cost_unknown: bool = False
@@ -309,12 +315,28 @@ class _Finalizer:
         task = asyncio.create_task(write())
         self._task = task
         _BACKGROUND_TASKS.add(task)
-        task.add_done_callback(_BACKGROUND_TASKS.discard)
+        task.add_done_callback(_finish_background_task)
 
     async def wait(self) -> None:
-        """Chờ lần ghi trace hoàn tất khi stream kết thúc bình thường."""
+        """Chờ lần ghi trace hoàn tất khi stream kết thúc bình thường.
+
+        Lỗi DB ở bước này không được phá hợp đồng SSE đã hoàn tất (`done` đã phát); chỉ nuốt
+        lỗi để không ném ra sau khi stream đóng.
+        """
         if self._task is not None:
-            await asyncio.shield(self._task)
+            try:
+                await asyncio.shield(self._task)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                pass
+
+
+def _finish_background_task(task: asyncio.Task[None]) -> None:
+    _BACKGROUND_TASKS.discard(task)
+    if not task.cancelled():
+        # Lấy exception để asyncio không báo "Task exception was never retrieved".
+        task.exception()
 
 
 class _TurnRunner:
@@ -426,7 +448,6 @@ class _TurnRunner:
         if outcome.metadata_only:
             answer = build_metadata_only_answer(document.status_note, label=document.label)
             self.recorder.metadata_only = True
-            self.recorder.metadata_without_source = True
             self.recorder.status = "answer"
             self.emit(
                 "answer",
@@ -456,18 +477,24 @@ class _TurnRunner:
             return {"retrieval": RetrievalOutcome(), "rerank": RerankOutcome()}
 
         started = self.clock()
+
+        async def retrieve(embedding: EmbeddingClient) -> RetrievalOutcome:
+            return await hybrid_retrieve(
+                analysis.queries,
+                embedding_client=embedding,
+                document_search=self.deps.document_search,
+                vector_store=self.deps.vector_store,
+                rrf_k=self.deps.pipeline.retrieval.rrf_k,
+                candidates=self.deps.pipeline.retrieval.candidates,
+            )
+
         try:
             async with asyncio.timeout(self._step_timeout(EMBEDDING_CAP_SECONDS)):
-                retrieval = await hybrid_retrieve(
-                    analysis.queries,
-                    embedding_client=self.deps.embedding_client,
-                    document_search=self.deps.document_search,
-                    vector_store=self.deps.vector_store,
-                    rrf_k=self.deps.pipeline.retrieval.rrf_k,
-                    candidates=self.deps.pipeline.retrieval.candidates,
-                )
-        except TimeoutError as exc:
-            raise TurnError("timeout", MESSAGE_TIMEOUT) from exc
+                retrieval = await retrieve(self.deps.embedding_client)
+        except TimeoutError:
+            # Dense quá hạn bị cắt theo thứ tự ưu tiên của spec; BM25 trong RAM vẫn chạy và
+            # `hybrid_retrieve` tự thêm `dense_khong_kha_dung` như một lần suy giảm.
+            retrieval = await retrieve(_UnavailableEmbedding())
         self.recorder.mark("retrieval", started)
 
         reasons = list(retrieval.degraded_reasons)
@@ -523,7 +550,6 @@ class _TurnRunner:
             if document is None:
                 raise TurnError("loi_he_thong", MESSAGE_ERROR)
             answer = build_metadata_only_answer(document.status_note, label=document.label)
-            self.recorder.metadata_without_source = True
             self.recorder.status = "answer"
             self.emit(
                 "answer",
