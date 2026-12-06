@@ -58,7 +58,7 @@ def test_migrations_round_trip(migration_database_url: str) -> None:
         assert _tables(conn) >= EXPECTED_TABLES
         assert {"vector", "unaccent", "pg_trgm"} <= _extension_names(conn)
         version = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
-        assert version == "0004"
+        assert version == "0005"
         embedding_type = conn.execute(
             """
             SELECT format_type(atttypid, atttypmod)
@@ -70,6 +70,24 @@ def test_migrations_round_trip(migration_database_url: str) -> None:
         indexes = dict(conn.execute("SELECT indexname, indexdef FROM pg_indexes").fetchall())
         assert "gin_trgm_ops" in indexes["chunks_text_trgm_idx"]
         assert "gin_trgm_ops" in indexes["traces_question_trgm_idx"]
+        assert "gin_trgm_ops" in indexes["turns_question_trgm_idx"]
+        assert "gin_trgm_ops" in indexes["turns_answer_trgm_idx"]
+        # 0005: tìm kiếm câu trả lời + quyết toán chi phí thật (idempotent sau dọn mồ côi).
+        turn_columns = {
+            row[0]
+            for row in conn.execute(
+                "SELECT attname FROM pg_attribute WHERE attrelid = 'turns'::regclass AND attnum > 0"
+            ).fetchall()
+        }
+        assert "answer_text" in turn_columns
+        actual_type = conn.execute(
+            """
+            SELECT format_type(atttypid, atttypmod)
+            FROM pg_attribute
+            WHERE attrelid = 'budget_reservations'::regclass AND attname = 'actual_usd'
+            """
+        ).fetchone()[0]
+        assert actual_type == "numeric(12,6)"
         # 0004: 33 cạnh `via` phân giải ra nhiều chunk nên khoá cũ bị thay bằng khoá 3 cột.
         links = _unique_constraints(conn, "amendment_links")
         assert "amendment_links_chunk_id_source_id_key" not in links
