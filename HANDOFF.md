@@ -29,12 +29,12 @@ Triển khai T05 theo [.scratch/p3-online-rag/issues/05-langgraph-sse-and-traces
 4. **`api/chat.py`** (mới): validate rỗng/>2000 → `422` trước SSE; cắt `history` theo `turn.history_*`; `StreamingResponse` đúng wire (`event:`/`data:`); bọc pipeline bằng `asyncio.timeout(turn.deadline_seconds)`.
 5. **`api/app.py`**: lifespan dựng `httpx.AsyncClient`, `OpenRouterLLMClient`, `OpenRouterDecisionClient`, `HttpEmbeddingClient`, `PgVectorStore`, `TraceRepository` khi không bị override; đọc `doc_aliases` một lần; pool `max_size=max(DEFAULT_MAX_SIZE, settings.max_concurrent_chats)`; đóng sạch http client/pool.
 6. **Frontend (1 dòng + test)**: `TurnView.tsx` đổi `mode = t.degraded && (answered || pending)`; thêm ca refusal + degraded + còn chunk → không còn banner “chế độ hạn chế”.
-7. **Test**: `backend/tests/test_chat_sse.py` phủ 10 kịch bản spec §4.5 + metadata có/không nguồn, retry đạt/lỗi mềm/lỗi nặng, sentinel, error, cắt history, trace question 5000→500, huỷ stream giữa `generating`, 20 lượt song song, 422 transport.
+7. **Test**: `backend/tests/test_chat_sse.py` (21 test) phủ 10 kịch bản spec §4.5 + metadata có/không nguồn, retry đạt/lỗi mềm/lỗi nặng, sentinel, zero-candidate, error/timeout, cắt history, trace question 5000→500, embedding treo → suy giảm dense giữ BM25, huỷ stream giữa `generating`, 20 lượt song song, 422 transport.
 
 ### Đã kiểm chứng
 
 - `cd backend && uv run ruff check` → sạch.
-- `TEST_DATABASE_URL=postgresql://traffic_law:traffic_law@127.0.0.1:5433/traffic_law_test uv run pytest` → **146 passed** (128 cũ + 18 mới), 16s.
+- `TEST_DATABASE_URL=postgresql://traffic_law:traffic_law@127.0.0.1:5433/traffic_law_test uv run pytest` → **149 passed** (128 cũ + 21 mới), 22s.
 - `cd frontend && bun run test && bun run build` → **21 tệp / 116 test** pass; build chat + admin sạch.
 - `cd corpus_v2 && sha256sum -c MANIFEST.sha256` → 86/86 OK (không đụng corpus).
 
@@ -42,14 +42,17 @@ Triển khai T05 theo [.scratch/p3-online-rag/issues/05-langgraph-sse-and-traces
 
 - **Chưa kiểm với dịch vụ thật**: toàn bộ test dùng Fake/respx; chưa gọi OpenRouter/embedding-service thật, chưa đo p95 ≤ 10s trên mạng thật.
 - Trace pha 1 dùng placeholder `status='error'`: nếu tiến trình chết giữa lượt, trace sẽ nằm ở `error` thay vì trống — có chủ đích để không vi phạm `NOT NULL`.
-- Đường bình thường chờ `finalize_trace` xong trước khi đóng stream để test/UI thấy trace ngay; đường huỷ client vẫn dùng task nền `asyncio.shield` với `detail.reason="client_cancelled"`.
+- Đường bình thường chờ `finalize_trace` xong trước khi đóng stream để test/UI thấy trace ngay; đường huỷ client vẫn dùng task nền `asyncio.shield` với `detail.reason="client_cancelled"`. Lỗi DB lúc finalize sau khi đã phát `done` bị nuốt (không phá stream).
+- Embedding treo quá trần bước 2.3s được coi là **suy giảm** `dense_khong_kha_dung` và chạy lại chỉ với BM25, không biến lượt thành `error`.
+- Review độc lập (static) kết luận `APPROVE-WITH-NITS`; các nit đã xử lý: dense-timeout degrade + test, test zero-candidate và error-timeout, bỏ field chết, finalize-wait không ném lỗi DB.
 - Backlog review T02–T04 vẫn còn (ưu tiên `relations.kind` cho nhánh metadata, tách breaker Gate/Rerank, tiền biên dịch regex alias, dùng chung golden JSON với frontend).
 - **Tiếp theo**: vào **P4 / M2** — auth, lưu/replay hội thoại (`ChatContext` đã có seam), hạn mức guest/user, Budget Guard nguyên tử, feedback & báo lỗi trích dẫn.
 
 ### Trạng thái git
 
 - Commit code + test + ROADMAP: `48f6c83` (`feat(p3-05): langgraph SSE pipeline and two-phase traces`).
-- Mục HANDOFF này commit riêng ngay sau; working tree sẽ sạch sau commit tài liệu.
+- Commit xử lý finding review: `bd48475` (`fix(p3-05): degrade dense timeout and cover zero-candidate/error paths`).
+- Mục HANDOFF + ROADMAP cuối commit riêng ngay sau; working tree sẽ sạch sau commit tài liệu.
 
 ## Phiên 2026-12-06 (P3 phần thư viện: tickets 01–04 hợp nhất, P1 kiểm trích dẫn đã sửa)
 
