@@ -15,6 +15,46 @@ Không ghi bí mật, khoá API, nội dung `.env`.
 
 ---
 
+## Phiên 2026-12-06 (xử lý review độc lập T05: 4 HIGH / 3 MEDIUM / 2 LOW)
+
+### Bối cảnh
+
+Review độc lập của agent khác kết luận `VERDICT: fail` dù test xanh. Đã đọc toàn bộ `review.md`, tái kiểm từng finding trong code/spec/ADR trước khi sửa; không sửa theo mô tả mà không đối chiếu.
+
+### Đã sửa (`84dad01`)
+
+1. **Retry lỗi mềm (H1)**: `citation_check` giờ retry khi lần 1 còn **bất kỳ** lỗi nặng hoặc mềm (`graph.py`), sau lần 2 mới phân tầng `refusal`/`answer_warning`. Test đổi sang `[SOFT_ANSWER, VALID_ANSWER]` và thêm ca `[SOFT_ANSWER, SOFT_ANSWER]`.
+2. **Nhánh metadata (H2)**: `_probe_metadata` trả toàn bộ văn bản `loaded=false` + cờ `has_loaded`. Câu hỏi trộn văn bản đã nạp vẫn đi truy hồi; `legal_structure` chạy evidence cho văn bản đã nạp rồi `_merge_structure_outcomes` ghép chunk nguồn metadata. Guard `CẢNH BÁO KHO` được truyền tường minh qua `DocumentGuard` (bỏ carrier `_GuardedEvidenceChunk`), nên nhiều văn bản `loaded=false` đều có cảnh báo. Thêm 3 test mixed/multi-document.
+3. **Ngân sách & timeout (H3)**: `analyze_question` nhận `timeout_seconds`, tự đặt timeout Rewriter có khe 50ms và fallback `[question]` thay vì để trần ngoài 3.5s biến thành `error`. `DecisionClient.rerank` nhận `timeout_seconds`; `OpenRouterDecisionClient` truyền xuống `httpx` nên timeout mở circuit breaker đúng. `_step_timeout` kẹp thêm cap từ `pipeline.toml`; Generator #1 chỉ giữ 8.4s dự phòng Retry khi phần còn lại thật sự đủ, tránh bóp còn 50ms. Thêm test rewriter fallback, per-call rerank timeout và generator reserve.
+4. **`conversation_id` (H4)**: `TraceRepository.conversation_exists` kiểm FK trước `begin_trace`; id không tồn tại được hạ về guest (không còn 503 giả). Thêm test.
+5. **`detail` cho Admin SPA (M1)**: chỉ ghi `analyzer` khi Gate đã gọi và `jev` khi rerank đã gọi; lan truyền `cost_unknown` của Gate/Rewriter qua `AnalyzerOutput`. Test câu >500 không còn khống 2 lần gọi model.
+6. **Huỷ stream & trace (M2)**: `stream_turn` phân biệt đóng sau `done` (chờ task ghi trace, không huỷ nhầm) với ngắt giữa lượt (huỷ ngay rồi `await task`); `on_gate` chốt chi phí Gate trước Rewriter; lifespan gọi `drain_background_tasks()` trước khi đóng pool. Thêm test đóng ngay sau `done` và huỷ giữa Rewriter vẫn giữ cost.
+7. **Bản nháp rỗng (M3)**: `check_citations` coi “không có `[n]` hợp lệ nào” là lỗi nặng kể cả văn bản rỗng; test `["", ""]` retry rồi `refusal`, không phát `answer(text="")`.
+8. **Rò rỉ BM25 (LOW)**: `hybrid_retrieve` huỷ + await `bm25_task` trong `finally` khi bị cắt lúc chờ embedding.
+
+### Đã kiểm chứng
+
+- `cd backend && uv run ruff check` → sạch.
+- `TEST_DATABASE_URL=postgresql://traffic_law:traffic_law@127.0.0.1:5433/traffic_law_test uv run pytest -q` → **160 passed** (22.3s).
+- `cd frontend && bun run test` → **21 tệp / 116 test** pass; `bun run build` → chat + admin sạch.
+- `cd corpus_v2 && sha256sum -c MANIFEST.sha256` → 86/86 OK.
+- Chạy lại 4 repro của reviewer trên **corpus thật** (DB `traffic_law`, `MemTraces`, Fake provider, chỉ đọc):
+  - `168/2024 + 82/2024` → phát `retrieving`/`evidence`, chunk 168 vào bằng chứng, prompt có 1 `CẢNH BÁO KHO` cho `82/2024`.
+  - `168/2024 + 100/2019` (so sánh nồng độ cồn) → bằng chứng có `168/2024/NĐ-CP:Điều7.*`, prompt có guard `100/2019`.
+  - `160/2024 + 82/2024` → prompt có **2** `CẢNH BÁO KHO`.
+  - Bản nháp lỗi mềm `[SOFT, VALID]` → 2 lần `generating`, 2 lần `checking`, kết thúc `answer`.
+
+### Còn lại / cảnh báo
+
+- Chưa xử lý các LOW còn lại: pool `max_size` giữ đúng công thức spec (chưa cộng biên task nền/healthz); câu trả lời tất định `82/2024` vẫn ghép nguyên `status_note` nội bộ; `trim_history` vẫn cắt từ đầu chuỗi ở nhánh cấu hình bất thường; `detail.ms` chưa tính thời gian DB của metadata/structure; làm tròn `detail.chi_phi` vẫn half-even so với `numeric` half-up.
+- Chưa gọi OpenRouter/embedding-service thật; toàn bộ test dùng Fake/respx. Các repro của reviewer trên corpus thật chưa chạy lại nguyên văn trong phiên này.
+- `conversation_id` chỉ kiểm tồn tại; kiểm sở hữu theo tài khoản để dành P4 khi có auth.
+
+### Trạng thái git
+
+- Commit sửa finding: `84dad01` (`fix(p3-05): address independent review findings`).
+- Mục HANDOFF + ROADMAP commit riêng ngay sau; `master` local, chưa push.
+
 ## Phiên 2026-12-06 (T05: LangGraph + `POST /api/chat` SSE + traces 2 pha, khép P3 & M1)
 
 ### Mục tiêu phiên
