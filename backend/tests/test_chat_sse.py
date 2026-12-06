@@ -24,8 +24,9 @@ from traffic_law_chatbot.db.vector import VectorHit
 from traffic_law_chatbot.pipeline import graph as graph_module
 from traffic_law_chatbot.pipeline.graph import TurnDependencies, stream_turn
 from traffic_law_chatbot.pipeline.legal_address import build_alias_map
-from traffic_law_chatbot.pipeline.types import ChatContext
+from traffic_law_chatbot.pipeline.types import ChatContext, EvidenceChunk
 from traffic_law_chatbot.providers.ports import GateResult, LLMResult, Message, Usage
+from traffic_law_chatbot.retrieval.structure import StructureOutcome
 
 DOC_168 = "168/2024/NĐ-CP"
 DOC_160 = "160/2024/NĐ-CP"
@@ -473,6 +474,31 @@ def test_metadata_chunks_are_reserved_when_retrieval_fills_ten_slots(chat_databa
     assert CHUNK_94 in chunk_ids
     assert sum(chunk_id.startswith(f"{DOC_168}:") for chunk_id in chunk_ids) == 9
     assert "160/2024" in llm.calls[0][1].content
+
+
+def _evidence_chunk(chunk_id: str) -> EvidenceChunk:
+    return EvidenceChunk(
+        n=1,
+        chunk_id=chunk_id,
+        dia_chi=chunk_id,
+        noi_dung="nội dung",
+        doc_id=chunk_id.split(":", 1)[0],
+        check_text="nội dung",
+    )
+
+
+def test_merge_keeps_metadata_chunk_duplicated_in_truncated_evidence_tail() -> None:
+    duplicate = f"{DOC_168}:Điều52.Khoản4"
+    evidence_ids = [f"{DOC_168}:Điều7.Khoản{index}" for index in range(1, 10)] + [duplicate]
+    evidence = StructureOutcome(chunks=tuple(_evidence_chunk(chunk_id) for chunk_id in evidence_ids))
+    metadata = StructureOutcome(chunks=(_evidence_chunk(duplicate),), metadata_branch=True)
+
+    merged = graph_module._merge_structure_outcomes(evidence, metadata)
+
+    chunk_ids = [chunk.chunk_id for chunk in merged.chunks]
+    assert len(chunk_ids) == 10
+    assert duplicate in chunk_ids
+    assert merged.metadata_branch is True
 
 
 def test_metadata_multiple_unloaded_documents_all_get_store_warning(chat_database: str) -> None:

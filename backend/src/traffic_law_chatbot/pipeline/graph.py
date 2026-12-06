@@ -171,6 +171,10 @@ def _merge_structure_outcomes(
     Truy hồi thật thường trả đủ `MAX_EVIDENCE_COUNT`, nên phải **giữ chỗ trước** cho chunk
     nguồn metadata (Điều 52, 94/2026:Điều41, ...) rồi mới cắt phần đuôi truy hồi; nếu nối
     tuần tự, metadata bị đánh rơi 100% khi bằng chứng đã đầy 10 ô.
+
+    Một chunk metadata có thể trùng chunk nằm trong phần đuôi truy hồi bị cắt. Khử trùng lặp
+    theo **prefix thực sự được chọn** (không phải toàn bộ evidence) để chunk đó vẫn vào bằng
+    chứng qua nhánh metadata thay vì bị bỏ cả hai phía.
     """
     evidence_chunks: list[EvidenceChunk] = []
     evidence_ids: set[str] = set()
@@ -183,14 +187,30 @@ def _merge_structure_outcomes(
     metadata_chunks: list[EvidenceChunk] = []
     metadata_ids: set[str] = set()
     for chunk in metadata_outcome.chunks:
-        if chunk.chunk_id in evidence_ids or chunk.chunk_id in metadata_ids:
+        if chunk.chunk_id in metadata_ids:
             continue
         metadata_ids.add(chunk.chunk_id)
         metadata_chunks.append(chunk)
     metadata_chunks = metadata_chunks[:MAX_EVIDENCE_COUNT]
 
     evidence_slots = MAX_EVIDENCE_COUNT - len(metadata_chunks)
-    merged = [*evidence_chunks[: max(0, evidence_slots)], *metadata_chunks]
+    selected_evidence = evidence_chunks[: max(0, evidence_slots)]
+    selected_ids = {chunk.chunk_id for chunk in selected_evidence}
+    metadata_chunks = [chunk for chunk in metadata_chunks if chunk.chunk_id not in selected_ids]
+
+    # Chunk metadata trùng chunk đã chọn khỏi evidence giải phóng ô: lấp bằng evidence kế tiếp.
+    free_slots = MAX_EVIDENCE_COUNT - len(selected_evidence) - len(metadata_chunks)
+    if free_slots > 0:
+        taken = selected_ids | {chunk.chunk_id for chunk in metadata_chunks}
+        for chunk in evidence_chunks:
+            if len(selected_evidence) >= evidence_slots + free_slots:
+                break
+            if chunk.chunk_id in taken:
+                continue
+            taken.add(chunk.chunk_id)
+            selected_evidence.append(chunk)
+
+    merged = [*selected_evidence, *metadata_chunks]
     chunks = [replace(chunk, n=index) for index, chunk in enumerate(merged, start=1)]
     return StructureOutcome(
         chunks=tuple(chunks),
