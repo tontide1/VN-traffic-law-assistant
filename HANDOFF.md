@@ -15,6 +15,42 @@ Không ghi bí mật, khoá API, nội dung `.env`.
 
 ---
 
+## Phiên 2026-12-06 (T05: LangGraph + `POST /api/chat` SSE + traces 2 pha, khép P3 & M1)
+
+### Mục tiêu phiên
+
+Triển khai T05 theo [.scratch/p3-online-rag/issues/05-langgraph-sse-and-traces.md](.scratch/p3-online-rag/issues/05-langgraph-sse-and-traces.md), khép `P3-01/P3-02/P3-03/P3-05/P3-08` và mốc **M1**, đồng thời xử lý đủ 5 nghĩa vụ ở mục bàn giao trước.
+
+### Đã làm
+
+1. **`db/traces.py`** (mới): `TraceRepository.begin_trace` cắt `question[:500]` trước `INSERT` (cột có GIN `trgm`) và trả `trace_id`; `finalize_trace` ghi `status/intent/degraded/cost_usd/latency_ms/detail` với `Decimal` 6 chữ số cho `numeric(12,6)`. Do `traces.status` là `NOT NULL` không default, pha 1 chèn placeholder `status='error'` rồi pha 2 ghi đè.
+2. **`pipeline/graph.py`** (mới): `StateGraph` `analyze -> retrieve_and_rerank -> legal_structure -> generate -> citation_check`, node đẩy `SseFrame` vào `asyncio.Queue`; `stream_turn` phát frame ngay và huỷ task khi consumer đóng. Có đủ 5 nghĩa vụ: `QuestionTooLongError` → `refusal(vuot_tran_do_dai)`; rerank raise → giữ thứ tự RRF + `rerank_khong_kha_dung`; retry theo `attempt + hard_errors`; `detail.metadata_only` lấy từ `StructureOutcome.metadata_branch`; guard `CẢNH BÁO KHO` dùng dataclass con frozen `_GuardedEvidenceChunk` mang `loaded/label/status/status_note`.
+3. **Nhánh metadata**: dò `documents.loaded=false` từ `LegalAddress` ngay trong `analyze`; `82/2024` (không con trỏ cấp điều) trả `answer` tất định, **không** phát `retrieving/evidence/generating/checking`; `160/2024`, `100/2019` giữ outcome để bước cấu trúc dùng lại và phát đủ chuỗi.
+4. **`api/chat.py`** (mới): validate rỗng/>2000 → `422` trước SSE; cắt `history` theo `turn.history_*`; `StreamingResponse` đúng wire (`event:`/`data:`); bọc pipeline bằng `asyncio.timeout(turn.deadline_seconds)`.
+5. **`api/app.py`**: lifespan dựng `httpx.AsyncClient`, `OpenRouterLLMClient`, `OpenRouterDecisionClient`, `HttpEmbeddingClient`, `PgVectorStore`, `TraceRepository` khi không bị override; đọc `doc_aliases` một lần; pool `max_size=max(DEFAULT_MAX_SIZE, settings.max_concurrent_chats)`; đóng sạch http client/pool.
+6. **Frontend (1 dòng + test)**: `TurnView.tsx` đổi `mode = t.degraded && (answered || pending)`; thêm ca refusal + degraded + còn chunk → không còn banner “chế độ hạn chế”.
+7. **Test**: `backend/tests/test_chat_sse.py` phủ 10 kịch bản spec §4.5 + metadata có/không nguồn, retry đạt/lỗi mềm/lỗi nặng, sentinel, error, cắt history, trace question 5000→500, huỷ stream giữa `generating`, 20 lượt song song, 422 transport.
+
+### Đã kiểm chứng
+
+- `cd backend && uv run ruff check` → sạch.
+- `TEST_DATABASE_URL=postgresql://traffic_law:traffic_law@127.0.0.1:5433/traffic_law_test uv run pytest` → **146 passed** (128 cũ + 18 mới), 16s.
+- `cd frontend && bun run test && bun run build` → **21 tệp / 116 test** pass; build chat + admin sạch.
+- `cd corpus_v2 && sha256sum -c MANIFEST.sha256` → 86/86 OK (không đụng corpus).
+
+### Cảnh báo & Việc tiếp theo
+
+- **Chưa kiểm với dịch vụ thật**: toàn bộ test dùng Fake/respx; chưa gọi OpenRouter/embedding-service thật, chưa đo p95 ≤ 10s trên mạng thật.
+- Trace pha 1 dùng placeholder `status='error'`: nếu tiến trình chết giữa lượt, trace sẽ nằm ở `error` thay vì trống — có chủ đích để không vi phạm `NOT NULL`.
+- Đường bình thường chờ `finalize_trace` xong trước khi đóng stream để test/UI thấy trace ngay; đường huỷ client vẫn dùng task nền `asyncio.shield` với `detail.reason="client_cancelled"`.
+- Backlog review T02–T04 vẫn còn (ưu tiên `relations.kind` cho nhánh metadata, tách breaker Gate/Rerank, tiền biên dịch regex alias, dùng chung golden JSON với frontend).
+- **Tiếp theo**: vào **P4 / M2** — auth, lưu/replay hội thoại (`ChatContext` đã có seam), hạn mức guest/user, Budget Guard nguyên tử, feedback & báo lỗi trích dẫn.
+
+### Trạng thái git
+
+- Commit code + test + ROADMAP: `48f6c83` (`feat(p3-05): langgraph SSE pipeline and two-phase traces`).
+- Mục HANDOFF này commit riêng ngay sau; working tree sẽ sạch sau commit tài liệu.
+
 ## Phiên 2026-12-06 (P3 phần thư viện: tickets 01–04 hợp nhất, P1 kiểm trích dẫn đã sửa)
 
 ### Mục tiêu phiên
