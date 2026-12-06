@@ -1,6 +1,6 @@
 # Ngữ cảnh vận hành và hợp đồng dự án
 
-Tài liệu tham chiếu vận hành cho AI agent: trạng thái repo, bản đồ monorepo, lưu ý dữ liệu `corpus_v2`, hợp đồng HTTP/SSE mà `frontend/` đang tiêu thụ, và lệnh chạy chuẩn. Cập nhật lần cuối: 2026-12-05.
+Tài liệu tham chiếu vận hành cho AI agent: trạng thái repo, bản đồ monorepo, lưu ý dữ liệu `corpus_v2`, hợp đồng HTTP/SSE mà `frontend/` đang tiêu thụ, và lệnh chạy chuẩn. Cập nhật lần cuối: 2026-12-06.
 
 - Thiết kế hai làn, bất biến hệ thống và danh sách 9 ADR: xem [ARCHITECTURE.md](ARCHITECTURE.md) và [docs/adr/](docs/adr/).
 - Từ điển thuật ngữ miền: xem [GLOSSARY.md](GLOSSARY.md).
@@ -13,8 +13,8 @@ Tài liệu tham chiếu vận hành cho AI agent: trạng thái repo, bản đ�
 | Tài liệu kiến trúc, ADR, từ điển | `ARCHITECTURE.md`, `GLOSSARY.md`, `docs/adr/` | Hoàn chỉnh |
 | Sơ đồ pipeline | `RAG-PIPELINE.svg`, `RAG-PIPELINE.png` | Hoàn chỉnh (đã khớp pgvector / ONNX CPU / kiểm trích dẫn phân tầng) |
 | Corpus đóng băng | `corpus_v2/` | Hoàn chỉnh, xác minh bằng `MANIFEST.sha256` (chỉ đọc) |
-| Frontend Chat + Admin SPA | `frontend/` | Hoàn chỉnh, 21 tệp / 115 test pass, build pass |
-| Backend FastAPI + PG/pgvector + LangGraph | `backend/` (`traffic_law_chatbot`) | Đang triển khai (xong P1–P2: khung FastAPI, cấu hình, migrations `0001–0004`, `load-corpus` + 4 bảng ADR-0007, BM25F RAM cho `/api/documents*`; chờ P3–P5) |
+| Frontend Chat + Admin SPA | `frontend/` | Hoàn chỉnh, 21 tệp / 116 test pass, build pass |
+| Backend FastAPI + PG/pgvector + LangGraph | `backend/` (`traffic_law_chatbot`) | **P1–P3 xong, khép M1**: FastAPI, migrations `0001–0004`, `load-corpus`, BM25F, `/api/documents*`, Hybrid Retrieval + Rerank, LegalStructure, LangGraph + `/api/chat` SSE, `traces` 2 pha; **162 test**; chờ P4–P5 |
 | Dịch vụ embedding ONNX CPU | `embedding-service/` | Hoàn chỉnh (P2: FastAPI `/healthz` + `/v1/embeddings`, CLI `fetch-model`, ONNX CPU FP32 rev `dea33aa1`, `17` unit/API test + cổng `cosine >= 0.995` pass) |
 | Triển khai (compose, nginx) | `deploy/` | Đã có `docker-compose.dev.yml` (PG/pgvector `:5433`); compose + nginx sản phẩm ở P8 |
 | Golden set 100 câu & eval harness | `backend/eval/` | **Chưa khởi tạo (P7)** |
@@ -40,15 +40,15 @@ Tài liệu tham chiếu vận hành cho AI agent: trạng thái repo, bản đ�
 │   ├── config/pipeline.toml   # Tham số hành vi/tinh chỉnh (ADR-0009); env chỉ giữ bí mật/hạ tầng/quota/ngân sách
 │   ├── migrations/            # Alembic SQL thuần 0001–0004 (corpus, bảng tra cứu ADR-0007 + ràng buộc, nghiệp vụ/auth/traces)
 │   ├── src/traffic_law_chatbot/
-│   │   ├── api/               # create_app(), routers HTTP/SSE (/healthz, /api/documents* xong; /api/chat ở P3)
+│   │   ├── api/               # create_app(), routers HTTP/SSE (/healthz, /api/documents*, /api/chat)
 │   │   ├── config.py          # Đọc biến môi trường (.env.example) + pipeline.toml
-│   │   ├── db/                # Async psycopg pool + documents xong; VectorStore (P3), BudgetGuard (P4)
+│   │   ├── db/                # Async psycopg pool, documents, VectorStore, TraceRepository; BudgetGuard (P4)
 │   │   ├── corpus/            # Xong P2: offline loader corpus_v2 (`load-corpus`) + 4 bảng tra cứu ADR-0007
-│   │   ├── retrieval/         # Xong P2: tokenizer pháp lý, BM25F stdlib, expansion, CorpusBm25Search, address; RRF + LegalStructureStep (P3)
-│   │   ├── providers/         # Đã có ports.py; adapters OpenRouter/Embedding ở P3
-│   │   ├── pipeline/          # (P3) Đồ thị trạng thái LangGraph + CitationCheck tất định (ADR-0003, ADR-0004)
+│   │   ├── retrieval/         # Xong P3: tokenizer, BM25F stdlib, expansion, CorpusBm25Search, RRF, LegalStructureStep
+│   │   ├── providers/         # Xong P3: ports.py + OpenRouter (LLM/Decision) và HTTP embedding adapter
+│   │   ├── pipeline/          # Xong P3: LangGraph state graph, analyzer, generator, CitationCheck (ADR-0003, ADR-0004)
 │   │   └── security/          # (P4–P5) Argon2id, dual-cookie sessions, CSRF, hạn mức, AEAD SETTINGS_KEY (ADR-0008)
-│   ├── tests/                 # 52 test hợp đồng & ranh giới hệ thống (pytest); fixtures/openrouter/ (ADR-0009)
+│   ├── tests/                 # 162 test hợp đồng & ranh giới hệ thống (pytest); fixtures/openrouter/ (ADR-0009)
 │   └── eval/                  # (P7) Golden set 100 câu + harness 13 metrics
 ├── embedding-service/         # Xong P2: pyproject.toml, src/embedding_service/, tests/ (FastAPI + ONNX Runtime CPU)
 └── deploy/                    # Đã có docker-compose.dev.yml; (P8) docker-compose.yml + nginx.conf
@@ -105,7 +105,7 @@ Chỉ mục tệp hợp đồng gốc phía client (đọc trực tiếp tệp t
 
 ## 4. Hợp đồng SSE của `POST /api/chat`
 
-Định nghĩa kiểu chuẩn: [frontend/src/lib/types.ts](frontend/src/lib/types.ts).
+Định nghĩa kiểu chuẩn: [frontend/src/lib/types.ts](frontend/src/lib/types.ts). Triển khai P3: `api/chat.py` + `pipeline/graph.py`; trace 2 pha tại `db/traces.py` (`begin_trace` → `finalize_trace`).
 
 - **Request body** (`ChatBody` trong [frontend/src/lib/sse.ts](frontend/src/lib/sse.ts)): `{ question: string, history: [string, string][], conversation_id?: number }`. User đăng nhập: bỏ qua `history` từ client, lấy 6 lượt trước từ PostgreSQL; guest: dùng `history` (lịch sử guest nằm ở `localStorage`, xem [frontend/src/lib/history.ts](frontend/src/lib/history.ts)).
 - Lỗi trước khi mở stream (quota, đồng thời) trả HTTP JSON `{ detail, code }`; sau khi stream đã mở thì chỉ dùng event SSE.
@@ -135,7 +135,7 @@ Chỉ mục tệp hợp đồng gốc phía client (đọc trực tiếp tệp t
 # Frontend (dùng bun; luôn dùng `bun run test` để gọi Vitest, KHÔNG gõ `bun test`)
 cd frontend
 bun install
-bun run test                     # Vitest: 21 tệp, 115 test
+bun run test                     # Vitest: 21 tệp, 116 test
 bun run build                    # tsc --noEmit + build chat (dist/) + admin (dist-admin/)
 bun run mock                     # Mock SSE server trên cổng 8001
 bun run dev                      # Chat SPA (5173), proxy /api → API_TARGET (mặc định 127.0.0.1:8000)
@@ -151,7 +151,7 @@ uv run uvicorn --factory traffic_law_chatbot.api:create_app --reload
 uv run ruff check
 DATABASE_URL=postgresql://traffic_law:traffic_law@127.0.0.1:5433/traffic_law \
   TEST_DATABASE_URL=postgresql://traffic_law:traffic_law@127.0.0.1:5433/traffic_law_test \
-  uv run pytest -q                 # mặc định -m "not live" (52 passed)
+  uv run pytest -q                 # mặc định -m "not live" (162 passed)
 uv run pytest -m live            # tuỳ chọn, gọi OpenRouter thật, cần OPENROUTER_API_KEY
 
 # Embedding Service (từ P2, dùng uv; cần chạy fetch-model hoặc đặt EMBEDDING_MODEL_DIR trước)

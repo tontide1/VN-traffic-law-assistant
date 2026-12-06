@@ -15,6 +15,24 @@ Không ghi bí mật, khoá API, nội dung `.env`.
 
 ---
 
+## Phiên 2026-12-06 (đồng bộ tài liệu trạng thái sau T05)
+
+### Đã làm
+
+- `CONTEXT.md`: cập nhật bảng trạng thái monorepo (backend **P1–P3 xong, khép M1**, 162 test), sơ đồ package (`api/`, `db/`, `retrieval/`, `providers/`, `pipeline/` đã xong P3), số test frontend 116 và backend 162, ngày cập nhật 2026-12-06.
+- `HANDOFF.md`: thêm mục này; chi tiết kỹ thuật và 4 vòng review T05 nằm ở mục ngay dưới.
+- `ROADMAP.md`: đã cập nhật từ phiên T05 (`P3-01..08` và M1 đánh dấu `[x]`, kèm bằng chứng 162 test / 116 test / 86 SHA-256); không sửa lại.
+
+### Trạng thái hiện tại
+
+- `master` local, working tree sạch sau commit tài liệu; **chưa push**.
+- Kiểm chứng gần nhất (phiên T05): backend `ruff` sạch + **162 passed**, frontend **21 tệp / 116 test** + build sạch, corpus **86/86 SHA-256**.
+
+### Việc tiếp theo
+
+- Bắt đầu **P4 / M2**: auth, lưu/replay hội thoại, hạn mức guest/user, Budget Guard nguyên tử, feedback & báo lỗi trích dẫn.
+- Ghi nhớ các LOW không chặn và yêu cầu kiểm **quyền sở hữu `conversation_id`** đã đưa vào checklist `P4-05`.
+
 ## Phiên 2026-12-06 (xử lý review độc lập T05: 4 HIGH / 3 MEDIUM / 2 LOW)
 
 ### Bối cảnh
