@@ -32,28 +32,36 @@ Review độc lập của agent khác kết luận `VERDICT: fail` dù test xanh
 7. **Bản nháp rỗng (M3)**: `check_citations` coi “không có `[n]` hợp lệ nào” là lỗi nặng kể cả văn bản rỗng; test `["", ""]` retry rồi `refusal`, không phát `answer(text="")`.
 8. **Rò rỉ BM25 (LOW)**: `hybrid_retrieve` huỷ + await `bm25_task` trong `finally` khi bị cắt lúc chờ embedding.
 
+### Vòng 2 (sau re-review `review-round2.md`)
+
+- **HIGH-R2-1**: `_merge_structure_outcomes` giữ chỗ cho **toàn bộ** chunk nguồn metadata trước khi cắt bằng chứng truy hồi (`evidence_slots = MAX_EVIDENCE_COUNT - len(metadata_chunks)`), khử trùng lặp với evidence. Thêm test biên 10 ứng viên truy hồi + 1 chunk metadata, và thêm 10 chunk `168/2024:Điều7.*` vào fixture để bảo vệ đúng ngưỡng 10. Chạy lại trên corpus thật: câu so sánh `168/2024 + 100/2019` có `168/2024:Điều52.Khoản1..4` + `336/2025:Điều25`; câu `168/2024 + 160/2024` có `94/2026:Điều41`.
+- **LOW-R2-1**: chỉ đặt `rerank_called=True` và cộng `jev_cost` khi `rerank()` trả kết quả; Jev tắt/mạch mở hoặc lỗi trước khi có kết quả không còn xuất `detail.jev` khống. Thêm assertion vào test degraded.
+- **LOW-R2-2**: giữ kiểm tồn tại ở P3; đã ghi rõ yêu cầu kiểm **quyền sở hữu** `conversation_id` vào checklist P4-05 trong `ROADMAP.md` (guest `account_id=None` phải bỏ id).
+
 ### Đã kiểm chứng
 
 - `cd backend && uv run ruff check` → sạch.
-- `TEST_DATABASE_URL=postgresql://traffic_law:traffic_law@127.0.0.1:5433/traffic_law_test uv run pytest -q` → **160 passed** (22.3s).
+- `TEST_DATABASE_URL=postgresql://traffic_law:traffic_law@127.0.0.1:5433/traffic_law_test uv run pytest -q` → **161 passed** (24.6s).
 - `cd frontend && bun run test` → **21 tệp / 116 test** pass; `bun run build` → chat + admin sạch.
 - `cd corpus_v2 && sha256sum -c MANIFEST.sha256` → 86/86 OK.
-- Chạy lại 4 repro của reviewer trên **corpus thật** (DB `traffic_law`, `MemTraces`, Fake provider, chỉ đọc):
+- Chạy lại repro của reviewer trên **corpus thật** (DB `traffic_law`, `MemTraces`, Fake provider, chỉ đọc):
   - `168/2024 + 82/2024` → phát `retrieving`/`evidence`, chunk 168 vào bằng chứng, prompt có 1 `CẢNH BÁO KHO` cho `82/2024`.
-  - `168/2024 + 100/2019` (so sánh nồng độ cồn) → bằng chứng có `168/2024/NĐ-CP:Điều7.*`, prompt có guard `100/2019`.
+  - `168/2024 + 100/2019` (so sánh nồng độ cồn) → 10 chunk, có `168/2024:Điều7.*` **và** `168/2024:Điều52.*` + `336/2025:Điều25`.
+  - `168/2024 + 160/2024` (so sánh vượt đèn đỏ) → 10 chunk, có `94/2026/NĐ-CP:Điều41`.
   - `160/2024 + 82/2024` → prompt có **2** `CẢNH BÁO KHO`.
   - Bản nháp lỗi mềm `[SOFT, VALID]` → 2 lần `generating`, 2 lần `checking`, kết thúc `answer`.
 
 ### Còn lại / cảnh báo
 
-- Chưa xử lý các LOW còn lại: pool `max_size` giữ đúng công thức spec (chưa cộng biên task nền/healthz); câu trả lời tất định `82/2024` vẫn ghép nguyên `status_note` nội bộ; `trim_history` vẫn cắt từ đầu chuỗi ở nhánh cấu hình bất thường; `detail.ms` chưa tính thời gian DB của metadata/structure; làm tròn `detail.chi_phi` vẫn half-even so với `numeric` half-up.
-- Chưa gọi OpenRouter/embedding-service thật; toàn bộ test dùng Fake/respx. Các repro của reviewer trên corpus thật chưa chạy lại nguyên văn trong phiên này.
-- `conversation_id` chỉ kiểm tồn tại; kiểm sở hữu theo tài khoản để dành P4 khi có auth.
+- Chưa xử lý các LOW không chặn: pool `max_size` giữ đúng công thức spec (chưa cộng biên task nền/healthz); câu trả lời tất định `82/2024` vẫn ghép nguyên `status_note` nội bộ; `trim_history` vẫn cắt từ đầu chuỗi ở nhánh cấu hình bất thường; `detail.ms` chưa tính thời gian DB của metadata/structure; làm tròn `detail.chi_phi` vẫn half-even so với `numeric` half-up.
+- Chưa gọi OpenRouter/embedding-service thật; toàn bộ test dùng Fake/respx. Repro trên corpus thật dùng `MemTraces` + Fake provider, chỉ đọc.
+- `conversation_id` mới kiểm tồn tại; kiểm sở hữu theo tài khoản đã đưa vào checklist P4-05.
 
 ### Trạng thái git
 
-- Commit sửa finding: `84dad01` (`fix(p3-05): address independent review findings`).
-- Mục HANDOFF + ROADMAP commit riêng ngay sau; `master` local, chưa push.
+- Commit sửa finding vòng 1: `84dad01` (`fix(p3-05): address independent review findings`).
+- Commit sửa vòng 2: `9b21cc2` (`fix(p3-05): reserve evidence slots for metadata chunks`).
+- Commit tài liệu HANDOFF/ROADMAP ngay sau; `master` local, chưa push.
 
 ## Phiên 2026-12-06 (T05: LangGraph + `POST /api/chat` SSE + traces 2 pha, khép P3 & M1)
 
