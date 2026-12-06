@@ -46,6 +46,7 @@ Review độc lập của agent khác kết luận `VERDICT: fail` dù test xanh
   - `168/2024 + 100/2019 + 160/2024` → `[5..10]` đủ chunk nguồn của cả hai văn bản `loaded=false`.
   - `JEV_ENABLED=false` → không còn `detail.jev`; score-count mismatch vẫn hạch toán `jev_cost`.
 - **Ghi chú optional đã xử lý sau pass** (`685184b`): `_merge_structure_outcomes` khử trùng lặp metadata theo **prefix evidence thực sự được chọn**, không theo toàn bộ evidence; nếu một chunk metadata trùng đúng chunk nằm ở đuôi bị cắt, nó vẫn vào bằng chứng qua nhánh metadata. Thêm test thuần cho helper (10 evidence + metadata trùng phần tử thứ 10).
+- **Re-check vòng 4 (`review-round4.md`): `VERDICT: pass`** — reviewer xác nhận cả tail-dup và head-dup backfill, chạy lại `168+100`, `168+160`, `168+100+160` trên corpus thật đều trả 10 chunk duy nhất với chunk chuyển tiếp/bãi bỏ nguyên vẹn.
 
 ### Đã kiểm chứng
 
@@ -72,7 +73,7 @@ Review độc lập của agent khác kết luận `VERDICT: fail` dù test xanh
 - Commit sửa vòng 2: `9b21cc2` (`fix(p3-05): reserve evidence slots for metadata chunks`).
 - Commit tài liệu vòng 2: `b873c68` (`docs(handoff): record T05 round-2 review fixes`).
 - Commit optional polish sau pass: `685184b` (`fix(p3-05): keep metadata chunk duplicated in evidence tail`).
-- Review vòng 3 (`review-round3.md`) kết luận `VERDICT: pass`; commit tài liệu ghi nhận pass/optional fix ngay sau; `master` local, chưa push.
+- Review vòng 3 (`review-round3.md`) kết luận `VERDICT: pass`; commit tài liệu ghi nhận pass/optional fix ngay sau; re-check vòng 4 (`review-round4.md`) cũng `VERDICT: pass`. `master` local, chưa push.
 
 ## Phiên 2026-12-06 (T05: LangGraph + `POST /api/chat` SSE + traces 2 pha, khép P3 & M1)
 
