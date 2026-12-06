@@ -45,12 +45,12 @@ Review độc lập của agent khác kết luận `VERDICT: fail` dù test xanh
   - `168/2024 + 160/2024` → 10 chunk, `[10]` là `94/2026:Điều41` kèm ghi chú bãi bỏ `160/2024`.
   - `168/2024 + 100/2019 + 160/2024` → `[5..10]` đủ chunk nguồn của cả hai văn bản `loaded=false`.
   - `JEV_ENABLED=false` → không còn `detail.jev`; score-count mismatch vẫn hạch toán `jev_cost`.
-- **Ghi chú optional, không chặn**: `_merge_structure_outcomes` lấy `evidence_ids` trên toàn bộ evidence trước khi cắt; nếu một chunk metadata trùng đúng chunk nằm ở đuôi bị cắt, nó có thể bị bỏ cả hai phía. Chưa sửa để giữ nguyên SHA đã pass; ghi lại cho lần chạm hàm sau (khử trùng lặp metadata trước rồi lọc evidence theo `metadata_ids`).
+- **Ghi chú optional đã xử lý sau pass** (`685184b`): `_merge_structure_outcomes` khử trùng lặp metadata theo **prefix evidence thực sự được chọn**, không theo toàn bộ evidence; nếu một chunk metadata trùng đúng chunk nằm ở đuôi bị cắt, nó vẫn vào bằng chứng qua nhánh metadata. Thêm test thuần cho helper (10 evidence + metadata trùng phần tử thứ 10).
 
 ### Đã kiểm chứng
 
 - `cd backend && uv run ruff check` → sạch.
-- `TEST_DATABASE_URL=postgresql://traffic_law:traffic_law@127.0.0.1:5433/traffic_law_test uv run pytest -q` → **161 passed** (24.6s).
+- `TEST_DATABASE_URL=postgresql://traffic_law:traffic_law@127.0.0.1:5433/traffic_law_test uv run pytest -q` → **162 passed** (19.3s).
 - `cd frontend && bun run test` → **21 tệp / 116 test** pass; `bun run build` → chat + admin sạch.
 - `cd corpus_v2 && sha256sum -c MANIFEST.sha256` → 86/86 OK.
 - Chạy lại repro của reviewer trên **corpus thật** (DB `traffic_law`, `MemTraces`, Fake provider, chỉ đọc):
@@ -71,7 +71,8 @@ Review độc lập của agent khác kết luận `VERDICT: fail` dù test xanh
 - Commit sửa finding vòng 1: `84dad01` (`fix(p3-05): address independent review findings`).
 - Commit sửa vòng 2: `9b21cc2` (`fix(p3-05): reserve evidence slots for metadata chunks`).
 - Commit tài liệu vòng 2: `b873c68` (`docs(handoff): record T05 round-2 review fixes`).
-- Review vòng 3 (`review-round3.md`) kết luận `VERDICT: pass`; commit tài liệu ghi nhận pass ngay sau; `master` local, chưa push.
+- Commit optional polish sau pass: `685184b` (`fix(p3-05): keep metadata chunk duplicated in evidence tail`).
+- Review vòng 3 (`review-round3.md`) kết luận `VERDICT: pass`; commit tài liệu ghi nhận pass/optional fix ngay sau; `master` local, chưa push.
 
 ## Phiên 2026-12-06 (T05: LangGraph + `POST /api/chat` SSE + traces 2 pha, khép P3 & M1)
 
