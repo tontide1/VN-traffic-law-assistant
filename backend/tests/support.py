@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
@@ -11,6 +13,9 @@ import psycopg
 from alembic.config import Config
 from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
+from psycopg_pool import AsyncConnectionPool
+
+from traffic_law_chatbot.db.pool import create_pool
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 MIGRATION_TEST_SUFFIX = "_migration"
@@ -81,3 +86,19 @@ def alembic_config(url: str) -> Config:
 
 def vector_literal(dim: int = 1024, value: float = 0.0) -> str:
     return "[" + ",".join([str(value)] * dim) + "]"
+
+
+def run_with_pool[T](database_url: str, scenario: Callable[[AsyncConnectionPool], Awaitable[T]]) -> T:
+    """Chạy kịch bản async trên pool riêng của test (project không dùng pytest-asyncio)."""
+
+    async def main() -> T:
+        # `min_size` bằng số kết nối lớn nhất một kịch bản giữ cùng lúc: pool tự mở thêm kết nối
+        # giữa lúc các transaction đang chờ khoá sẽ đứng yên, làm test race treo tới hết hạn.
+        pool = create_pool(database_url, min_size=4, max_size=8)
+        await pool.open(wait=True)
+        try:
+            return await scenario(pool)
+        finally:
+            await pool.close()
+
+    return asyncio.run(main())
