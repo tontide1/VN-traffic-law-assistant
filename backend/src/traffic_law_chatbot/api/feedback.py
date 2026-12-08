@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from traffic_law_chatbot.api.auth import RATE_LIMITED_CODE, RATE_LIMITED_DETAIL
 from traffic_law_chatbot.api.deps import enforce_origin, get_client_ip_hash, get_optional_account
@@ -35,13 +35,20 @@ WRITE_RATE_WINDOW = timedelta(minutes=10)
 
 
 class FeedbackRequest(BaseModel):
-    trace_id: int = Field(gt=0)
+    trace_id: int = Field(gt=0, strict=True)
     rating: Literal[1, -1]
     note: str | None = Field(default=None, max_length=NOTE_MAX_CHARS)
 
+    @field_validator("rating", mode="before")
+    @classmethod
+    def require_integer_rating(cls, value: object) -> int:
+        if type(value) is not int:
+            raise ValueError("rating phải là số nguyên 1 hoặc -1")
+        return value
+
 
 class CitationReportRequest(BaseModel):
-    trace_id: int = Field(gt=0)
+    trace_id: int = Field(gt=0, strict=True)
     chunk_id: str = Field(min_length=1, max_length=CHUNK_ID_MAX_CHARS)
     reason: Literal["sai_so_hieu", "sai_dieu_khoan", "noi_dung_lech", "het_hieu_luc"]
     note: str | None = Field(default=None, max_length=NOTE_MAX_CHARS)

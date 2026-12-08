@@ -178,8 +178,12 @@ def test_citation_report_duplicate_triplet_returns_409(
     ("path", "body"),
     [
         (FEEDBACK, {"trace_id": 1, "rating": 0}),
+        (FEEDBACK, {"trace_id": 1, "rating": True}),
+        (FEEDBACK, {"trace_id": 1, "rating": 1.0}),
+        (FEEDBACK, {"trace_id": True, "rating": 1}),
         (FEEDBACK, {"rating": 1}),
         (FEEDBACK, {"trace_id": 1, "rating": 1, "note": "x" * 1001}),
+        (REPORTS, {"trace_id": "1", "chunk_id": VALID_CHUNK, "reason": "sai_so_hieu"}),
         (REPORTS, {"trace_id": 1, "chunk_id": "", "reason": "sai_so_hieu"}),
         (REPORTS, {"trace_id": 1, "chunk_id": "x" * 201, "reason": "sai_so_hieu"}),
         (REPORTS, {"trace_id": 1, "chunk_id": VALID_CHUNK, "reason": "khong_hop_le"}),
@@ -190,9 +194,10 @@ def test_citation_report_duplicate_triplet_returns_409(
 def test_write_invalid_input_returns_422(
     client: TestClient, test_database_url: str, path: str, body: dict[str, object]
 ) -> None:
-    # Trace hợp lệ để 422 chỉ đến từ body/chunk, không lẫn với 404; ca thiếu `trace_id` giữ nguyên body.
+    # Thay ID mẫu bằng ID fixture, giữ nguyên ca sai kiểu và ca thiếu ID.
     trace_id = _insert_trace(test_database_url, ip_hash=_ip_hash(client))
-    body = {**body, "trace_id": trace_id} if "trace_id" in body else body
+    if type(body.get("trace_id")) is int:
+        body = {**body, "trace_id": trace_id}
     assert client.post(path, json=body).status_code == 422
 
 
