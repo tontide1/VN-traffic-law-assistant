@@ -805,11 +805,18 @@ def test_begin_trace_failure_returns_503_and_removes_the_new_conversation(
         raise psycopg.OperationalError("database không khả dụng")
 
     with _client(app) as client:
-        _register(client)
+        token = _register(client)
         monkeypatch.setattr(TraceRepository, "begin_trace", boom)
         failed = client.post("/api/chat", json={"question": LEGAL_Q, "history": []})
         assert failed.status_code == 503
         assert failed.json() == DATABASE_DOWN
+
+        _act_as(client, "invalid-session")
+        stale = client.post("/api/chat", json={"question": LEGAL_Q, "history": []})
+        assert stale.status_code == 503
+        assert "Max-Age=0" in stale.headers["set-cookie"]
+        _act_as(client, token)
+
         # Hội thoại tạo ở bước 5 phải được xoá cùng trace lỗi.
         assert _scalar(seeded_database, "SELECT count(*) FROM conversations") == 0
         assert _scalar(seeded_database, "SELECT count(*) FROM traces") == 0

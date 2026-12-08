@@ -116,25 +116,27 @@ async def chat(
             return JSONResponse(status_code=429, content=SYSTEM_BUSY, headers=cookie_headers or None)
 
         async with state.chat_principal_limits.quota_lock(principal):
-            if not await _within_quota(state, account=account, ip_hash=ip_hash):
-                await lease.abort()
-                return JSONResponse(status_code=429, content=QUOTA_EXCEEDED, headers=cookie_headers or None)
-            conversation_id, created = await _resolve_conversation(
-                state,
-                account=account,
-                requested_id=payload.conversation_id,
-                question=question,
-            )
-            lease.attach_conversation(conversation_id, created=created)
-            lease.attach_trace(
-                await _begin_trace(
+            allowed = await _within_quota(state, account=account, ip_hash=ip_hash)
+            if allowed:
+                conversation_id, created = await _resolve_conversation(
                     state,
-                    question=question,
                     account=account,
-                    conversation_id=conversation_id,
-                    ip_hash=ip_hash,
+                    requested_id=payload.conversation_id,
+                    question=question,
                 )
-            )
+                lease.attach_conversation(conversation_id, created=created)
+                lease.attach_trace(
+                    await _begin_trace(
+                        state,
+                        question=question,
+                        account=account,
+                        conversation_id=conversation_id,
+                        ip_hash=ip_hash,
+                    )
+                )
+        if not allowed:
+            await lease.abort()
+            return JSONResponse(status_code=429, content=QUOTA_EXCEEDED, headers=cookie_headers or None)
 
         if not await _reserve_budget(state, lease):
             return await _budget_refusal_response(state, lease, cookie_headers=cookie_headers)
@@ -159,6 +161,8 @@ async def chat(
         )
     except BaseException as exc:
         await lease.abort(reason=_abort_reason(exc))
+        if isinstance(exc, HTTPException) and cookie_headers:
+            exc.headers = {**(exc.headers or {}), **cookie_headers}
         raise
 
 
