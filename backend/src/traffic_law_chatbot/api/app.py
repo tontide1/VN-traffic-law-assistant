@@ -15,6 +15,7 @@ from traffic_law_chatbot.api.auth import router as auth_router
 from traffic_law_chatbot.api.chat import router as chat_router
 from traffic_law_chatbot.api.conversations import router as conversations_router
 from traffic_law_chatbot.api.documents import router as documents_router
+from traffic_law_chatbot.api.feedback import router as feedback_router
 from traffic_law_chatbot.config import PipelineConfig, Settings, load_pipeline_config
 from traffic_law_chatbot.db.accounts import AccountRepository
 from traffic_law_chatbot.db.conversations import ConversationRepository
@@ -158,6 +159,7 @@ def create_app(
     app.include_router(chat_router, prefix="/api")
     app.include_router(auth_router, prefix="/api")
     app.include_router(conversations_router, prefix="/api")
+    app.include_router(feedback_router, prefix="/api")
 
     @app.get("/healthz", tags=["health"], responses={503: {"description": "database_khong_kha_dung"}})
     async def healthz(request: Request) -> JSONResponse:
