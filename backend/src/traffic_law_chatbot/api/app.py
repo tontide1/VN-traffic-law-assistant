@@ -13,9 +13,11 @@ from psycopg_pool import AsyncConnectionPool
 from traffic_law_chatbot import __version__
 from traffic_law_chatbot.api.auth import router as auth_router
 from traffic_law_chatbot.api.chat import router as chat_router
+from traffic_law_chatbot.api.conversations import router as conversations_router
 from traffic_law_chatbot.api.documents import router as documents_router
 from traffic_law_chatbot.config import PipelineConfig, Settings, load_pipeline_config
 from traffic_law_chatbot.db.accounts import AccountRepository
+from traffic_law_chatbot.db.conversations import ConversationRepository
 from traffic_law_chatbot.db.documents import DocumentRepository
 from traffic_law_chatbot.db.pool import DEFAULT_MAX_SIZE, create_pool
 from traffic_law_chatbot.db.sessions import SessionRepository
@@ -150,10 +152,12 @@ def create_app(
     app.state.rate_limiter = rate_limiter or RateLimiter(resolved_clock)
     app.state.account_repository = AccountRepository(pool)
     app.state.session_repository = SessionRepository(pool)
+    app.state.conversation_repository = ConversationRepository(pool)
 
     app.include_router(documents_router, prefix="/api")
     app.include_router(chat_router, prefix="/api")
     app.include_router(auth_router, prefix="/api")
+    app.include_router(conversations_router, prefix="/api")
 
     @app.get("/healthz", tags=["health"], responses={503: {"description": "database_khong_kha_dung"}})
     async def healthz(request: Request) -> JSONResponse:
