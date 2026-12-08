@@ -909,17 +909,12 @@ async def stream_turn(
     finally:
         # Consumer có thể đóng ngay sau frame `done` (frontend `break`); lúc đó lượt đã xong,
         # phải chờ task tự kết thúc thay vì huỷ nhầm. Ngắt giữa lượt thì huỷ model ngay.
-        cancelled_here = False
         if not task.done():
-            if done_seen:
-                with suppress(asyncio.CancelledError):
-                    await task
-            else:
+            if not done_seen:
                 task.cancel()
-                cancelled_here = True
-                with suppress(asyncio.CancelledError):
-                    await task
-        if not done_seen and (cancelled_here or task.cancelled()):
+            with suppress(asyncio.CancelledError):
+                await task
+        if not done_seen:
             recorder.status = "error"
             outcome.reason = CLIENT_CANCELLED_REASON
         finalizer.schedule(status=recorder.status, reason=outcome.reason)

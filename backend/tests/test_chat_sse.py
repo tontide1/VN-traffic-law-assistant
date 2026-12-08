@@ -780,7 +780,14 @@ def test_unknown_conversation_id_falls_back_to_guest(chat_database: str) -> None
     assert row[0] is None
 
 
-def test_closing_stream_after_done_keeps_the_answer_result(chat_database: str) -> None:
+@pytest.mark.parametrize(
+    ("question", "last_event", "status", "reason"),
+    [(LEGAL_Q, "done", "answer", None), ("x" * 501, "refusal", "error", "client_cancelled")],
+    ids=["after-done", "before-queued-done"],
+)
+def test_closing_stream_finalizes_based_on_whether_done_was_yielded(
+    chat_database: str, question: str, last_event: str, status: str, reason: str | None
+) -> None:
     async def run() -> tuple[_RecordingFinished, list[str]]:
         pool = AsyncConnectionPool(chat_database, min_size=1, max_size=2, open=False)
         await pool.open()
@@ -798,7 +805,7 @@ def test_closing_stream_after_done_keeps_the_answer_result(chat_database: str) -
                 alias_map=_ALIAS_MAP,
             )
             frames = stream_turn(
-                question=LEGAL_Q,
+                question=question,
                 context=ChatContext(),
                 dependencies=dependencies,
                 trace_id=8,
@@ -807,7 +814,7 @@ def test_closing_stream_after_done_keeps_the_answer_result(chat_database: str) -
             seen: list[str] = []
             async for frame in frames:
                 seen.append(frame.event)
-                if frame.event == "done":
+                if frame.event == last_event:
                     break
             await frames.aclose()
             await asyncio.wait_for(finished.finished.wait(), timeout=2.0)
@@ -816,10 +823,9 @@ def test_closing_stream_after_done_keeps_the_answer_result(chat_database: str) -
             await pool.close()
 
     finished, seen = asyncio.run(run())
-    assert seen[-1] == "done"
-    assert finished.status == "answer"
-    assert finished.reason is None
-    assert "reason" not in finished.detail()
+    assert seen[-1] == last_event
+    assert finished.status == status
+    assert finished.reason == reason
     assert finished.recorder is not None
     assert [event for event, _ in finished.recorder.events] == seen
 
