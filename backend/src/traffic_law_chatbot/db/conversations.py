@@ -38,7 +38,7 @@ def normalize_nfc(text: str) -> str:
 
 @lru_cache(maxsize=512)
 def _fold_char(char: str) -> str:
-    """Một ký tự đã bỏ dấu; giữ tương đương `foldVietnamese` của frontend và `fold_vietnamese` SQL."""
+    """Bỏ dấu từng ký tự để giữ ánh xạ về văn bản gốc."""
     decomposed = unicodedata.normalize("NFD", char.lower())
     return "".join(part for part in decomposed if not unicodedata.combining(part)).replace("đ", "d")
 
@@ -241,9 +241,9 @@ class ConversationRepository:
     async def search(self, account_id: int, query: str, limit: int = SEARCH_RESULT_LIMIT) -> list[SearchHit]:
         """Tìm không dấu trong `title` > `question` > `answer`, mới nhất trước, tối đa `limit`."""
         folded_query = fold_text(query)
+        if not folded_query:
+            return []
         pattern = like_pattern(folded_query)
-        # Biểu thức `fold_vietnamese(...)` khớp đúng index GIN trigram của 0003/0005; ILIKE với
-        # chuỗi dựng từ tham số vẫn dùng được index (đã kiểm bằng EXPLAIN trên 3000 hội thoại).
         async with self._pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
             await cur.execute(
                 f"""

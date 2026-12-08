@@ -349,6 +349,7 @@ def test_search_needs_two_characters_and_stays_inside_the_account(
 
     _act_as(client, token_a)
     assert _ids(client.get(CONVERSATIONS, params={"q": "a"})) == []
+    assert _ids(client.get(CONVERSATIONS, params={"q": "\u0301\u0301"})) == []
     assert _ids(client.get(CONVERSATIONS, params={"q": "  nong  "})) == [mine]
     # `q` rỗng hoặc chỉ khoảng trắng = danh sách, không phải tìm kiếm.
     assert _ids(client.get(CONVERSATIONS, params={"q": "   "})) == [mine]
