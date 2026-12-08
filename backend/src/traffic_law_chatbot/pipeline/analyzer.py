@@ -111,7 +111,7 @@ async def analyze_question(
                             timeout=rewrite_timeout,
                         )
                 except TimeoutError:
-                    rewritten, rewrite_usage, rewrite_cost, rewrite_unknown = (question,), Usage(), 0.0, False
+                    rewritten, rewrite_usage, rewrite_cost, rewrite_unknown = (question,), Usage(), 0.0, True
                 queries = rewritten
                 usage = _add_usage(usage, rewrite_usage)
                 cost += rewrite_cost
@@ -159,7 +159,7 @@ async def _rewrite(
             timeout_seconds=timeout,
         )
     except Exception:
-        return (question,), Usage(), 0.0, False
+        return (question,), Usage(), 0.0, True
 
     queries = _parse_queries(result.text)
     if not queries:
