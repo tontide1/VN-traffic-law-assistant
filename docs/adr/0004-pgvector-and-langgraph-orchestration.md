@@ -1,5 +1,9 @@
 # Dùng PostgreSQL + pgvector và LangGraph không kèm wrapper nặng của LangChain
 
+Status: active
+Supersedes: -
+Superseded-by: -
+
 Chúng ta lưu trữ văn bản, điều khoản, chunk, vector 1024 chiều, quan hệ pháp lý, hội thoại (kèm `payload.events` để replay), tài khoản, cấu hình mã hoá và `traces` JSONB trong một instance PostgreSQL duy nhất có `pgvector` (qua pool async `psycopg`), đồng thời điều phối đường ống trực tuyến bằng `LangGraph` nhưng giữ nguyên lời gọi `httpx`, `psycopg` và BM25 thuần Python bên trong các node thay cho các wrapper `LangChain` (`BaseRetriever`, `LCEL`, `ChatOpenAI`). Với 3.190 chunk (~13 MB float32), `pgvector` thực hiện **quét cosine chính xác** mà không cần tạo sớm chỉ mục HNSW/IVFFlat (< 5 ms trên CPU với recall 100%), trong khi `LangGraph` vẫn giữ được đồ thị trạng thái chuẩn để mở rộng agentic về sau mà không đánh mất quyền kiểm soát chi tiết trường billing của OpenRouter hay API `typesafe/jev-1.14`.
 
 ## Các phương án đã cân nhắc

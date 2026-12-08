@@ -161,6 +161,8 @@ Cơ sở dữ liệu vector và bộ nhúng đi theo cặp: đổi model nhúng 
 
 ## 9. Từ điển miền và Quyết định kiến trúc (ADRs)
 
+Mỗi ADR khai trạng thái trong header (`Status: active | superseded | withdrawn`); **chỉ `active` mới là ràng buộc**, `superseded` chỉ còn giá trị lịch sử và trỏ tới ADR thay thế nó (`rg -n '^Status: active' docs/adr`). Quy tắc thay thế ở `docs/agents/domain.md`.
+
 - Từ điển miền: [GLOSSARY.md](GLOSSARY.md)
 - [ADR-0001](docs/adr/0001-onnx-openai-embedding-service.md) — Dịch vụ Embedding ONNX CPU chuẩn OpenAI `/v1/embeddings` (`AITeamVN/Vietnamese_Embedding`, CLS pooling + L2 normalize)
 - [ADR-0002](docs/adr/0002-consume-prebuilt-corpus-v2.md) — Tiêu thụ trực tiếp bộ dữ liệu dựng sẵn `corpus_v2` và giới hạn độ phủ phụ lục QCVN 41

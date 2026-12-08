@@ -1,5 +1,9 @@
 # Áp dụng xác thực hai phiên tách biệt, mã hoá AEAD cho cấu hình và đặt giữ ngân sách nguyên tử
 
+Status: active
+Supersedes: -
+Superseded-by: -
+
 Chúng ta tách biệt phiên người dùng (`path=/`) và phiên quản trị (`path=/api/admin`, TTL 8 giờ) bằng token phiên băm SHA-256 lưu phía server trong cookie `HttpOnly; SameSite=Lax; Secure` (HTTPS), băm mật khẩu bằng Argon2id kèm giới hạn tần suất theo IP/email và giới hạn đồng thời, mã hoá khoá OpenRouter động bằng AEAD (`AES-256-GCM` hoặc `Fernet`) qua `SETTINGS_KEY`, và kiểm soát chi tiêu ngày qua cơ chế đặt giữ ngân sách mềm nguyên tử trong PostgreSQL theo múi giờ `Asia/Ho_Chi_Minh` trước mọi lệnh gọi model ngoài (kể cả Jev/analyzer ở Cổng vào).
 
 ## Các phương án đã cân nhắc

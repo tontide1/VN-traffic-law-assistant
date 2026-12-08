@@ -1,5 +1,9 @@
 # Tự viết engine BM25 pháp lý bằng Python thuần thay cho thư viện ngoài
 
+Status: active
+Supersedes: -
+Superseded-by: -
+
 Chúng ta triển khai engine từ khoá BM25 bằng Python thuần (chỉ dùng `stdlib`) với ranh giới trách nhiệm nghiêm ngặt: engine chỉ nhận danh sách token đã tách sẵn và không bao giờ tự tách lại văn bản, trong khi một bộ tokenizer pháp lý duy nhất đảm nhận chuẩn hoá Unicode NFC, hạ chữ thường, giữ nguyên khối số hiệu văn bản (`168/2024/nđ-cp`, chuẩn hoá `nd-cp` → `nđ-cp`) và địa chỉ pháp lý (`Điều`, `Khoản`, `Điểm`), đồng thời giữ nguyên hư từ tiếng Việt (không lọc stopword). Chuẩn hoá độ dài của unigram và bigram được tách riêng (`BM25_unigram(k1=1.5, b=0.75) + w_bi * BM25_bigram(k1=1.5, b=0.75)`) để bigram không làm méo phép chuẩn hoá theo số âm tiết; ngoài ra dựng thêm chỉ mục phụ bỏ dấu trong RAM lúc khởi động làm nhánh dự phòng có hệ số phạt (ví dụ `0.85`) khi câu hỏi có tỉ lệ token không dấu/OOV cao (≥ 30%) hoặc nhánh chính trả về 0 kết quả — xử lý được cả câu hỏi không dấu hoàn toàn lẫn câu gõ dấu lẫn lộn.
 
 ## Các phương án đã cân nhắc

@@ -1,5 +1,9 @@
 # Đóng gói `AITeamVN/Vietnamese_Embedding` thành dịch vụ ONNX CPU chuẩn OpenAI
 
+Status: active
+Supersedes: -
+Superseded-by: -
+
 Chúng ta phục vụ `AITeamVN/Vietnamese_Embedding` (kiến trúc XLM-RoBERTa / `bge-m3`, 568M tham số, 1024 chiều cosine, `max_seq_length = 2048`) trên CPU qua ONNX Runtime phía sau một dịch vụ FastAPI độc lập cung cấp endpoint chuẩn OpenAI `/v1/embeddings`, sử dụng artifact `/onnx` đã phát hành sẵn trên Hugging Face (ghim theo revision và checksum) hoặc bản export tương đương. Dịch vụ bắt buộc áp dụng **CLS pooling** (`last_hidden_state[:, 0]`, khớp `1_Pooling/config.json: pooling_mode_cls_token = true`) rồi **chuẩn hoá L2** để vector truy vấn nằm đúng trong không gian vector của `corpus_v2/embeddings/chunks.npy` mà không cần GPU nội bộ, đồng thời cô lập ~1,8 GB RSS của mô hình FP32 (đỉnh đo 1.699 MB cho artifact 2,11 GiB nhờ mmap) khỏi các worker API chính.
 
 ## Các phương án đã cân nhắc

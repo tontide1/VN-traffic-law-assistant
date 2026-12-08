@@ -1,5 +1,9 @@
 # Phân giải sửa đổi, bãi bỏ, hiệu lực tương lai và alias văn bản lúc nạp kho
 
+Status: active
+Supersedes: -
+Superseded-by: -
+
 Vì `corpus_v2/data/chunks.jsonl` trộn lẫn Sửa đổi đã hợp nhất với Sửa đổi hậu văn bản, không chứa chunk `bi_bai_bo` nhưng vẫn giữ dấu hiệu bãi bỏ trong 20 chunk, gắn `effectivity_future.toml` lên điều khoản hiệu lực thay vì điều khoản nội dung, và lập chỉ mục 8 văn bản gốc cốt lõi hoàn toàn dưới mã Văn bản hợp nhất (VBHN), bộ nạp ngoại tuyến sẽ tính trước 4 bảng tra cứu chuẩn hoá trong PostgreSQL để Bước cấu trúc pháp lý trực tuyến chạy tất định trong trần cứng 10 chunk Bằng chứng.
 
 ## Các phương án đã cân nhắc

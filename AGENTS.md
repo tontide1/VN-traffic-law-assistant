@@ -13,7 +13,7 @@
 
 ## Quyết định đã khoá
 
-Không tự ý thay đổi nếu chưa có ADR mới trong `docs/adr/`:
+Không tự ý thay đổi nếu chưa có ADR mới trong `docs/adr/`. Chỉ ADR `Status: active` mới ràng buộc; ADR đã `superseded` là lịch sử (không sửa thân, chỉ đổi header), thay ý bằng ADR mới khai `Supersedes`/`Superseded-by` — quy tắc ở `docs/agents/domain.md`, kiểm tự động bởi `backend/tests/test_docs_adr.py`:
 
 - **Bố cục monorepo**: `frontend/` (Chat + Admin SPA hiện có), `corpus_v2/` (bộ dữ liệu đóng băng chỉ đọc), `backend/` (package Python `traffic_law_chatbot`, factory `traffic_law_chatbot.api:create_app`), `embedding-service/` (dịch vụ ONNX CPU độc lập), `deploy/` (compose + nginx).
 - **Stack**: FastAPI + async `psycopg` + PostgreSQL/`pgvector` (quét cosine chính xác) + BM25 `stdlib` trong RAM + **LangGraph** (chỉ điều phối state-graph, không dùng wrapper nặng của LangChain).

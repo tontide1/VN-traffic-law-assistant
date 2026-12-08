@@ -1,5 +1,9 @@
 # Tách Cổng vào và Rerank quanh mô hình quyết định không sinh văn bản Jev
 
+Status: active
+Supersedes: -
+Superseded-by: -
+
 Chúng ta sử dụng `typesafe/jev-1.14` trên OpenRouter qua alpha Decisions API (`POST /api/alpha/decisions`, tra cứu qua `/api/v1/models?output_modalities=decisions`) cho các tác vụ quyết định có cấu trúc — phân loại ý định/tiêm lệnh ở Cổng vào (`Choice` / `Noul`) và xếp lại 20 ứng viên còn 10 (`Score`) — kết hợp với regex tất định + bảng alias để trích `Địa chỉ pháp lý` và gọi có điều kiện `deepseek/deepseek-v4.1-flash` (`REWRITER_MODEL`) chỉ khi hội thoại nhiều lượt hoặc câu nhiều vế (tối đa 3 truy vấn con), đồng thời dùng `deepseek/deepseek-v4.1-flash` làm `GENERATOR_MODEL`. Vì `typesafe/jev-1.14` là mô hình quyết định System One trả về xác suất/điểm có kiểu rõ ràng chứ không sinh văn xuôi, cách tách vai này tận dụng đúng thế mạnh từng model và giúp câu hỏi đơn lượt không tốn thêm một lượt gọi LLM sinh chữ.
 
 ## Các phương án đã cân nhắc

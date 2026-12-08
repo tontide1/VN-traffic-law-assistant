@@ -1,5 +1,9 @@
 # Chốt nền tảng triển khai backend v1: runtime, migration, kiểm thử, cấu hình, lưu trữ lượt hỏi và ngân sách
 
+Status: active
+Supersedes: -
+Superseded-by: -
+
 Trước khi bắt đầu P1, chúng ta chốt các lựa chọn nền tảng mà mọi agent làm `backend/` và `embedding-service/` phải dùng chung, để các phase song song không tự chọn khác nhau: Python `3.13` cho cả hai package (`requires-python = ">=3.13,<3.14"`); migration bằng **Alembic chỉ viết SQL thuần** (`op.execute`, SQLAlchemy chỉ là dependency của migration, app không dùng ORM); test chạy trên **PostgreSQL thật** (`pgvector/pgvector:0.8.7-pg17`) và chia 3 lớp cho provider ngoài; tham số hành vi đặt trong `backend/config/pipeline.toml`, còn env chỉ giữ bí mật, hạ tầng, quota và ngân sách; tách `traces` (kiểm toán, mọi lượt) khỏi `turns` (nội dung hội thoại của user); Budget Guard đặt giữ **một lần mỗi lượt** bằng một lệnh `UPDATE` có điều kiện; API chạy **1 process**, không dùng Redis.
 
 ## Các phương án đã cân nhắc
