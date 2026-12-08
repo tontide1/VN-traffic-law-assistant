@@ -31,22 +31,10 @@ Chỉ đọc phần liên quan tới việc đang làm:
 - **Mốc phát hành, các phase và checklist** → `ROADMAP.md` (đánh dấu `[x]` kèm bằng chứng kiểm chứng khi xong)
 - **Bàn giao liên phiên** → `HANDOFF.md` (đọc khi tiếp nhận dở dang; chỉ ghi thêm mục mới ở đầu sau phiên thay đổi code/milestone lớn hoặc khi được yêu cầu)
 - **Spec & ticket đang làm** → `.scratch/<feature>/` (không gian cục bộ gitignored; quy ước tại `docs/agents/issue-tracker.md`)
-- **Ghi chú vận hành theo ngày** → `notes/` (quy ước ở mục "Ghi chú theo ngày" bên dưới)
-
-## Ghi chú theo ngày (`notes/`)
-
-Giữ ghi chú có ngày trong `notes/`. Thêm một note khi một sự thật, quyết định hay bản fix sẽ bị mất nếu không ghi lại. **Không bao giờ xoá note**; note cũ hết đúng thì đánh dấu `stale` hoặc trỏ sang note mới hơn.
-
-- Tên tệp: `notes/YYYY-MM-DD-<slug>.md` — ngày nằm ngay trong tên để `ls` và grep là ra, việc mới nhất nằm cuối.
-- Đầu tệp vài dòng ngắn: `Loại` (incident / decision / runbook / fix …), `Trạng thái` (`open` / `done` / `stale` / `superseded by notes/...`), và một câu tóm tắt kết quả.
-- Ghi cái đáng nhớ: một sự cố và cách xử lý, một quyết định kèm lý do, một cái bẫy khi vận hành, một lệnh kiểm chứng đã dùng.
-- Không dùng `notes/` thay cho tài liệu đã có: ADR vẫn ở `docs/adr/`, spec/ticket vẫn ở `.scratch/<feature>/`, bàn giao liên phiên vẫn ở `HANDOFF.md`. Note chỉ giữ phần lịch sử/nhật ký mà các tệp kia không nên phình ra.
-- Note là của con người: viết bằng tiếng Việt, đọc hiểu được mà không cần agent.
 
 ## Ràng buộc vận hành (Guardrails)
 
 - **Ngôn ngữ**: Ưu tiên viết **tài liệu (`*.md`, ADR, glossary, spec/ticket), giao diện người dùng và comment trong code bằng tiếng Việt (Việt Nam)** để người dùng đọc hiểu nhanh. Tên định danh trong code (biến, hàm, class, kiểu) và commit message (Conventional Commits) viết bằng tiếng Anh.
 - **Comment trong code**: Code là nguồn sự thật — hạn chế viết comment chi tiết hoặc lặp lại điều code đã thể hiện; chỉ viết comment ngắn gọn (tiếng Việt) cho đoạn quan trọng (bất biến không hiển nhiên, lưu ý nghiệp vụ/pháp lý) hoặc logic phức tạp.
 - **Kiểm thử (Testing)**: Giữ CI gọn nhẹ — chỉ viết các test case có tác động mạnh ở ranh giới hệ thống thật (hợp đồng quan trọng, bất biến an toàn, lỗi hồi quy); không viết tràn lan test vụn vặt, trùng lặp hoặc bám chặt chi tiết cài đặt nội bộ.
-- **Ghi chú theo ngày**: xem mục "Ghi chú theo ngày (`notes/`)" ở trên — ghi khi có việc đáng nhớ, không xoá note cũ.
 - **Biến môi trường & Bảo mật**: Tuân thủ đúng tên chuẩn trong `.env.example`. Tuyệt đối không commit hoặc ghi log `.env`, `OPENROUTER_API_KEY`, hay `SETTINGS_KEY`.
