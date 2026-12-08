@@ -12,6 +12,7 @@ from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
 
+from psycopg.errors import UniqueViolation
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 
@@ -21,6 +22,10 @@ BUDGET_CLEANUP_INTERVAL_SECONDS = 60
 ORPHAN_BATCH_SIZE = 100
 
 _MONEY_QUANTUM = Decimal("0.000001")
+
+
+class DuplicateBudgetReservation(Exception):
+    """Trace đã có khoản đặt giữ ngân sách."""
 
 
 class _InsufficientBudget(Exception):
@@ -51,7 +56,7 @@ async def reserve(
     amount_usd: Decimal | float,
     limit_usd: Decimal | float,
 ) -> bool:
-    """Giữ `amount_usd` cho `trace_id` nếu còn chỗ dưới `limit_usd`; không đủ thì không giữ gì."""
+    """Trả False nếu hết ngân sách; đặt giữ trùng thì ném `DuplicateBudgetReservation`."""
     amount = _money(amount_usd)
     limit = _money(limit_usd)
     if amount <= 0:
@@ -69,6 +74,10 @@ async def reserve(
                 (amount, day, amount, limit),
             )
             if await cur.fetchone() is None:
+                # Hết chỗ có thể che mất lỗi đặt giữ trùng vì INSERT chưa chạy.
+                await cur.execute("SELECT 1 FROM budget_reservations WHERE trace_id = %s", (trace_id,))
+                if await cur.fetchone() is not None:
+                    raise DuplicateBudgetReservation(f"trace_id={trace_id}")
                 raise _InsufficientBudget
             await cur.execute(
                 "INSERT INTO budget_reservations (trace_id, day, amount_usd) VALUES (%s, %s, %s)",
@@ -76,6 +85,10 @@ async def reserve(
             )
     except _InsufficientBudget:
         return False
+    except UniqueViolation as exc:
+        if exc.diag.constraint_name != "budget_reservations_trace_id_key":
+            raise
+        raise DuplicateBudgetReservation(f"trace_id={trace_id}") from exc
     return True
 
 

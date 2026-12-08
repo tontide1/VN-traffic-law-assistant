@@ -7,10 +7,11 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import psycopg
+import pytest
 from psycopg_pool import AsyncConnectionPool
 
 from tests.support import run_with_pool
-from traffic_law_chatbot.db.budget import release_orphans, reserve, settle
+from traffic_law_chatbot.db.budget import DuplicateBudgetReservation, release_orphans, reserve, settle
 
 DAY = date(2026, 12, 6)
 NEXT_DAY = date(2026, 12, 7)
@@ -126,6 +127,24 @@ def test_concurrent_reserves_with_one_slot_grant_exactly_one(test_database_url: 
     assert _state(test_database_url, DAY) == (Decimal("0.000000"), AMOUNT)
     reservations = _reservations(test_database_url)
     assert [entry["amount"] for entry in reservations.values()] == [AMOUNT]
+
+
+def test_duplicate_reserve_does_not_leave_budget_held_after_settlement(test_database_url: str) -> None:
+    trace_id = _trace_id(test_database_url)
+    actual = Decimal("0.003")
+
+    async def scenario(pool: AsyncConnectionPool) -> None:
+        assert await reserve(pool, trace_id=trace_id, day=DAY, amount_usd=AMOUNT, limit_usd=AMOUNT)
+        with pytest.raises(DuplicateBudgetReservation):
+            await reserve(pool, trace_id=trace_id, day=DAY, amount_usd=AMOUNT, limit_usd=AMOUNT)
+        # Retry vắt qua nửa đêm không thể đặt giữ lần hai vào ngày mới.
+        with pytest.raises(DuplicateBudgetReservation):
+            await reserve(pool, trace_id=trace_id, day=NEXT_DAY, amount_usd=AMOUNT, limit_usd=AMOUNT)
+        await settle(pool, trace_id=trace_id, actual_cost_usd=actual)
+
+    run_with_pool(test_database_url, scenario)
+    assert _state(test_database_url, DAY) == (actual, Decimal(0))
+    assert _state(test_database_url, NEXT_DAY) is None
 
 
 def test_settle_moves_reserved_to_spent_once(test_database_url: str) -> None:
