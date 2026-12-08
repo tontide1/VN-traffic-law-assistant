@@ -58,7 +58,7 @@ def test_migrations_round_trip(migration_database_url: str) -> None:
         assert _tables(conn) >= EXPECTED_TABLES
         assert {"vector", "unaccent", "pg_trgm"} <= _extension_names(conn)
         version = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
-        assert version == "0005"
+        assert version == "0006"
         embedding_type = conn.execute(
             """
             SELECT format_type(atttypid, atttypmod)
