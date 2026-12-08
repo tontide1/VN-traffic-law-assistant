@@ -148,4 +148,3 @@ def test_quota_decisions_use_settings_limits_and_keep_guest_and_user_separate(
     assert decisions["guest_other_ip"] == QuotaDecision(allowed=True, used=0, limit=2)
     assert decisions["user_full"] == QuotaDecision(allowed=False, used=1, limit=1)
     assert decisions["user_other"] == QuotaDecision(allowed=True, used=0, limit=1)
-
