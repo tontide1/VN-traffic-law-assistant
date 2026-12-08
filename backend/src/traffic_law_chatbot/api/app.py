@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
+import logging
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 import httpx
 from fastapi import FastAPI, Request
@@ -16,8 +18,10 @@ from traffic_law_chatbot.api.chat import router as chat_router
 from traffic_law_chatbot.api.conversations import router as conversations_router
 from traffic_law_chatbot.api.documents import router as documents_router
 from traffic_law_chatbot.api.feedback import router as feedback_router
+from traffic_law_chatbot.api.turn_lease import PrincipalLimits
 from traffic_law_chatbot.config import PipelineConfig, Settings, load_pipeline_config
 from traffic_law_chatbot.db.accounts import AccountRepository
+from traffic_law_chatbot.db.budget import BUDGET_CLEANUP_INTERVAL_SECONDS, release_orphans
 from traffic_law_chatbot.db.conversations import ConversationRepository
 from traffic_law_chatbot.db.documents import DocumentRepository
 from traffic_law_chatbot.db.pool import DEFAULT_MAX_SIZE, create_pool
@@ -37,6 +41,33 @@ from traffic_law_chatbot.security.passwords import PasswordHasher
 from traffic_law_chatbot.security.rate_limit import RateLimiter
 
 DB_PROBE_TIMEOUT_SECONDS = 2.0
+LOGGER = logging.getLogger(__name__)
+
+
+async def _release_orphan_reservations(app: FastAPI) -> int:
+    """Dọn đặt giữ mồ côi quá `2 * turn.deadline_seconds`; dùng đồng hồ ứng dụng."""
+    state = app.state
+    older_than_seconds = int(2 * state.pipeline.turn.deadline_seconds)
+    released = await release_orphans(
+        state.db_pool,
+        now=state.clock.now(),
+        older_than_seconds=older_than_seconds,
+    )
+    if released:
+        LOGGER.info("đã dọn %s khoản đặt giữ ngân sách mồ côi", released)
+    return released
+
+
+async def _orphan_cleanup_loop(app: FastAPI) -> None:
+    """Mỗi vòng bọc `try/except` + log để lỗi DB không làm chết task dọn dẹp."""
+    while True:
+        await asyncio.sleep(BUDGET_CLEANUP_INTERVAL_SECONDS)
+        try:
+            await _release_orphan_reservations(app)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            LOGGER.exception("dọn khoản đặt giữ ngân sách mồ côi thất bại")
 
 
 @asynccontextmanager
@@ -81,8 +112,23 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
             app.state.doc_aliases = await load_doc_aliases(pool)
         if app.state.trace_repository is None:
             app.state.trace_repository = TraceRepository(pool)
+        try:
+            await _release_orphan_reservations(app)
+        except Exception:
+            LOGGER.exception("dọn khoản đặt giữ ngân sách mồ côi lúc khởi động thất bại")
+        app.state.orphan_cleanup_task = asyncio.create_task(
+            _orphan_cleanup_loop(app),
+            name="budget-orphan-cleanup",
+        )
         yield
     finally:
+        cleanup_task = app.state.orphan_cleanup_task
+        app.state.orphan_cleanup_task = None
+        if cleanup_task is not None:
+            cleanup_task.cancel()
+            with suppress(asyncio.CancelledError):
+                # Chờ task dọn dẹp dừng hẳn trước khi trả kết nối về pool/đóng pool.
+                await cleanup_task
         # Trace nền phải ghi xong trước khi trả kết nối về/đóng pool.
         await drain_background_tasks()
         app.state.rate_limiter.clear()
@@ -154,6 +200,10 @@ def create_app(
     app.state.account_repository = AccountRepository(pool)
     app.state.session_repository = SessionRepository(pool)
     app.state.conversation_repository = ConversationRepository(pool)
+    # Trần đồng thời toàn cục và slot/lock theo principal nằm trong RAM (ADR-0009: 1 process).
+    app.state.chat_semaphore = asyncio.Semaphore(resolved_settings.max_concurrent_chats)
+    app.state.chat_principal_limits = PrincipalLimits()
+    app.state.orphan_cleanup_task = None
 
     app.include_router(documents_router, prefix="/api")
     app.include_router(chat_router, prefix="/api")
