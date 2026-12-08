@@ -934,13 +934,14 @@ def test_cancelling_during_retrieval_keeps_cost_known(chat_database: str) -> Non
 def test_twenty_concurrent_chats_do_not_exhaust_the_pool(chat_database: str) -> None:
     async def run() -> list[httpx.Response]:
         app = make_app(chat_database, max_concurrent_chats=20)
+        async def post_from(index: int) -> httpx.Response:
+            transport = httpx.ASGITransport(app=app, client=(f"10.1.0.{index}", 123))
+            async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+                return await client.post("/api/chat", json={"question": LEGAL_Q, "history": []})
+
         async with app.router.lifespan_context(app):
             assert app.state.db_pool.max_size >= 20
-            transport = httpx.ASGITransport(app=app)
-            async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-                responses = await asyncio.gather(
-                    *(client.post("/api/chat", json={"question": LEGAL_Q, "history": []}) for _ in range(20))
-                )
+            responses = await asyncio.gather(*(post_from(index) for index in range(1, 21)))
             assert not [task for task in graph_module._BACKGROUND_TASKS if not task.done()]
         return list(responses)
 
