@@ -89,14 +89,16 @@ def test_guest_window_is_last_hour_for_the_same_ip_and_guests_only(
 ) -> None:
     now = fake_clock.now()
     account_id = _account(test_database_url, "window@example.com")
-    # Đúng 1 giờ trước nằm ngoài cửa sổ (now - 1h, now].
+    # Đúng 1 giờ trước nằm ngoài cửa sổ.
     _trace(test_database_url, created_at=now - timedelta(hours=1))
     _trace(test_database_url, created_at=now - timedelta(minutes=59))
     _trace(test_database_url, created_at=now)
+    # Lượt khác đã ghi trace sau khi lấy now nhưng trước khi chạy truy vấn quota.
+    _trace(test_database_url, created_at=now + timedelta(milliseconds=50))
     _trace(test_database_url, created_at=now - timedelta(minutes=5), ip_hash=IP_B)
     _trace(test_database_url, created_at=now - timedelta(minutes=5), account_id=account_id)
 
-    assert run_with_pool(test_database_url, lambda pool: guest_turn_count(pool, ip_hash=IP_A, now=now)) == 2
+    assert run_with_pool(test_database_url, lambda pool: guest_turn_count(pool, ip_hash=IP_A, now=now)) == 3
     assert run_with_pool(test_database_url, lambda pool: guest_turn_count(pool, ip_hash=IP_B, now=now)) == 1
 
 

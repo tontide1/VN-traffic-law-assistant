@@ -50,11 +50,12 @@ async def _count_traces(pool: AsyncConnectionPool, where: str, params: tuple[obj
 
 
 async def guest_turn_count(pool: AsyncConnectionPool, *, ip_hash: str, now: datetime) -> int:
-    """Số lượt guest của cùng IP hash trong 1 giờ trượt `(now - 1h, now]`."""
+    """Số lượt guest của cùng IP hash sau mốc `now - 1h`."""
+    # Trace vừa ghi sau khi lấy now vẫn phải được tính nếu đã thấy trong DB.
     return await _count_traces(
         pool,
-        "account_id IS NULL AND client_ip_hash = %s AND created_at > %s AND created_at <= %s",
-        (ip_hash, now - GUEST_QUOTA_WINDOW, now),
+        "account_id IS NULL AND client_ip_hash = %s AND created_at > %s",
+        (ip_hash, now - GUEST_QUOTA_WINDOW),
     )
 
 
