@@ -13,6 +13,11 @@ from fastapi.responses import JSONResponse
 from psycopg_pool import AsyncConnectionPool
 
 from traffic_law_chatbot import __version__
+from traffic_law_chatbot.api.admin_accounts import router as admin_accounts_router
+from traffic_law_chatbot.api.admin_reads import router as admin_reads_router
+from traffic_law_chatbot.api.admin_session import router as admin_session_router
+from traffic_law_chatbot.api.admin_settings import router as admin_settings_router
+from traffic_law_chatbot.api.admin_stats import router as admin_stats_router
 from traffic_law_chatbot.api.auth import router as auth_router
 from traffic_law_chatbot.api.chat import router as chat_router
 from traffic_law_chatbot.api.conversations import router as conversations_router
@@ -22,6 +27,7 @@ from traffic_law_chatbot.api.turn_lease import PrincipalLimits
 from traffic_law_chatbot.config import PipelineConfig, Settings, load_pipeline_config
 from traffic_law_chatbot.db.accounts import AccountRepository, normalize_email
 from traffic_law_chatbot.db.admin_accounts import AdminAccountRepository
+from traffic_law_chatbot.db.app_settings import resolve_effective_settings
 from traffic_law_chatbot.db.budget import BUDGET_CLEANUP_INTERVAL_SECONDS, release_orphans
 from traffic_law_chatbot.db.conversations import ConversationRepository
 from traffic_law_chatbot.db.documents import DocumentRepository
@@ -107,12 +113,22 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     try:
         settings = app.state.settings
         pipeline = app.state.pipeline
+        # Khoá lưu trong DB thắng env khi dựng client; `app.state.settings` giữ nguyên
+        # bản gốc để `env_fallback` ở GET settings phản ánh đúng môi trường.
+        effective_settings = settings
+        if created_llm or created_decision:
+            try:
+                effective_settings = await resolve_effective_settings(pool, settings)
+            except Exception:
+                LOGGER.exception("phân giải khoá OpenRouter từ DB thất bại; sẽ dùng khoá môi trường")
+        app.state.owns_llm_client = created_llm
+        app.state.owns_decision_client = created_decision
         if created_llm:
-            app.state.llm_client = OpenRouterLLMClient(app.state.http_client, settings)
+            app.state.llm_client = OpenRouterLLMClient(app.state.http_client, effective_settings)
         if created_decision:
             app.state.decision_client = OpenRouterDecisionClient(
                 app.state.http_client,
-                settings,
+                effective_settings,
                 pipeline,
                 app.state.llm_client,
             )
@@ -214,6 +230,9 @@ def create_app(
     app.state.http_client = http_client
     app.state.decision_client = decision_client
     app.state.llm_client = llm_client
+    # PUT khoá OpenRouter chỉ dựng lại client khi app tự tạo chúng (xem admin_settings).
+    app.state.owns_llm_client = llm_client is None
+    app.state.owns_decision_client = decision_client is None
     app.state.embedding_client = embedding_client
     app.state.trace_repository = trace_repository
     app.state.doc_aliases = alias_map
@@ -233,6 +252,12 @@ def create_app(
     app.include_router(auth_router, prefix="/api")
     app.include_router(conversations_router, prefix="/api")
     app.include_router(feedback_router, prefix="/api")
+    # Năm router admin tự mang prefix `/api/admin`; không truyền prefix lần nữa.
+    app.include_router(admin_session_router)
+    app.include_router(admin_accounts_router)
+    app.include_router(admin_reads_router)
+    app.include_router(admin_settings_router)
+    app.include_router(admin_stats_router)
 
     @app.get("/healthz", tags=["health"], responses={503: {"description": "database_khong_kha_dung"}})
     async def healthz(request: Request) -> JSONResponse:

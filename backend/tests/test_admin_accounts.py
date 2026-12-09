@@ -13,8 +13,6 @@ from psycopg.types.json import Jsonb
 
 from tests.support import FakeClock
 from traffic_law_chatbot.api import create_app
-from traffic_law_chatbot.api.admin_accounts import router as admin_accounts_router
-from traffic_law_chatbot.api.admin_session import router as admin_session_router
 from traffic_law_chatbot.config import Settings
 from traffic_law_chatbot.security.passwords import PasswordHasher
 from traffic_law_chatbot.security.rate_limit import RateLimiter
@@ -41,31 +39,8 @@ SEEDED_ANSWER = "câu trả lời mẫu"
 
 
 @pytest.fixture
-def app(
-    test_database_url: str,
-    password_hasher: PasswordHasher,
-    rate_limiter: RateLimiter,
-    fake_clock: FakeClock,
-) -> FastAPI:
-    # Ghi đè `app` của conftest và tắt bootstrap: `.env` thật có thể mang BOOTSTRAP_*,
-    # các test bootstrap dùng app riêng để không nhiễm super_admin từ môi trường.
-    return create_app(
-        settings=Settings(
-            database_url=test_database_url,
-            bootstrap_super_admin_email="",
-            bootstrap_super_admin_password="",
-        ),
-        password_hasher=password_hasher,
-        rate_limiter=rate_limiter,
-        clock=fake_clock,
-    )
-
-
-@pytest.fixture
 def client(app: FastAPI) -> Iterator[TestClient]:
-    # `app.py` chưa wire router admin (ticket 06); test gắn router vào app của fixture.
-    app.include_router(admin_session_router)
-    app.include_router(admin_accounts_router)
+    # Dùng `app` của conftest (bootstrap đã tắt ở đó); router admin đã wire trong `create_app`.
     with TestClient(app, client=("127.0.0.1", 50000), headers={"Origin": "http://localhost:5173"}) as test_client:
         yield test_client
 
@@ -89,8 +64,6 @@ def _bootstrap_client(
         rate_limiter=rate_limiter,
         clock=fake_clock,
     )
-    boot_app.include_router(admin_session_router)
-    boot_app.include_router(admin_accounts_router)
     return TestClient(boot_app, client=("127.0.0.1", 50000), headers={"Origin": "http://localhost:5173"})
 
 

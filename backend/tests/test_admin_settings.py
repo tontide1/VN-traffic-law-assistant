@@ -1,7 +1,6 @@
 """Hợp đồng cấu hình khoá OpenRouter `/api/admin/settings/openrouter-key` (P5-04).
 
-`conftest.py` chưa truncate bảng `settings` nên file này tự dọn bảng đó;
-router admin chưa được wire trong `app.py` (ticket 06) nên test gắn router vào app.
+`conftest.py` chưa truncate bảng `settings` nên file này tự dọn bảng đó.
 """
 
 from __future__ import annotations
@@ -21,8 +20,6 @@ from fastapi.testclient import TestClient
 from tests.fakes import FakeDecisionClient, FakeLLMClient
 from tests.support import FakeClock
 from traffic_law_chatbot.api import create_app
-from traffic_law_chatbot.api.admin_session import router as admin_session_router
-from traffic_law_chatbot.api.admin_settings import router as admin_settings_router
 from traffic_law_chatbot.config import Settings
 from traffic_law_chatbot.db.app_settings import resolve_effective_settings
 from traffic_law_chatbot.db.pool import create_pool
@@ -80,8 +77,6 @@ def _make_client(
         llm_client=llm_client,
         decision_client=decision_client,
     )
-    app.include_router(admin_session_router)
-    app.include_router(admin_settings_router)
     with TestClient(app, client=("127.0.0.1", 50000), headers={"Origin": "http://localhost:5173"}) as test_client:
         yield test_client, app
 
@@ -371,7 +366,7 @@ def test_startup_resolution_prefers_db_key_over_env(
         pool = create_pool(test_database_url)
         await pool.open()
         try:
-            # Bước ticket 06 sẽ gọi trong lifespan trước khi dựng client.
+            # Cùng bước lifespan gọi trước khi dựng client (ticket 06).
             effective = await resolve_effective_settings(pool, env_settings)
         finally:
             await pool.close()

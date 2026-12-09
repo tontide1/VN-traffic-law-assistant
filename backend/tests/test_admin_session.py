@@ -15,7 +15,6 @@ from fastapi.testclient import TestClient
 from tests.support import FakeClock
 from traffic_law_chatbot.api import create_app
 from traffic_law_chatbot.api.admin_deps import require_admin_write
-from traffic_law_chatbot.api.admin_session import router as admin_session_router
 from traffic_law_chatbot.config import Settings
 from traffic_law_chatbot.db.accounts import Account
 from traffic_law_chatbot.security.passwords import PasswordHasher
@@ -43,8 +42,7 @@ async def _probe_write(account: Annotated[Account, Depends(require_admin_write)]
 
 @pytest.fixture
 def client(app: FastAPI) -> Iterator[TestClient]:
-    # `app.py` chưa wire router admin (ticket 06); test gắn router vào app của fixture.
-    app.include_router(admin_session_router)
+    # Router admin đã wire trong `create_app`; chỉ gắn thêm route probe dùng thử của test.
     app.include_router(_probe_router)
     with TestClient(app, client=("127.0.0.1", 50000), headers={"Origin": "http://localhost:5173"}) as test_client:
         yield test_client
@@ -127,7 +125,6 @@ def test_admin_cookie_is_secure_when_cookie_secure_enabled(
         rate_limiter=rate_limiter,
         clock=fake_clock,
     )
-    secure_app.include_router(admin_session_router)
     with TestClient(
         secure_app, client=("127.0.0.1", 50000), headers={"Origin": "http://localhost:5173"}
     ) as secure_client:

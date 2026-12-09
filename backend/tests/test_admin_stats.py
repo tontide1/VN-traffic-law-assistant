@@ -13,9 +13,6 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from psycopg.types.json import Jsonb
 
-from traffic_law_chatbot.api.admin_session import router as admin_session_router
-from traffic_law_chatbot.api.admin_stats import router as admin_stats_router
-
 STATS = "/api/admin/stats/daily"
 SESSION = "/api/admin/session"
 REGISTER = "/api/auth/register"
@@ -37,9 +34,7 @@ ZERO_BY_STATUS = {
 
 @pytest.fixture
 def client(app: FastAPI) -> Iterator[TestClient]:
-    # `app.py` chưa wire router admin (ticket 06); test gắn router vào app của fixture.
-    app.include_router(admin_session_router)
-    app.include_router(admin_stats_router)
+    # Router admin đã wire trong `create_app` (ticket 06).
     with TestClient(app, client=("127.0.0.1", 50000), headers={"Origin": "http://localhost:5173"}) as test_client:
         yield test_client
 
