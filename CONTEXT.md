@@ -179,6 +179,21 @@ uv run pytest                    # mặc định -m "not model_gate" (17 passed,
 uv run pytest -m model_gate      # cổng cosine >= 0.995 trên model FP32 thật vs corpus_v2/embeddings/chunks.npy
 ```
 
+**Stack dev một lệnh + E2E thật (P6)** — chi tiết cổng/reset DB/model ở [deploy/README.md](deploy/README.md):
+
+```bash
+deploy/dev-stack.sh up        # PG + migration + embedding + backend + 2 Vite; chờ cả 5 healthy (idempotent theo PID)
+deploy/dev-stack.sh status    # bảng 5 service: PID, địa chỉ, health ok/down
+deploy/dev-stack.sh logs [backend|embedding|chat|admin|postgres]   # tail -f log trong .dev-stack/logs/
+deploy/dev-stack.sh down      # dừng tiến trình host (PostgreSQL giữ chạy; thêm --with-db để dừng luôn)
+
+cd backend && uv run python ../deploy/e2e/run_e2e.py            # E2E thật: guest/tài khoản/quản trị, không mock
+cd backend && uv run python ../deploy/e2e/run_e2e.py --max-paid-turns 3 --keep-db --base-url http://127.0.0.1:18020
+```
+
+- **Yêu cầu trước khi `up`**: tệp `.env` ở gốc repo (thiếu thì dừng ngay, không đoán giá trị) và ONNX model cho embedding-service — đặt `EMBEDDING_MODEL_DIR`, hoặc để HF cache cục bộ, hoặc cache mặc định của repo `~/.cache/vn-traffic-law-assistant/vietnamese_embedding` (script tự tìm ba nơi này, **không cần sửa `.env`**); chưa có model thì tải bằng `cd embedding-service && uv run fetch-model …` theo [deploy/README.md](deploy/README.md). PID + log nằm trong `.dev-stack/` (gitignored), script không in giá trị `.env`.
+- **E2E** (`deploy/e2e/run_e2e.py`, cờ `--max-paid-turns` mặc định `3`, `--keep-db`, `--base-url` mặc định `http://127.0.0.1:18020`): cần `dev-stack.sh up` trước (dùng embedding-service thật `:8002`). Bộ chạy tự tạo DB nháp `traffic_law_e2e_p6` từ admin DSN suy ra từ `DATABASE_URL`, chạy `alembic upgrade head` + `uv run load-corpus --force`, khởi động backend riêng trên cổng E2E với `DATABASE_URL` trỏ DB nháp và `BOOTSTRAP_SUPER_ADMIN_*` riêng cho tiến trình đó; cuối cùng dừng backend và DROP DB nháp (trừ `--keep-db`). DB dev `traffic_law` không bị đụng tới (bộ chạy đếm `traces` trước/sau). Lượt trả phí = trace có `detail.analyzer` hoặc `detail.generations` khác rỗng; vượt trần `--max-paid-turns` thì FAIL. Các bước không cần trích dẫn dùng câu hỏi > 500 ký tự (`refusal`, miễn phí). Exit `0` chỉ khi mọi bước PASS; report JSON ghi `.dev-stack/e2e-report.json`.
+
 Quy ước kiểm thử và cấu hình theo [ADR-0009](docs/adr/0009-backend-v1-foundations.md):
 - **Test PostgreSQL**: dùng image `pgvector/pgvector:0.8.7-pg17` (`deploy/docker-compose.dev.yml`); fixture phiên tạo DB sạch từ `TEST_DATABASE_URL` → `alembic upgrade head` → drop khi xong; thiếu `TEST_DATABASE_URL` phải báo lỗi (không `skip`).
 - **Test provider ngoài (3 lớp)**: (1) Port `Protocol` (`DecisionClient`, `LLMClient`, `EmbeddingClient`) + bản Fake tất định tiêm qua `create_app(...)`; (2) test HTTP adapter bằng `respx` với fixture đã lọc bí mật ở `backend/tests/fixtures/openrouter/`; (3) `@pytest.mark.live` loại khỏi mặc định và CI.
