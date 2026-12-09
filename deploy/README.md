@@ -80,16 +80,20 @@ SHA-256 lúc khởi động. Artifact được tìm theo thứ tự:
 
 1. Thư mục `EMBEDDING_MODEL_DIR` trong `.env` (bố cục phẳng hoặc thư mục con `onnx/`, chứa đủ
    `model.onnx`, `model.onnx_data`, `tokenizer.json`);
-2. HF cache cục bộ (`~/.cache/huggingface`, hoặc `$HF_HOME`) nếu biến trên để trống.
+2. HF cache cục bộ (`~/.cache/huggingface`, hoặc `$HF_HOME`) nếu biến trên để trống;
+3. Cache mặc định của repo: `${XDG_CACHE_HOME:-$HOME/.cache}/vn-traffic-law-assistant/vietnamese_embedding`
+   (bố cục phẳng hoặc `onnx/`). Nếu đủ artifact ở đây, script tự dùng và báo một dòng cho biết
+   đường dẫn — **không cần sửa `.env`** (biến `EMBEDDING_MODEL_DIR` chỉ gắn cho lần chạy đó).
 
 Thiếu model thì `up` dừng ngay ở bước tiền kiểm và in lệnh tải — không treo chờ health.
-Tải model một lần bằng:
+Tải model một lần vào cache mặc định như sau (artifact nằm ở thư mục `onnx/` bên trong):
 
 ```bash
 cd embedding-service
-uv run fetch-model --dest <dir>   # artifact nằm ở <dir>/onnx/
-# rồi đặt trong .env ở gốc repo: EMBEDDING_MODEL_DIR=<dir>
+uv run fetch-model --dest "$HOME/.cache/vn-traffic-law-assistant/vietnamese_embedding"
 ```
+
+Tải ra thư mục khác thì đặt trong `.env` ở gốc repo: `EMBEDDING_MODEL_DIR=<dir>`.
 
 ## Reset DB dev
 

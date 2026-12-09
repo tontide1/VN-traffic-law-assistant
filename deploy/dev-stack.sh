@@ -127,7 +127,8 @@ http_ok() {
   curl -sf -o /dev/null --max-time 3 "$1"
 }
 
-# Tiền kiểm model ONNX: EMBEDDING_MODEL_DIR (phẳng hoặc onnx/) hoặc HF cache tại revision ghim.
+# Tiền kiểm model ONNX: EMBEDDING_MODEL_DIR (phẳng hoặc onnx/), HF cache tại revision ghim,
+# rồi cache mặc định của repo.
 # Có/không theo đúng cách embedding-service tự tìm (model_store._layouts), nhưng chỉ kiểm tồn tại;
 # dịch vụ vẫn tự kiểm SHA-256 lúc khởi động.
 check_model_available() {
@@ -146,7 +147,18 @@ check_model_available() {
   if compgen -G "$hf_root/*/onnx/model.onnx" >/dev/null; then
     return 0
   fi
-  die "chưa có ONNX model (EMBEDDING_MODEL_DIR rỗng và HF cache thiếu artifact onnx/); chạy (cd embedding-service && uv run fetch-model --dest <dir>) rồi đặt EMBEDDING_MODEL_DIR=<dir> trong .env (xem deploy/README.md)"
+  # Nhánh cuối: cache mặc định của repo; đủ artifact thì gắn vào EMBEDDING_MODEL_DIR cho lần chạy này.
+  local repo_cache="${XDG_CACHE_HOME:-$HOME/.cache}/vn-traffic-law-assistant/vietnamese_embedding"
+  local cache_ok=1
+  for f in model.onnx model.onnx_data tokenizer.json; do
+    [[ -f "$repo_cache/$f" || -f "$repo_cache/onnx/$f" ]] || cache_ok=0
+  done
+  if (( cache_ok )); then
+    export EMBEDDING_MODEL_DIR="$repo_cache"
+    log "dùng ONNX model từ cache mặc định của repo: $repo_cache"
+    return 0
+  fi
+  die "chưa có ONNX model (EMBEDDING_MODEL_DIR rỗng, HF cache thiếu artifact onnx/ và cache mặc định của repo không có artifact); chạy (cd embedding-service && uv run fetch-model --dest \"\$HOME/.cache/vn-traffic-law-assistant/vietnamese_embedding\") rồi đặt EMBEDDING_MODEL_DIR=<dir> trong .env nếu tải ra nơi khác (xem deploy/README.md)"
 }
 
 start_service() {
