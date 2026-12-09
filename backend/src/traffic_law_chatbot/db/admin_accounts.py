@@ -28,7 +28,7 @@ class AdminAccountNotFound(Exception):
 
 
 class AdminRoleForbidden(Exception):
-    """Thao tác cấp/thu super_admin do admin thường thực hiện; tầng API đổi thành 403."""
+    """Admin thường thao tác trên tài khoản super_admin; tầng API đổi thành 403."""
 
 
 class AdminAccountProtected(Exception):
@@ -69,12 +69,16 @@ class AdminAccountRepository:
             row = await cur.fetchone()
         return AdminAccount(**row) if row else None
 
-    async def set_locked(self, target_id: int, locked: bool) -> None:
+    async def set_locked(self, *, actor_id: int, actor_role: str, target_id: int, locked: bool) -> None:
         async with self._pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
             await self._lock_accounts(cur)
             target = await self._fetch_for_update(cur, target_id)
             if target is None:
                 raise AdminAccountNotFound
+            if target.role == "super_admin" and actor_role != "super_admin":
+                raise AdminRoleForbidden("Chỉ super_admin được thao tác trên tài khoản super_admin")
+            if locked and actor_id == target_id:
+                raise AdminAccountProtected("Không thể tự khoá tài khoản của chính mình")
             if locked and target.role == "super_admin" and await self._super_admin_count(cur) <= 1:
                 raise AdminAccountProtected("Không thể khoá super_admin cuối cùng")
             await cur.execute(
@@ -117,6 +121,7 @@ class AdminAccountRepository:
         target_id: int,
         password_hash: str,
         *,
+        actor_role: str,
         except_session_id: int | None = None,
     ) -> None:
         """Đặt mật khẩu tạm và thu hồi mọi phiên của tài khoản trong cùng transaction."""
@@ -124,6 +129,8 @@ class AdminAccountRepository:
             target = await self._fetch_for_update(cur, target_id)
             if target is None:
                 raise AdminAccountNotFound
+            if target.role == "super_admin" and actor_role != "super_admin":
+                raise AdminRoleForbidden("Chỉ super_admin được thao tác trên tài khoản super_admin")
             await cur.execute(
                 "UPDATE accounts SET password_hash = %s, updated_at = now() WHERE id = %s",
                 (password_hash, target_id),
@@ -143,12 +150,14 @@ class AdminAccountRepository:
                     (target_id, except_session_id),
                 )
 
-    async def delete(self, *, actor_id: int, target_id: int, purge_questions: bool) -> None:
+    async def delete(self, *, actor_id: int, actor_role: str, target_id: int, purge_questions: bool) -> None:
         async with self._pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
             await self._lock_accounts(cur)
             target = await self._fetch_for_update(cur, target_id)
             if target is None:
                 raise AdminAccountNotFound
+            if target.role == "super_admin" and actor_role != "super_admin":
+                raise AdminRoleForbidden("Chỉ super_admin được thao tác trên tài khoản super_admin")
             if actor_id == target_id:
                 raise AdminAccountProtected("Không thể xoá tài khoản của chính mình")
             if target.role == "super_admin" and await self._super_admin_count(cur) <= 1:
@@ -171,16 +180,21 @@ class AdminAccountRepository:
             await cur.execute("DELETE FROM accounts WHERE id = %s", (target_id,))
 
     async def has_super_admin(self) -> bool:
+        """Còn super_admin nào đăng nhập được (chưa khoá) không."""
         async with self._pool.connection() as conn, conn.cursor() as cur:
-            await cur.execute("SELECT EXISTS (SELECT 1 FROM accounts WHERE role = 'super_admin')")
+            await cur.execute("SELECT EXISTS (SELECT 1 FROM accounts WHERE role = 'super_admin' AND NOT locked)")
             row = await cur.fetchone()
         return bool(row and row[0])
 
     async def bootstrap_super_admin(self, *, email: str, password_hash: str) -> bool:
-        """Đảm bảo có super_admin đầu tiên; trả `True` khi vừa tạo mới/nâng quyền.
+        """Đảm bảo luôn có super_admin đăng nhập được; trả `True` khi vừa tạo mới/nâng quyền/mở khoá.
 
-        Đã có super_admin nào thì không làm gì. Tài khoản theo `email` đã tồn tại thì chỉ
-        nâng `role`, tuyệt đối không ghi đè `password_hash` hiện có.
+        Quyết định (vá review P5): "super_admin tồn tại" nghĩa là còn đăng nhập được
+        (`role = 'super_admin' AND NOT locked`). Khi mọi super_admin đều đang khoá,
+        bootstrap cứu hệ thống: tài khoản theo `email` đã tồn tại thì nâng `role` về
+        `super_admin` và mở khoá (`locked = false`), tuyệt đối không ghi đè
+        `password_hash` hiện có; chưa có tài khoản thì tạo mới như thường. Đã có
+        super_admin chưa khoá thì không làm gì.
         """
         normalized = normalize_email(email)
         async with self._pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
@@ -194,7 +208,10 @@ class AdminAccountRepository:
             existing = await cur.fetchone()
             if existing is not None:
                 await cur.execute(
-                    "UPDATE accounts SET role = 'super_admin', updated_at = now() WHERE id = %s",
+                    """
+                    UPDATE accounts SET role = 'super_admin', locked = false, updated_at = now()
+                    WHERE id = %s
+                    """,
                     (existing["id"],),
                 )
                 return True
@@ -219,6 +236,8 @@ class AdminAccountRepository:
 
     @staticmethod
     async def _super_admin_count(cur: AsyncCursor[dict[str, Any]]) -> int:
-        await cur.execute("SELECT count(*) AS total FROM accounts WHERE role = 'super_admin'")
+        # Chỉ đếm super_admin còn đăng nhập được: super_admin đã khoá không cứu được hệ thống
+        # khi super_admin hoạt động cuối cùng bị khoá/hạ/xoá.
+        await cur.execute("SELECT count(*) AS total FROM accounts WHERE role = 'super_admin' AND NOT locked")
         row = await cur.fetchone()
         return int(row["total"]) if row else 0

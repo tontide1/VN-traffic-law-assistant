@@ -384,3 +384,26 @@ def test_daily_stats_rejects_account_demoted_to_user(client: TestClient, test_da
     response = client.get(STATS)
     assert response.status_code == 403
     assert response.json()["detail"] == "Chỉ admin được truy cập"
+
+
+def test_daily_stats_p50_differs_from_p95(client: TestClient, test_database_url: str) -> None:
+    # Vòng 2: bộ mẫu lệch mạnh để p50 != p95 cho cả ngày lẫn totals; nếu hoán hai
+    # percentile thì test này vỡ. `percentile_cont` nội suy tuyến tính: p50 của
+    # [10, 20, 30, 40, 1000] là 30, p95 là 40 + 0.8 * (1000 - 40) = 808.
+    _make_admin(client, test_database_url)
+    for latency_ms in (10, 20, 30, 40, 1000):
+        _insert_trace(
+            test_database_url,
+            created_at=_ict(TODAY_ICT),
+            latency_ms=latency_ms,
+        )
+
+    response = client.get(STATS, params={"days": 1})
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    day = payload["days"][0]
+    assert day["turns"] == 5
+    assert day["latency_p50_ms"] == pytest.approx(30.0)
+    assert day["latency_p95_ms"] == pytest.approx(808.0)
+    assert payload["totals"]["latency_p50_ms"] == pytest.approx(30.0)
+    assert payload["totals"]["latency_p95_ms"] == pytest.approx(808.0)

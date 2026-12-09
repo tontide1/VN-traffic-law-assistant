@@ -22,7 +22,7 @@ from traffic_law_chatbot.db.app_settings import (
     resolve_openrouter_key,
 )
 from traffic_law_chatbot.providers.openrouter import OpenRouterDecisionClient, OpenRouterLLMClient
-from traffic_law_chatbot.security.settings_crypto import SettingsKeyNotConfigured, mask_key, seal
+from traffic_law_chatbot.security.settings_crypto import SettingsKeyNotConfigured, mask_key
 
 LOGGER = logging.getLogger(__name__)
 
@@ -157,19 +157,16 @@ async def save_openrouter_key(
     ):
         raise HTTPException(status_code=422, detail=INVALID_KEY_DETAIL)
     repository = AppSettingsRepository(state.db_pool)
-    current = await repository.get(OPENROUTER_API_KEY_SETTING)
-    version = (current.version + 1) if current else 1
     try:
-        ciphertext, nonce = seal(payload.key, version, settings)
+        saved = await repository.save_openrouter_key(
+            OPENROUTER_API_KEY_SETTING,
+            payload.key,
+            settings,
+            account.email,
+        )
     except SettingsKeyNotConfigured:
         raise HTTPException(status_code=409, detail=SETTINGS_NOT_READY_DETAIL) from None
-    saved = await repository.put(
-        OPENROUTER_API_KEY_SETTING,
-        ciphertext,
-        nonce,
-        version,
-        account.email,
-    )
+    # Chỉ dựng lại client sau khi transaction đã commit.
     _rebuild_openrouter_clients(request, payload.key)
     return KeySavedOut(
         configured=True,

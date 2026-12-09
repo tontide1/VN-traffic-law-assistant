@@ -12,7 +12,12 @@ from psycopg_pool import AsyncConnectionPool
 from pydantic import SecretStr
 
 from traffic_law_chatbot.config import Settings
-from traffic_law_chatbot.security.settings_crypto import SettingsKeyNotConfigured, open_, settings_ready
+from traffic_law_chatbot.security.settings_crypto import (
+    SettingsKeyNotConfigured,
+    open_,
+    seal,
+    settings_ready,
+)
 
 LOGGER = logging.getLogger(__name__)
 
@@ -51,16 +56,33 @@ class AppSettingsRepository:
             row = await cur.fetchone()
         return AppSettingRecord(**row) if row else None
 
-    async def put(
+    async def save_openrouter_key(
         self,
-        key: str,
-        ciphertext: bytes,
-        nonce: bytes,
-        version: int,
+        setting_key: str,
+        plaintext: str,
+        settings: Settings,
         updated_by: str | None,
     ) -> AppSettingRecord:
-        """Ghi đè khoá đã mã hoá ở `version` cho trước (caller tính `version` tăng dần)."""
+        """Mã hoá và lưu khoá trong MỘT transaction (vá race đọc-tăng version ở review P5).
+
+        Khoá dòng settings bằng `SELECT … FOR UPDATE` (kèm advisory lock vì lần ghi đầu
+        chưa có dòng để khoá), rồi mới tính `version` kế tiếp, niêm phong bằng AEAD với
+        AAD theo `version` đó và upsert. Transaction commit khi context thoát; caller
+        chỉ dựng lại client sau khi hàm này trả về. `SETTINGS_KEY` thiếu/không hợp lệ
+        ném `SettingsKeyNotConfigured` và không lưu gì.
+        """
         async with self._pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+            await cur.execute(
+                "SELECT pg_advisory_xact_lock(hashtext(%s))",
+                (f"app_settings:{setting_key}",),
+            )
+            await cur.execute(
+                f"SELECT {_COLUMNS} FROM settings WHERE key = %s FOR UPDATE",
+                (setting_key,),
+            )
+            current = await cur.fetchone()
+            version = (int(current["version"]) + 1) if current else 1
+            ciphertext, nonce = seal(plaintext, version, settings)
             await cur.execute(
                 """
                 INSERT INTO settings (key, ciphertext, nonce, version, updated_at, updated_by)
@@ -73,7 +95,7 @@ class AppSettingsRepository:
                     updated_by = EXCLUDED.updated_by
                 RETURNING """
                 + _COLUMNS,
-                (key, ciphertext, nonce, version, updated_by),
+                (setting_key, ciphertext, nonce, version, updated_by),
             )
             row = await cur.fetchone()
         if row is None:

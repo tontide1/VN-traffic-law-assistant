@@ -23,6 +23,8 @@ REGISTER = "/api/auth/register"
 LOGIN = "/api/auth/login"
 ME = "/api/auth/me"
 SUPER_EMAIL = "super@example.com"
+SUPER2_EMAIL = "super-2@example.com"
+TARGET_SUPER_EMAIL = "super-dich@example.com"
 ADMIN_EMAIL = "admin@example.com"
 ADMIN2_EMAIL = "admin2@example.com"
 TARGET_EMAIL = "nguoidung@example.com"
@@ -365,18 +367,98 @@ def test_cannot_demote_self(client: TestClient, test_database_url: str) -> None:
     assert _scalar(test_database_url, "SELECT role FROM accounts WHERE id = %s", (admin_id,)) == "admin"
 
 
-def test_last_super_admin_cannot_be_locked_or_deleted(client: TestClient, test_database_url: str) -> None:
-    super_id = _make_account(client, test_database_url, SUPER_EMAIL, "super_admin")
+def test_regular_admin_cannot_operate_on_super_admin(client: TestClient, test_database_url: str) -> None:
+    # Vòng 2 (blocker): admin thường không đặt mật khẩu/khoá/xoá được super_admin.
+    _make_account(client, test_database_url, SUPER_EMAIL, "super_admin")
+    target_id = _make_account(client, test_database_url, TARGET_SUPER_EMAIL, "super_admin")
     _make_account(client, test_database_url, ADMIN_EMAIL, "admin")
-    _admin_login(client, ADMIN_EMAIL)
+    before = _account_row(test_database_url, TARGET_SUPER_EMAIL)
+    assert before is not None
 
-    locked = client.post(f"{ACCOUNTS}/{super_id}/lock", json={"locked": True}, headers=WRITE_HEADERS)
-    assert locked.status_code == 409
+    _admin_login(client, ADMIN_EMAIL)
+    assert (
+        client.post(
+            f"{ACCOUNTS}/{target_id}/password", json={"password": NEW_PASSWORD}, headers=WRITE_HEADERS
+        ).status_code
+        == 403
+    )
+    assert client.post(f"{ACCOUNTS}/{target_id}/lock", json={"locked": True}, headers=WRITE_HEADERS).status_code == 403
+    assert client.delete(f"{ACCOUNTS}/{target_id}", headers=WRITE_HEADERS).status_code == 403
+
+    after = _account_row(test_database_url, TARGET_SUPER_EMAIL)
+    assert after is not None
+    assert after["password_hash"] == before["password_hash"]
+    assert after["locked"] is False
+
+    # super_admin tự thao tác trên super_admin khác thì được.
+    client.cookies.clear()
+    _admin_login(client, SUPER_EMAIL)
+    assert (
+        client.post(
+            f"{ACCOUNTS}/{target_id}/password", json={"password": NEW_PASSWORD}, headers=WRITE_HEADERS
+        ).status_code
+        == 200
+    )
+    assert client.post(f"{ACCOUNTS}/{target_id}/lock", json={"locked": True}, headers=WRITE_HEADERS).status_code == 200
+    assert client.post(f"{ACCOUNTS}/{target_id}/lock", json={"locked": False}, headers=WRITE_HEADERS).status_code == 200
+    assert client.delete(f"{ACCOUNTS}/{target_id}", headers=WRITE_HEADERS).status_code == 204
+    assert _account_row(test_database_url, TARGET_SUPER_EMAIL) is None
+
+
+def test_last_active_super_admin_cannot_be_demoted_or_deleted(client: TestClient, test_database_url: str) -> None:
+    # Vòng 2: super_admin đã khoá không tính là "còn hoạt động"; còn đúng một super chưa khoá
+    # thì super đó không bị hạ quyền/xoá (kể cả khi đích là super đã khoá) và không tự khoá mình.
+    super_id = _login_as_super(client, test_database_url)
+    second_id = _make_account(client, test_database_url, SUPER2_EMAIL, "super_admin")
+    _admin_login(client, SUPER_EMAIL)
+
+    assert client.post(f"{ACCOUNTS}/{second_id}/lock", json={"locked": True}, headers=WRITE_HEADERS).status_code == 200
+
+    demoted = client.post(f"{ACCOUNTS}/{second_id}/admin", json={"role": "admin"}, headers=WRITE_HEADERS)
+    assert demoted.status_code == 409
+    deleted = client.delete(f"{ACCOUNTS}/{second_id}", headers=WRITE_HEADERS)
+    assert deleted.status_code == 409
+
+    second = _account_row(test_database_url, SUPER2_EMAIL)
+    assert second is not None
+    assert second["role"] == "super_admin"
+    assert second["locked"] is True
+
+    self_locked = client.post(f"{ACCOUNTS}/{super_id}/lock", json={"locked": True}, headers=WRITE_HEADERS)
+    assert self_locked.status_code == 409
     assert _scalar(test_database_url, "SELECT locked FROM accounts WHERE id = %s", (super_id,)) is False
 
-    deleted = client.delete(f"{ACCOUNTS}/{super_id}", headers=WRITE_HEADERS)
-    assert deleted.status_code == 409
-    assert _account_row(test_database_url, SUPER_EMAIL) is not None
+
+def test_bootstrap_rescues_when_only_super_admin_is_locked(
+    client: TestClient,
+    test_database_url: str,
+    password_hasher: PasswordHasher,
+    rate_limiter: RateLimiter,
+    fake_clock: FakeClock,
+) -> None:
+    # Vòng 2: mọi super_admin đều khoá (trạng thái cũ/lỗi người vận hành) -> bootstrap mở khoá
+    # tài khoản theo BOOTSTRAP_*, giữ nguyên mật khẩu cũ thay vì nằm im như trước.
+    _make_account(client, test_database_url, EXISTING_SUPER_EMAIL, "super_admin")
+    before = _account_row(test_database_url, EXISTING_SUPER_EMAIL)
+    assert before is not None
+    _execute(test_database_url, "UPDATE accounts SET locked = true WHERE email = %s", (EXISTING_SUPER_EMAIL,))
+
+    with _bootstrap_client(
+        test_database_url, password_hasher, rate_limiter, fake_clock, EXISTING_SUPER_EMAIL, BOOT_PASSWORD
+    ) as boot_client:
+        rescued = _account_row(test_database_url, EXISTING_SUPER_EMAIL)
+        assert rescued is not None
+        assert rescued["role"] == "super_admin"
+        assert rescued["locked"] is False
+        assert rescued["password_hash"] == before["password_hash"]
+        assert (
+            boot_client.post(SESSION, json={"email": EXISTING_SUPER_EMAIL, "password": PASSWORD_VALUE}).status_code
+            == 200
+        )
+        assert (
+            boot_client.post(SESSION, json={"email": EXISTING_SUPER_EMAIL, "password": BOOT_PASSWORD}).status_code
+            == 401
+        )
 
 
 def test_cannot_delete_self_and_missing_accounts_return_404(client: TestClient, test_database_url: str) -> None:

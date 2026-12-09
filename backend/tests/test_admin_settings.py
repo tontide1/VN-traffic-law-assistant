@@ -6,9 +6,11 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
+from pathlib import Path
 
 import httpx
 import psycopg
@@ -32,6 +34,7 @@ KEY_PATH = "/api/admin/settings/openrouter-key"
 SESSION_PATH = "/api/admin/session"
 REGISTER_PATH = "/api/auth/register"
 CHAT_URL = "https://openrouter.ai/api/v1/chat/completions"
+GATE_URL = "https://openrouter.ai/api/alpha/decisions"
 ADMIN_EMAIL = "quantri@example.com"
 PASSWORD_VALUE = "matkhau123"
 SETTINGS_KEY = "test-settings-key-p5-04"
@@ -139,6 +142,7 @@ def test_put_then_get_masks_key_and_bumps_version(
         assert len(nonce) == 12
         assert DB_KEY.encode() not in bytes(ciphertext)
         assert updated_by == ADMIN_EMAIL
+        first_nonce = bytes(nonce)
 
         status = client.get(KEY_PATH)
         assert status.status_code == 200, status.text
@@ -158,6 +162,13 @@ def test_put_then_get_masks_key_and_bumps_version(
         assert second.json()["version"] == 2
         assert second.json()["masked"] == DB_KEY_2_MASKED
         assert client.get(KEY_PATH).json()["masked"] == DB_KEY_2_MASKED
+
+        # Mỗi PUT niêm phong lại với nonce ngẫu nhiên mới (kể cả khi version tăng nguyên tử).
+        with psycopg.connect(test_database_url) as conn:
+            second_nonce = bytes(
+                conn.execute("SELECT nonce FROM settings WHERE key = 'openrouter_api_key'").fetchone()[0]
+            )
+        assert second_nonce != first_nonce
 
 
 def test_missing_settings_key_get_reports_reason_and_put_409_without_storing(
@@ -214,6 +225,29 @@ def test_rotated_settings_key_decrypt_failed_falls_back_to_env(
         assert body["masked"] == expected_masked
         assert body["configured"] is (expected_source is not None)
         assert body["env_fallback"] is bool(env_key)
+        assert DB_KEY not in status.text
+
+
+def test_corrupted_stored_version_reports_decrypt_failed(
+    test_database_url: str, password_hasher: PasswordHasher, rate_limiter: RateLimiter, fake_clock: FakeClock
+) -> None:
+    # Vòng 2: `version` là một phần của AAD khi niêm phong; sửa cột này trong DB phải
+    # khiến GET báo decrypt_failed (không có env fallback ở đây) thay vì trả khoá sai.
+    with _make_client(test_database_url, password_hasher, rate_limiter, fake_clock) as (client, _app):
+        _login_admin(client, test_database_url)
+        assert _put_key(client, DB_KEY).status_code == 200
+
+        with psycopg.connect(test_database_url) as conn:
+            conn.execute("UPDATE settings SET version = version + 10 WHERE key = 'openrouter_api_key'")
+            conn.commit()
+
+        status = client.get(KEY_PATH)
+        assert status.status_code == 200, status.text
+        body = status.json()
+        assert body["decrypt_failed"] is True
+        assert body["configured"] is False
+        assert body["source"] is None
+        assert body["masked"] is None
         assert DB_KEY not in status.text
 
 
@@ -330,8 +364,29 @@ def test_put_rebuilds_app_owned_clients_only(
 
         assert app.state.llm_client is not old_llm
         assert app.state.decision_client is not old_decision
-        assert app.state.llm_client._headers()["Authorization"] == f"Bearer {DB_KEY}"
-        assert app.state.decision_client._settings.openrouter_api_key.get_secret_value() == DB_KEY
+
+        # Kiểm hành vi qua HTTP giả lập (không chạm thuộc tính private của client):
+        # hai client vừa dựng lại phải gửi khoá mới trong header Authorization.
+        gate_payload = json.loads(
+            (Path(__file__).parent / "fixtures" / "openrouter" / "jev-gate-choice-phap_luat.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        with respx.mock(assert_all_called=True) as router:
+            chat_route = router.post(CHAT_URL).mock(
+                return_value=httpx.Response(
+                    200,
+                    json={
+                        "choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}],
+                        "usage": {"prompt_tokens": 1, "completion_tokens": 1, "cost": 0.0},
+                    },
+                )
+            )
+            gate_route = router.post(GATE_URL).mock(return_value=httpx.Response(200, json=gate_payload))
+            asyncio.run(app.state.llm_client.complete([Message(role="user", content="mức phạt?")]))
+            asyncio.run(app.state.decision_client.classify_gate("mức phạt không đội mũ bảo hiểm?"))
+        assert chat_route.calls[0].request.headers["authorization"] == f"Bearer {DB_KEY}"
+        assert gate_route.calls[0].request.headers["authorization"] == f"Bearer {DB_KEY}"
 
     fake_llm = FakeLLMClient()
     fake_decision = FakeDecisionClient()

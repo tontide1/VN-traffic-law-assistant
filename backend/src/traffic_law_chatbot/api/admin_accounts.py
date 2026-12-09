@@ -94,9 +94,16 @@ async def set_locked(
     actor: Annotated[Account, Depends(require_admin_write)],
 ) -> dict[str, bool]:
     try:
-        await _repository(request).set_locked(account_id, payload.locked)
+        await _repository(request).set_locked(
+            actor_id=actor.id,
+            actor_role=actor.role,
+            target_id=account_id,
+            locked=payload.locked,
+        )
     except AdminAccountNotFound as exc:
         raise _not_found() from exc
+    except AdminRoleForbidden as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     except AdminAccountProtected as exc:
         raise HTTPException(status_code=409, detail=exc.detail) from exc
     return {"ok": True}
@@ -116,9 +123,16 @@ async def set_password(
     # Tự đặt mật khẩu cho mình thì giữ phiên admin hiện tại; đặt cho người khác thu hồi mọi phiên của họ.
     except_session_id = getattr(request.state, "session_id", None) if actor.id == account_id else None
     try:
-        await repository.set_password(account_id, password_hash, except_session_id=except_session_id)
+        await repository.set_password(
+            account_id,
+            password_hash,
+            actor_role=actor.role,
+            except_session_id=except_session_id,
+        )
     except AdminAccountNotFound as exc:
         raise _not_found() from exc
+    except AdminRoleForbidden as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     return {"ok": True}
 
 
@@ -155,11 +169,14 @@ async def delete_account(
     try:
         await _repository(request).delete(
             actor_id=actor.id,
+            actor_role=actor.role,
             target_id=account_id,
             purge_questions=purge_questions,
         )
     except AdminAccountNotFound as exc:
         raise _not_found() from exc
+    except AdminRoleForbidden as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     except AdminAccountProtected as exc:
         raise HTTPException(status_code=409, detail=exc.detail) from exc
     return Response(status_code=204)

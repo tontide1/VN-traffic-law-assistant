@@ -353,3 +353,19 @@ def test_require_admin_write_probe_enforces_csrf_origin_and_fresh_role(
     unauthenticated = client.post(PROBE_WRITE, headers=X_REQUESTED_WITH)
     assert unauthenticated.status_code == 401
     assert unauthenticated.json()["detail"] == "Chưa đăng nhập"
+
+
+def test_write_with_admin_cookie_but_no_origin_or_referer_returns_403(
+    client: TestClient, test_database_url: str
+) -> None:
+    # Vòng 2: cookie `tlc_admin` cũng là credential CSRF phải bảo vệ như `tlc_session`;
+    # trước đây chỉ kiểm cookie user nên request ghi thiếu Origin/Referer lọt qua.
+    _make_account(client, test_database_url, ADMIN_EMAIL, "admin")
+    assert _admin_login(client).status_code == 200
+
+    # Đối chứng: Origin hợp lệ mặc định của fixture thì qua được.
+    assert client.post(PROBE_WRITE, headers=X_REQUESTED_WITH).status_code == 200
+
+    rejected = client.post(PROBE_WRITE, headers={**X_REQUESTED_WITH, "Origin": "", "Referer": ""})
+    assert rejected.status_code == 403
+    assert rejected.json()["detail"] == "origin_khong_hop_le"

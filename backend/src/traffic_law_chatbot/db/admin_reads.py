@@ -226,6 +226,7 @@ class AdminReadsRepository:
                            FROM traces AS latest
                            WHERE latest.account_id = a.id
                              AND latest.created_at >= %s
+                             AND latest.created_at <= %s
                            ORDER BY latest.created_at DESC, latest.id DESC
                            LIMIT 1
                        ) AS last_status
@@ -233,10 +234,11 @@ class AdminReadsRepository:
                 LEFT JOIN traces AS t
                   ON t.account_id = a.id
                  AND t.created_at >= %s
+                 AND t.created_at <= %s
                 GROUP BY a.id, a.email
                 ORDER BY a.id
                 """,
-                (cutoff, cutoff),
+                (cutoff, now, cutoff, now),
             )
             rows = await cur.fetchall()
         return [
