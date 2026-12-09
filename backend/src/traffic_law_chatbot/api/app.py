@@ -20,7 +20,8 @@ from traffic_law_chatbot.api.documents import router as documents_router
 from traffic_law_chatbot.api.feedback import router as feedback_router
 from traffic_law_chatbot.api.turn_lease import PrincipalLimits
 from traffic_law_chatbot.config import PipelineConfig, Settings, load_pipeline_config
-from traffic_law_chatbot.db.accounts import AccountRepository
+from traffic_law_chatbot.db.accounts import AccountRepository, normalize_email
+from traffic_law_chatbot.db.admin_accounts import AdminAccountRepository
 from traffic_law_chatbot.db.budget import BUDGET_CLEANUP_INTERVAL_SECONDS, release_orphans
 from traffic_law_chatbot.db.conversations import ConversationRepository
 from traffic_law_chatbot.db.documents import DocumentRepository
@@ -70,10 +71,32 @@ async def _orphan_cleanup_loop(app: FastAPI) -> None:
             LOGGER.exception("dọn khoản đặt giữ ngân sách mồ côi thất bại")
 
 
+async def _bootstrap_super_admin(app: FastAPI) -> bool:
+    """Tạo super_admin đầu tiên từ env khi DB chưa có super_admin nào (P5-02).
+
+    Tài khoản theo email đã tồn tại thì chỉ nâng role, không ghi đè mật khẩu.
+    Không log email hay mật khẩu.
+    """
+    settings = app.state.settings
+    email = normalize_email(settings.bootstrap_super_admin_email)
+    password = settings.bootstrap_super_admin_password.get_secret_value()
+    if not email or not password:
+        return False
+    repository = AdminAccountRepository(app.state.db_pool)
+    if await repository.has_super_admin():
+        return False
+    password_hash = await app.state.password_hasher.hash_async(password)
+    return await repository.bootstrap_super_admin(email=email, password_hash=password_hash)
+
+
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     pool: AsyncConnectionPool = app.state.db_pool
     await pool.open()
+    try:
+        await _bootstrap_super_admin(app)
+    except Exception:
+        LOGGER.exception("tạo super_admin lúc khởi động thất bại")
 
     created_http = app.state.http_client is None
     if created_http:
