@@ -112,12 +112,14 @@ Chạy nhanh trước hoặc song song P1 để khoá rủi ro ngoại vi trư�
 
 **Xong khi**: Admin SPA chạy đầy đủ với backend thật; test phân quyền `super_admin`, mã hoá `SETTINGS_KEY`, CSRF admin và thống kê 30 ngày pass.
 
-- [ ] P5-01 Phiên quản trị riêng (`path=/api/admin`, TTL 8 giờ), trả `403` khi hạ quyền/mất quyền; kiểm `X-Requested-With: XMLHttpRequest` + `Origin`/`Referer` cho mọi lệnh ghi.
-- [ ] P5-02 Quản lý tài khoản: list, lock, đặt mật khẩu tạm, đổi role (hỗ trợ cả `is_admin` và `role`), xoá + `purge_questions=true` (xoá câu hỏi trong traces); bảo vệ `super_admin` cuối cùng + CLI/env bootstrap.
-- [ ] P5-03 Traces list/detail theo `status` (khớp `frontend/src/admin/lib/trace-detail.ts`), feedback list, usage 30 ngày theo tài khoản.
-- [ ] P5-04 Settings OpenRouter key: mã hoá AEAD (`AES-256-GCM`/`Fernet`) bằng `SETTINGS_KEY`, che khoá khi đọc, xử lý `decrypt_failed` + `env_fallback`, không log plaintext.
-- [ ] P5-05 `GET /api/admin/stats/daily?days=30`: đủ ngày lịch `Asia/Ho_Chi_Minh` (kể cả ngày 0 lượt), 6 trạng thái chuẩn, loại `error`/`budget` khỏi p50/p95, `totals` tính p50/p95 toàn kỳ.
-- [ ] P5-06 Bộ test bảo mật và thống kê cho P5.
+> **Đã kiểm chứng (2026-12-09, P5-06 khép P5)**: `cd backend && uv run ruff check && uv run pytest -q` với `TEST_DATABASE_URL` trỏ PostgreSQL thật (`traffic_law_test_p5_api`) → **340 passed**; `cd frontend && bun run test && bun run build` → **116 passed**, build Chat và Admin sạch, không sửa file frontend nào; `cd corpus_v2 && sha256sum -c MANIFEST.sha256` → **86/86**. Năm router `/api/admin/*` đã wire trong `create_app()`; khoá OpenRouter từ DB được phân giải ở lifespan trước khi dựng client. Provider được giả lập trong test, chưa chạy E2E thật (P6).
+
+- [x] P5-01 Phiên quản trị riêng (`path=/api/admin`, TTL 8 giờ), trả `403` khi hạ quyền/mất quyền; kiểm `X-Requested-With: XMLHttpRequest` + `Origin`/`Referer` cho mọi lệnh ghi.
+- [x] P5-02 Quản lý tài khoản: list, lock, đặt mật khẩu tạm, đổi role (hỗ trợ cả `is_admin` và `role`), xoá + `purge_questions=true` (xoá câu hỏi trong traces); bảo vệ `super_admin` cuối cùng + CLI/env bootstrap.
+- [x] P5-03 Traces list/detail theo `status` (khớp `frontend/src/admin/lib/trace-detail.ts`), feedback list, usage 30 ngày theo tài khoản.
+- [x] P5-04 Settings OpenRouter key: mã hoá AEAD (`AES-256-GCM`/`Fernet`) bằng `SETTINGS_KEY`, che khoá khi đọc, xử lý `decrypt_failed` + `env_fallback`, không log plaintext.
+- [x] P5-05 `GET /api/admin/stats/daily?days=30`: đủ ngày lịch `Asia/Ho_Chi_Minh` (kể cả ngày 0 lượt), 6 trạng thái chuẩn, loại `error`/`budget` khỏi p50/p95, `totals` tính p50/p95 toàn kỳ.
+- [x] P5-06 Bộ test bảo mật và thống kê cho P5.
 
 ---
 

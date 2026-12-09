@@ -59,6 +59,14 @@ def migration_database_url(test_database_url: str) -> Iterator[str]:
 
 
 @pytest.fixture(autouse=True)
+def _disable_bootstrap_super_admin(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`.env` nguồn có BOOTSTRAP_* khác rỗng: để trống để lifespan không tạo super_admin
+    trong DB test; test bootstrap tự truyền email/mật khẩu qua `Settings(...)`."""
+    monkeypatch.setenv("BOOTSTRAP_SUPER_ADMIN_EMAIL", "")
+    monkeypatch.setenv("BOOTSTRAP_SUPER_ADMIN_PASSWORD", "")
+
+
+@pytest.fixture(autouse=True)
 def clean_app_tables(test_database_url: str) -> None:
     """Mỗi test bắt đầu với bảng nghiệp vụ rỗng; bảng corpus/documents do fixture riêng quản lý."""
     with psycopg.connect(test_database_url) as conn:
@@ -160,7 +168,11 @@ def app(
     fake_clock: FakeClock,
 ) -> FastAPI:
     return create_app(
-        settings=Settings(database_url=test_database_url),
+        settings=Settings(
+            database_url=test_database_url,
+            bootstrap_super_admin_email="",
+            bootstrap_super_admin_password="",
+        ),
         password_hasher=password_hasher,
         rate_limiter=rate_limiter,
         clock=fake_clock,

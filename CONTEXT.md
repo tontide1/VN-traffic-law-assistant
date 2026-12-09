@@ -1,6 +1,6 @@
 # Ngữ cảnh vận hành và hợp đồng dự án
 
-Tài liệu tham chiếu vận hành cho AI agent: trạng thái repo, bản đồ monorepo, lưu ý dữ liệu `corpus_v2`, hợp đồng HTTP/SSE mà `frontend/` đang tiêu thụ, và lệnh chạy chuẩn. Cập nhật lần cuối: 2026-12-06.
+Tài liệu tham chiếu vận hành cho AI agent: trạng thái repo, bản đồ monorepo, lưu ý dữ liệu `corpus_v2`, hợp đồng HTTP/SSE mà `frontend/` đang tiêu thụ, và lệnh chạy chuẩn. Cập nhật lần cuối: 2026-12-09.
 
 - Thiết kế hai làn, bất biến hệ thống và danh sách 9 ADR: xem [ARCHITECTURE.md](ARCHITECTURE.md) và [docs/adr/](docs/adr/).
 - Từ điển thuật ngữ miền: xem [GLOSSARY.md](GLOSSARY.md).
@@ -14,7 +14,7 @@ Tài liệu tham chiếu vận hành cho AI agent: trạng thái repo, bản đ�
 | Sơ đồ pipeline | `RAG-PIPELINE.svg`, `RAG-PIPELINE.png` | Hoàn chỉnh (đã khớp pgvector / ONNX CPU / kiểm trích dẫn phân tầng) |
 | Corpus đóng băng | `corpus_v2/` | Hoàn chỉnh, xác minh bằng `MANIFEST.sha256` (chỉ đọc) |
 | Frontend Chat + Admin SPA | `frontend/` | Hoàn chỉnh, 21 tệp / 116 test pass, build pass |
-| Backend FastAPI + PG/pgvector + LangGraph | `backend/` (`traffic_law_chatbot`) | **P1–P4 đã kiểm chứng (M1/M2)**: migrations `0001–0006`, `/api/documents*`, RAG + `/api/chat` SSE, auth/phiên, quota, Budget Guard, lưu/replay hội thoại và feedback/báo lỗi trích dẫn. Khoá tài khoản qua admin và thu hồi phiên thuộc P5-02. |
+| Backend FastAPI + PG/pgvector + LangGraph | `backend/` (`traffic_law_chatbot`) | **P1–P5 đã kiểm chứng (M1–M3)**: migrations `0001–0006`, `/api/documents*`, RAG + `/api/chat` SSE, auth/phiên, quota, Budget Guard, lưu/replay hội thoại, feedback/báo lỗi trích dẫn và API quản trị `/api/admin/*` (phiên admin, tài khoản, traces/feedback/usage, khoá OpenRouter mã hoá, thống kê 30 ngày). |
 | Dịch vụ embedding ONNX CPU | `embedding-service/` | Hoàn chỉnh (P2: FastAPI `/healthz` + `/v1/embeddings`, CLI `fetch-model`, ONNX CPU FP32 rev `dea33aa1`, `17` unit/API test + cổng `cosine >= 0.995` pass) |
 | Triển khai (compose, nginx) | `deploy/` | Đã có `docker-compose.dev.yml` (PG/pgvector `:5433`); compose + nginx sản phẩm ở P8 |
 | Golden set 100 câu & eval harness | `backend/eval/` | **Chưa khởi tạo (P7)** |
@@ -92,13 +92,25 @@ Chỉ mục tệp hợp đồng gốc phía client (đọc trực tiếp tệp t
 - `GET /api/conversations/{id}` trả `[{question, payload:{events}}]` để replay; id không thuộc account → `404`. Lượt của user đăng nhập lấy 6 lượt trước từ PostgreSQL và **bỏ qua** `history` client; `done.conversation_id` xuất hiện ở mọi lượt của user, guest không có.
 - `POST /api/feedback` upsert theo `trace_id` (`204`); `POST /api/citation-reports` trùng `(trace_id, chunk_id, reason)` → `409`; cả hai kiểm quyền sở hữu trace (account hoặc IP hash của guest).
 
-**Quản trị** (cookie riêng `path=/api/admin`, TTL 8 giờ; chi tiết ở [ADR-0008](docs/adr/0008-auth-security-and-budget-reservation.md))
-- `POST/GET/DELETE /api/admin/session`
-- `GET /api/admin/accounts`, `POST /api/admin/accounts/{id}/{lock,password,admin}`, `DELETE /api/admin/accounts/{id}?purge_questions=`
-- `GET /api/admin/traces`, `GET /api/admin/traces/{id}`, `GET /api/admin/feedback`
-- `GET /api/admin/usage`
-- `GET/PUT /api/admin/settings/openrouter-key`
-- `GET /api/admin/stats/daily?days=30` (30 ngày lịch theo `Asia/Ho_Chi_Minh`, loại `error`/`budget` khỏi p50/p95, `totals` tính p50/p95 trên toàn kỳ)
+**Quản trị** (cookie riêng `tlc_admin`, `path=/api/admin`, TTL tuyệt đối 8 giờ; role kiểm lại từ DB ở mọi request; chi tiết ở [ADR-0008](docs/adr/0008-auth-security-and-budget-reservation.md)). Mọi lệnh ghi khác `POST /session` bắt buộc `X-Requested-With: XMLHttpRequest` + `Origin`/`Referer` hợp lệ (thiếu ⇒ `403`); payload lỗi luôn `{"detail": <str>}`.
+
+| Method & path | Quyền | Trả về / mã lỗi chính |
+|---|---|---|
+| `POST /api/admin/session` `{email, password}` | Công khai (chỉ `Origin`) | `200 {email, is_admin: true, role}` + `Set-Cookie: tlc_admin`; `401` sai thông tin; `403` không phải admin hoặc `locked`; `429 {detail, code: "qua_nhieu_yeu_cau"}` dùng chung limiter đăng nhập |
+| `GET /api/admin/session` | Phiên admin | `200 {email, is_admin: true, role}`; `401` chưa đăng nhập; `403` role đã bị hạ hoặc tài khoản `locked` |
+| `DELETE /api/admin/session` | Mọi phiên (idempotent) | `204` kể cả khi chưa đăng nhập; vẫn đòi `X-Requested-With` |
+| `GET /api/admin/accounts` | Admin | Mảng trần `[{id, email, is_admin, role, locked, created_at}]` theo `id` |
+| `POST /api/admin/accounts/{id}/lock` `{locked}` | Admin + ghi | `200 {ok: true}`; `404`; `409` khoá `super_admin` cuối cùng |
+| `POST /api/admin/accounts/{id}/password` `{password}` (8–128) | Admin + ghi | `200 {ok: true}`; thu hồi mọi phiên của tài khoản đích (trừ phiên admin hiện tại khi tự đặt); `422`; `404` |
+| `POST /api/admin/accounts/{id}/admin` `{is_admin}` hoặc `{role}` | Admin + ghi; cấp/thu `super_admin` chỉ `super_admin` | `200 {ok: true}` (`role` thắng khi có cả hai); `403` vượt quyền role; `409` tự hạ quyền/`super_admin` cuối cùng; `404`; `422` |
+| `DELETE /api/admin/accounts/{id}?purge_questions=true\|false` | Admin + ghi | `204`; `purge_questions` xoá câu hỏi trong traces/turns và đặt `conversations.title` trước khi xoá account; `409` tự xoá/`super_admin` cuối cùng; `404` |
+| `GET /api/admin/traces?limit=50&offset=0&status=` | Admin | Mảng trần `[{id, created_at, account_id, status, intent, degraded, cost_usd, latency_ms, cau_hoi}]`; `limit` clamp 1..200, `offset >= 0`; `status` lạ ⇒ `400` |
+| `GET /api/admin/traces/{id}` | Admin | `{id, created_at, status, cost_usd, latency_ms, detail}`; `404` khi không có |
+| `GET /api/admin/feedback?limit=50&offset=0` | Admin | Mảng trần UNION `feedback` (`kind="rating"`) + `citation_reports` (`kind="citation"`), mới nhất trước; `address` luôn `null` |
+| `GET /api/admin/usage` | Admin | Mảng trần 30 ngày lịch theo `APP_TIMEZONE`: mọi account một dòng `{account_id, email, turns, cost_usd, last_active_at, last_status}` kể cả 0 lượt |
+| `GET /api/admin/settings/openrouter-key` | Admin | `KeyStatus` (chỉ bản che): `{configured, masked, source, version, updated_at, updated_by, env_fallback, settings_ready, reason, decrypt_failed, jev}` |
+| `PUT /api/admin/settings/openrouter-key` `{key}` | Chỉ `super_admin` + ghi | `200 {configured: true, masked, version, updated_at}`; `403` admin thường; `409` thiếu/`SETTINGS_KEY` không hợp lệ (không lưu plaintext); `422` khoá sai định dạng (`sk-or-`, ≥ 20 ký tự); dựng lại client khi app tự tạo chúng |
+| `GET /api/admin/stats/daily?days=30` | Admin | `{days: DayStats[], totals: TotalStats}`; `days` clamp 1..90 theo lịch `Asia/Ho_Chi_Minh`, loại `error`/`budget` khỏi p50/p95, `totals` là percentile toàn kỳ |
 
 **Quy ước mã lỗi và bảo mật wire-level**
 - `401` hết phiên; `403` thiếu quyền / mất quyền admin / thiếu CSRF; `409` báo lỗi trích dẫn trùng; `422` dữ liệu sai.
