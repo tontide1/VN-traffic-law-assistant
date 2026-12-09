@@ -21,8 +21,8 @@ Không ghi bí mật, khoá API, nội dung `.env`.
 - Chống nhiễu bootstrap trong `backend/tests/conftest.py`: fixture autouse `_disable_bootstrap_super_admin` để trống `BOOTSTRAP_SUPER_ADMIN_EMAIL/PASSWORD` và fixture `app` truyền tường minh `bootstrap_*=""`; bỏ fixture `app` ghi đè cục bộ trong `test_admin_accounts.py` và mọi `include_router` thủ công trong 5 file `test_admin_*.py` (chỉ còn route probe dùng thử ở `test_admin_session.py`) để test chạy qua `create_app` thật.
 - Tài liệu: `ROADMAP.md` tick P5-01..P5-06 kèm dòng đã kiểm chứng; `CONTEXT.md` thêm bảng 15 endpoint `/api/admin/*` (method, quyền, mã lỗi chính) và cập nhật trạng thái P1–P5. Không sửa `frontend/`, `corpus_v2/`, không tạo migration mới.
 - Kiểm chứng (2026-12-09): `cd backend && uv run ruff check && uv run pytest -q` trên PostgreSQL thật (`traffic_law_test_p5_api`) → **340 passed**; `cd frontend && bun run test && bun run build` → **116 passed**, build Chat + Admin sạch (`git status frontend/` rỗng); `cd corpus_v2 && sha256sum -c MANIFEST.sha256` → **86/86**. Đối chiếu 100% 15 endpoint/khoá payload với `frontend/src/admin/lib/{session,admin,stats}.ts` khớp, kể cả `trace-detail.ts` đọc nguyên `detail` JSONB. Endpoint đọc với `limit=0`/`offset=-1`/`status=rac` được bao bởi test hiện có (clamp/`400`, không `500`).
-- Còn lại: **P6 E2E thật** (Admin SPA với backend thật, OpenRouter/embedding thật) và P7/P8. Chưa push/PR.
-- Trạng thái git: nhánh `p5-admin-api`; commit code `a1e42a0` + commit tài liệu ngay sau; chưa push.
+- Còn lại: **P6 E2E thật** (Admin SPA với backend thật, OpenRouter/embedding thật) và P7/P8.
+- Trạng thái git: nhánh `p5-admin-api` đã push; PR #5 (`feat(p5): open admin API for sessions, accounts, settings and statistics`) đang mở, chưa merge.
 
 ## Phiên 2026-12-09 (P4/T02–T05, khép M2)
 
