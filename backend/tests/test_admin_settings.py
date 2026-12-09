@@ -86,11 +86,11 @@ def _make_client(
         yield test_client, app
 
 
-def _login_admin(client: TestClient, test_database_url: str) -> None:
+def _login_admin(client: TestClient, test_database_url: str, role: str = "super_admin") -> None:
     response = client.post(REGISTER_PATH, json={"email": ADMIN_EMAIL, "password": PASSWORD_VALUE})
     assert response.status_code == 200, response.text
     with psycopg.connect(test_database_url) as conn:
-        conn.execute("UPDATE accounts SET role = 'admin' WHERE email = %s", (ADMIN_EMAIL,))
+        conn.execute("UPDATE accounts SET role = %s WHERE email = %s", (role, ADMIN_EMAIL))
         conn.commit()
     client.cookies.clear()
     response = client.post(SESSION_PATH, json={"email": ADMIN_EMAIL, "password": PASSWORD_VALUE})
@@ -263,6 +263,28 @@ def test_put_requires_csrf_header_and_admin_role(
         client.cookies.clear()
         assert _put_key(client, DB_KEY).status_code == 401
         assert client.get(KEY_PATH).status_code == 401
+
+
+def test_put_key_requires_super_admin_role(
+    test_database_url: str, password_hasher: PasswordHasher, rate_limiter: RateLimiter, fake_clock: FakeClock
+) -> None:
+    with _make_client(test_database_url, password_hasher, rate_limiter, fake_clock) as (client, _app):
+        _login_admin(client, test_database_url, role="admin")
+
+        # Đọc trạng thái khoá vẫn mở cho admin thường; chỉ xoay khoá mới bị chặn.
+        assert client.get(KEY_PATH).status_code == 200
+        rejected = _put_key(client, DB_KEY)
+        assert rejected.status_code == 403, rejected.text
+        assert rejected.json()["detail"] == "Chỉ super_admin mới có quyền thay đổi khoá OpenRouter"
+        assert _settings_count(test_database_url) == 0
+
+        with psycopg.connect(test_database_url) as conn:
+            conn.execute("UPDATE accounts SET role = 'super_admin'")
+            conn.commit()
+        allowed = _put_key(client, DB_KEY)
+        assert allowed.status_code == 200, allowed.text
+        assert allowed.json()["version"] == 1
+        assert _settings_count(test_database_url) == 1
 
 
 @pytest.mark.parametrize(

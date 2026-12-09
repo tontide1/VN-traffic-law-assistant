@@ -28,6 +28,7 @@ LOGGER = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
+SUPER_ADMIN_REQUIRED_DETAIL = "Chỉ super_admin mới có quyền thay đổi khoá OpenRouter"
 SETTINGS_NOT_READY_DETAIL = "Chưa cấu hình SETTINGS_KEY nên không thể lưu khoá OpenRouter."
 SETTINGS_NOT_READY_REASON = "Thiếu SETTINGS_KEY nên chưa thể lưu khoá OpenRouter."
 SETTINGS_NOT_READY_DECRYPT_REASON = "Thiếu SETTINGS_KEY nên không giải mã được khoá OpenRouter đã lưu."
@@ -144,6 +145,9 @@ async def save_openrouter_key(
     request: Request,
     account: Annotated[Account, Depends(require_admin_write)],
 ) -> KeySavedOut:
+    # Xoay khoá OpenRouter là thao tác toàn cục: chỉ super_admin (spec §2.4, UI SettingsTab).
+    if account.role != "super_admin":
+        raise HTTPException(status_code=403, detail=SUPER_ADMIN_REQUIRED_DETAIL)
     state = request.app.state
     settings: Settings = state.settings
     if (
