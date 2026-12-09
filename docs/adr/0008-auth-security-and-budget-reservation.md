@@ -32,4 +32,9 @@ Các điểm dưới đây cụ thể hoá ADR này cho P4; không thay đổi q
 - **Feedback & citation report**: feedback upsert theo `trace_id` (đổi rating được, `204`); citation report trùng `(trace_id, chunk_id, reason)` → `409`, `chunk_id` phải tồn tại trong `chunks` (sai → `422`). Cả hai ràng buộc quyền sở hữu: trace của account phải đúng account, trace guest phải khớp `client_ip_hash` hiện tại; trace không tồn tại → `404`; rate limit 30 lượt/10 phút/principal.
 - **Tìm kiếm hội thoại**: migration `0005` thêm cột `turns.answer_text`, GIN `fold_vietnamese(question|answer_text)` và `budget_reservations.actual_usd`; ưu tiên khớp `title > question > answer`, trả `trace_id` của lượt khớp mới nhất, escape `%`/`_`/`\`, chuẩn hoá NFC khi lưu. `conversation_id` không thuộc account bị coi như không có (tạo hội thoại mới), không trả `403` để không lộ tồn tại.
 
+## Bổ sung khi triển khai P5 / M3 (2026-12-09)
+
+- **Route admin đã mở**: năm router `/api/admin/*` (phiên admin `tlc_admin`, tài khoản, traces/feedback/usage, settings khoá OpenRouter, thống kê 30 ngày) đã wire trong `create_app()`; câu “chưa mở route admin” ở mục bổ sung P4 chỉ còn đúng tại thời điểm 2026-12-06. Quyết định gốc không đổi.
+- **Khoá tài khoản và phiên hiện hữu**: quản trị đặt `locked=true` (không xoá dòng session); phiên hiện hữu của tài khoản bị khoá bị chặn tức thì ở lớp phân giải phiên (`api/deps.py` trả 403 ở mỗi request) cho cả phiên user lẫn admin, và mở khoá khôi phục truy cập. Đổi mật khẩu (user tự đổi hoặc admin đặt lại) thu hồi thật các dòng session qua `revoke_all`, trừ phiên hiện tại khi tự đổi/đặt cho chính mình.
+
 Spec/ticket triển khai: `.scratch/p4-auth-conversations/` (không commit).
