@@ -25,6 +25,9 @@ __pycache__/
 # Không gian làm việc tạm của AI agent
 .scratch/
 
+# Stack dev cục bộ (PID + log của deploy/dev-stack.sh)
+.dev-stack/
+
 # Hệ điều hành & trình soạn thảo
 .DS_Store
 Thumbs.db
