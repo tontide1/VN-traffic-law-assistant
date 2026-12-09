@@ -15,6 +15,14 @@ Không ghi bí mật, khoá API, nội dung `.env`.
 
 ---
 
+## Phiên 2026-12-09 (P6 review vòng 2, PR #6)
+
+- PR **#6** (`p6-integration` → `master`, base `db918a9`) đã tạo và push: 7 commit tới `279b9b8`. Review độc lập (`agy`, worktree `-p6-review`) vòng 1: **pass-with-findings**, 0 blocker, 2 major, 4 minor; vòng 2 sau bản vá: **pass**, 0 finding mới (`/home/tontide1/.herdr-orch/VN-traffic-law-assistant/task-pr6-review/review.md` và `review-round2.md`).
+- Bản vá `279b9b8` (`fix(p6): verify pidfile identity, sync PG port, and clean up failed up/E2E runs`) — chỉ `deploy/dev-stack.sh`, `deploy/e2e/run_e2e.py`, `deploy/README.md`, `ROADMAP.md`: (1) pidfile lưu `PID starttime` (`/proc/<pid>/stat` field 22), lệch/thiếu starttime ⇒ stale, xoá pidfile và không gửi signal (trước `KILL` xác minh lại) — chặn việc `down` giết nhầm process group khi PID bị tái sử dụng; (2) export `POSTGRES_PORT="$PG_PORT"` cho mọi lệnh compose để đổi cổng chỉ cần sửa `DATABASE_URL`; (3) trap `EXIT` dọn ngược `STARTED_SERVICES` khi `up` fail giữa đường; (4) `run_e2e.py` bắt `SIGTERM`/`SIGINT` → `SystemExit`/`KeyboardInterrupt` để `finally` dừng uvicorn `:18020` và DROP DB nháp; (5) từ chối khi DSN trỏ thẳng `traffic_law_e2e_p6` + đưa `password`/mật khẩu bootstrap vào `scrub()`; (6) `ROADMAP.md` ghi `cost_usd` là số đo dao động và giới hạn P6-05 ở method+path.
+- Kiểm chứng độc lập sau bản vá: pidfile 3 ca (chỉ số / starttime lệch / hợp lệ) — tiến trình lạ còn sống, pidfile bị xoá, `up/status/down` 5/5 sạch; `.env` tạm trỏ cổng 5434 ⇒ compose publish `127.0.0.1:5434->5432`, `.env` và PG khôi phục 5433; E2E thật nhiều lần đều **PASS 37/37**, `paid_turns=2/3`, `cost_usd` các lần: 0.000271 / 0.000376 / 0.000989 / 0.001177 / 0.001445 / 0.002171 (dao động theo token), DB dev `traces` 4→4, DB nháp DROP, `:18020` đóng; `ruff` sạch, **348 passed**, frontend **116 passed** + build OK, corpus **86/86**.
+- Còn lại: **merge PR #6** (chưa thực hiện, chờ chỉ đạo) rồi P7 Golden Set, P8/P9. Worktree tạm `-p6-api`, `-p6-fix`, `-p6-review` đã xoá; stack dev đã `down` (PostgreSQL giữ chạy ở 5433).
+- Trạng thái git: `p6-integration` = `279b9b8` đã push, sạch sau commit tài liệu này.
+
 ## Phiên 2026-12-09 (P6/T03, khép P6/M3)
 
 - Nhánh `p6-integration` (= `master`/`db918a9` + merge `p6-devstack` `455af26` + merge `p6-contract` `5ddd0e2`): ticket 03 tạo **`deploy/e2e/run_e2e.py`** (bộ chạy E2E thật, 37 bước) và cập nhật `ROADMAP.md` (tick P6-01..P6-05 + dòng đã kiểm chứng), `CONTEXT.md` (mục lệnh chạy stack dev + E2E + yêu cầu model ONNX). Không sửa `backend/src`, `frontend/`, `embedding-service/`, `corpus_v2/`, `deploy/dev-stack.sh`, `deploy/README.md`.
