@@ -13,7 +13,7 @@ Tài liệu tham chiếu: [AGENTS.md](AGENTS.md) · [ARCHITECTURE.md](ARCHITECTU
 | **M0 — Nền tảng** | P0 | Kiến trúc, 9 ADR, `corpus_v2`, Frontend Chat + Admin pass test/build (đã đạt) |
 | **M1 — Walking skeleton** | Spikes + P1 + P2 + P3 | Một câu hỏi đi hết pipeline RAG thật qua `/api/chat` SSE + kiểm trích dẫn (đã đạt) |
 | **M2 — Sản phẩm dùng được** | P4 | Auth, hội thoại lưu/replay, hạn mức, Budget Guard nguyên tử, feedback & báo lỗi (đã kiểm chứng trên nhánh P4) |
-| **M3 — Vận hành được** | P5 + P6 | Admin SPA chạy backend thật, E2E sạch không mock |
+| **M3 — Vận hành được** | P5 + P6 | Admin SPA chạy backend thật, E2E sạch không mock (đã kiểm chứng P6) |
 | **M4 — Phát hành** | P7 + P8 + P9 | Đạt ngưỡng Golden Set 100 câu (13 metrics + 0-tolerance bãi bỏ), Docker Compose + gia cố |
 
 ---
@@ -127,11 +127,13 @@ Chạy nhanh trước hoặc song song P1 để khoá rủi ro ngoại vi trư�
 
 **Xong khi**: Chạy đồng thời Chat + Admin + Backend + PostgreSQL + ONNX không mock; toàn bộ luồng E2E pass trên môi trường sạch; không còn endpoint frontend gọi mà backend thiếu.
 
-- [ ] P6-01 Script dev khởi động toàn bộ stack cục bộ (`deploy/` + `backend/` + `embedding-service/` + `frontend/`).
-- [ ] P6-02 E2E guest: hỏi → SSE đầy đủ → trích dẫn + tài liệu → feedback & citation report (`409` trùng).
-- [ ] P6-03 E2E tài khoản: đăng ký → hỏi nhiều lượt → tải lại & replay → tìm kiếm không dấu → đổi mật khẩu.
-- [ ] P6-04 E2E quản trị: đăng nhập admin → xem trace detail & biểu đồ 30 ngày → khoá tài khoản → đổi OpenRouter key.
-- [ ] P6-05 Đối chiếu 100% endpoint & kiểu payload với `frontend/src/`.
+> **Đã kiểm chứng (2026-12-09, P6 khép M3)**: `deploy/dev-stack.sh up` chạy hai lần idempotent (cùng PID, không tiến trình trùng) + `deploy/dev-stack.sh status` → **5/5 ok** (postgres :5433, embedding :8002, backend :8000, chat :5173, admin :58081; script tự tìm ONNX model ở cache `~/.cache/vn-traffic-law-assistant/vietnamese_embedding` khi `EMBEDDING_MODEL_DIR` trống). `cd backend && uv run python ../deploy/e2e/run_e2e.py` → **PASS 37/37 bước** trên stack thật (guest 6/6: SSE `analyzing→retrieving→evidence→generating→checking→answer→done` kèm `[n]` hợp lệ, feedback `204`, citation-report lần 2 `409`, `GET /api/documents/{doc_id}` `200`; tài khoản 12/12: đăng ký, 2 lượt qua `conversation_id`, replay khớp frame đã phát, tìm không dấu `khong doi mu bao hiem`, đổi mật khẩu thu hồi phiên cũ còn phiên hiện tại hợp lệ, login mật khẩu mới `200`/cũ `401`; quản trị 9/9: bootstrap `super_admin`, traces list/detail có `detail.ms`/`detail.chi_phi`, stats 30 ngày đủ 6 `by_status` và `turns` khớp tổng ngày, usage có tài khoản mới, khoá → login `403`, PUT khoá giả → `version=1` + `masked` đúng rồi xoá dòng `settings` → GET `version=0`/`source=env` (fallback khoá `.env`, không còn nguồn `db`); hạ tầng 9/9 + chi phí 1/1). Lượt trả phí **2/3** (lượt 2 của tài khoản dùng câu >500 ký tự → `refusal` miễn phí), **tổng `cost_usd` dao động theo token giữa các lần chạy (số đo một lần chạy, không phải hằng số; các lần đã đo: 0.001177 / 0.001445 / 0.002171 — lần chạy ghi ở đây là 0.002171)** đọc từ `traces` DB nháp; DB dev `traffic_law` không đổi (`traces` 4→4, kiểm độc lập sau chạy), DB nháp `traffic_law_e2e_p6` đã DROP (kiểm `pg_database` không còn) và cổng 18020 đã đóng. `cd backend && uv run ruff check ../deploy/e2e/run_e2e.py` sạch; `uv run ruff check && uv run pytest -q` → **348 passed** (gồm `test_api_contract.py` 3 passed: cả 29 cặp route backend `/api/*` đều có frontend gọi, allowlist rỗng — đối chiếu tự động này chỉ so method + path, không so kiểu payload; kiểu payload phủ bởi E2E/unit test); `cd frontend && bun run test && bun run build` → **116 passed**, build Chat + Admin sạch; `cd corpus_v2 && sha256sum -c MANIFEST.sha256` → **86/86**. Report JSON: `.dev-stack/e2e-report.json` (gitignored).
+
+- [x] P6-01 Script dev khởi động toàn bộ stack cục bộ (`deploy/` + `backend/` + `embedding-service/` + `frontend/`).
+- [x] P6-02 E2E guest: hỏi → SSE đầy đủ → trích dẫn + tài liệu → feedback & citation report (`409` trùng).
+- [x] P6-03 E2E tài khoản: đăng ký → hỏi nhiều lượt → tải lại & replay → tìm kiếm không dấu → đổi mật khẩu.
+- [x] P6-04 E2E quản trị: đăng nhập admin → xem trace detail & biểu đồ 30 ngày → khoá tài khoản → đổi OpenRouter key.
+- [x] P6-05 Đối chiếu 100% endpoint với `frontend/src/`: test tự động (`test_api_contract.py`) chỉ đối chiếu **method + path** (29 cặp, allowlist rỗng), **không** so kiểu payload — kiểu payload được kiểm qua E2E/unit test.
 
 ---
 
