@@ -1,9 +1,13 @@
-"""Đồ thị LangGraph, phát SSE ngay khi chạy và hạch toán `traces` hai pha (P3-01, P3-08).
+"""Đồ thị LangGraph, phát SSE ngay khi chạy và bàn giao số liệu lượt (P3-01, P3-08).
 
 Mỗi lượt dựng một `StateGraph` ngắn (`analyze -> retrieve_and_rerank -> legal_structure ->
 generate -> citation_check`) với closure mang theo provider, ngân sách thời gian và hàng đợi
 SSE. Node đẩy `SseFrame` vào queue ngay tại thời điểm phát; `stream_turn` chuyển queue thành
 async iterator để `StreamingResponse` không phải chờ cả đồ thị.
+
+P4 tách hẳn tầng lưu trữ: module này **không** mở DB để ghi `traces`/`turns` mà bàn giao
+`TurnRecorder` (kèm `events` đã phát) qua `on_finished` trong task nền shielded, để
+`api/chat.py` quyết toán ngân sách và lưu lượt.
 
 Quy ước quan trọng:
 
@@ -19,8 +23,9 @@ Quy ước quan trọng:
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from typing import Any
@@ -30,7 +35,6 @@ from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 
 from traffic_law_chatbot.config import MAX_EVIDENCE_COUNT, MAX_QUESTION_CHARS, PipelineConfig, Settings
-from traffic_law_chatbot.db.traces import TraceRepository
 from traffic_law_chatbot.db.vector import VectorStore
 from traffic_law_chatbot.pipeline.analyzer import QuestionTooLongError, analyze_question
 from traffic_law_chatbot.pipeline.citation_check import check_citations
@@ -67,6 +71,8 @@ from traffic_law_chatbot.providers.ports import (
 from traffic_law_chatbot.retrieval.hybrid import hybrid_retrieve
 from traffic_law_chatbot.retrieval.ports import DocumentSearch
 from traffic_law_chatbot.retrieval.structure import LegalStructureStep, StructureOutcome
+
+LOGGER = logging.getLogger(__name__)
 
 # Trần thời gian tĩnh của spec §4.4; giá trị chạy thực luôn là min(cấu hình, remaining - reserve).
 ANALYZER_CAP_SECONDS = 3.5
@@ -132,7 +138,6 @@ class TurnDependencies:
     llm_client: LLMClient
     embedding_client: EmbeddingClient
     alias_map: AliasMap
-    traces: TraceRepository
 
 
 @dataclass(frozen=True, slots=True)
@@ -256,6 +261,8 @@ class TurnRecorder:
     intent: str | None = None
     cost_unknown: bool = False
     total_ms: int | None = None
+    # Frame **đã phát** (append ngay trước `yield`), dùng lại làm replay của `turns.payload`.
+    events: list[tuple[SseEventName, dict[str, object]]] = field(default_factory=list)
 
     def remaining(self) -> float:
         return self.deadline_seconds - (self.clock() - self.started)
@@ -328,49 +335,39 @@ class TurnRecorder:
         return detail
 
 
-class _Finalizer:
-    """Ghi `finalize_trace` đúng một lần trong task nền shielded."""
+FinishedCallback = Callable[[TurnRecorder, str, str | None], Awaitable[None]]
+"""Bàn giao lượt cho tầng API: `callback(recorder, status, reason)`, gọi đúng một lần."""
 
-    def __init__(self, repository: TraceRepository, trace_id: int, recorder: TurnRecorder) -> None:
-        self._repository = repository
-        self._trace_id = trace_id
+
+class _Finalizer:
+    """Gọi callback bàn giao lượt đúng một lần trong task nền shielded."""
+
+    def __init__(self, on_finished: FinishedCallback | None, recorder: TurnRecorder) -> None:
+        self._on_finished = on_finished
         self._recorder = recorder
         self._scheduled = False
         self._task: asyncio.Task[None] | None = None
 
     def schedule(self, *, status: str, reason: str | None = None) -> None:
-        if self._scheduled:
+        if self._scheduled or self._on_finished is None:
             return
         self._scheduled = True
-        detail = self._recorder.build_detail()
-        if reason is not None:
-            detail["reason"] = reason
-        latency_ms = self._recorder.total_ms or self._recorder.elapsed_ms()
-        cost_usd = self._recorder.total_cost()
+        on_finished = self._on_finished
+        recorder = self._recorder
 
-        async def write() -> None:
-            await asyncio.shield(
-                self._repository.finalize_trace(
-                    self._trace_id,
-                    status=status,
-                    intent=self._recorder.intent,
-                    degraded=self._recorder.degraded,
-                    cost_usd=cost_usd,
-                    latency_ms=latency_ms,
-                    detail=detail,
-                )
-            )
+        async def run() -> None:
+            await asyncio.shield(on_finished(recorder, status, reason))
 
-        task = asyncio.create_task(write())
+        task = asyncio.create_task(run())
         self._task = task
         _BACKGROUND_TASKS.add(task)
         task.add_done_callback(_finish_background_task)
 
     async def wait(self) -> None:
-        """Chờ lần ghi trace hoàn tất khi stream kết thúc bình thường.
+        """Chờ lần bàn giao hoàn tất khi stream kết thúc bình thường.
 
-        Lỗi DB ở bước này không được phá hợp đồng SSE đã hoàn tất (`done` đã phát); chỉ nuốt
-        lỗi để không ném ra sau khi stream đóng.
+        Lỗi ở bước này không được phá hợp đồng SSE đã hoàn tất (`done` đã phát) nên chỉ nuốt;
+        lỗi đã được log ở `_finish_background_task`.
         """
         if self._task is not None:
             try:
@@ -383,9 +380,13 @@ class _Finalizer:
 
 def _finish_background_task(task: asyncio.Task[None]) -> None:
     _BACKGROUND_TASKS.discard(task)
-    if not task.cancelled():
-        # Lấy exception để asyncio không báo "Task exception was never retrieved".
-        task.exception()
+    if task.cancelled():
+        return
+    # Lấy exception để asyncio không báo "Task exception was never retrieved", đồng thời log
+    # để lỗi bàn giao lượt không biến mất khỏi log vận hành.
+    error = task.exception()
+    if error is not None:
+        LOGGER.error("bàn giao lượt trong task nền thất bại", exc_info=error)
 
 
 class _TurnRunner:
@@ -414,6 +415,19 @@ class _TurnRunner:
 
     def emit(self, event: SseEventName, data: dict[str, object]) -> None:
         self._emit_frame(SseFrame(event=event, data=data))
+
+    async def _billable[T](self, call: Callable[[], Awaitable[T]]) -> T:
+        """Gọi model có thể tính phí: huỷ/timeout/lỗi provider khi chưa nhận cost ⇒ unknown.
+
+        `total_cost()` vì thế là cận dưới; caller quyết toán `max(recorded, reserved)` thay vì
+        tin một con số 0 chưa chắc đúng. Việc không gọi model (truy hồi DB, citation check)
+        không đụng tới cờ này.
+        """
+        try:
+            return await call()
+        except (asyncio.CancelledError, TimeoutError, ProviderError):
+            self.recorder.cost_unknown = True
+            raise
 
     def _guards(self) -> tuple[DocumentGuard, ...]:
         return tuple(
@@ -469,20 +483,22 @@ class _TurnRunner:
         self.emit("analyzing", {})
         started = self.clock()
         try:
-            output = await analyze_question(
-                self.question,
-                history=self.context.history,
-                alias_map=self.deps.alias_map,
-                decision_client=self.deps.decision_client,
-                llm_client=self.deps.llm_client,
-                pipeline=self.deps.pipeline,
-                settings=self.deps.settings,
-                clock=self.clock,
-                timeout_seconds=self._step_timeout(
-                    ANALYZER_CAP_SECONDS,
-                    config_cap=self.deps.pipeline.analyzer.timeout_seconds,
-                ),
-                on_gate=self.recorder.add_gate,
+            output = await self._billable(
+                lambda: analyze_question(
+                    self.question,
+                    history=self.context.history,
+                    alias_map=self.deps.alias_map,
+                    decision_client=self.deps.decision_client,
+                    llm_client=self.deps.llm_client,
+                    pipeline=self.deps.pipeline,
+                    settings=self.deps.settings,
+                    clock=self.clock,
+                    timeout_seconds=self._step_timeout(
+                        ANALYZER_CAP_SECONDS,
+                        config_cap=self.deps.pipeline.analyzer.timeout_seconds,
+                    ),
+                    on_gate=self.recorder.add_gate,
+                )
             )
         except QuestionTooLongError:
             self.recorder.mark("analyzer", started)
@@ -592,10 +608,12 @@ class _TurnRunner:
                 # Provider tự áp `timeout` để `httpx` kịp ném lỗi và mở circuit breaker; trần
                 # ngoài chỉ là lưới an toàn cho Fake/implementation không tôn trọng tham số.
                 async with asyncio.timeout(rerank_timeout + 0.1):
-                    result = await self.deps.decision_client.rerank(
-                        self.question,
-                        rerank_candidates,
-                        timeout_seconds=rerank_timeout,
+                    result = await self._billable(
+                        lambda: self.deps.decision_client.rerank(
+                            self.question,
+                            rerank_candidates,
+                            timeout_seconds=rerank_timeout,
+                        )
                     )
             except Exception:
                 reasons.append(RERANK_DEGRADED_REASON)
@@ -702,28 +720,32 @@ class _TurnRunner:
         try:
             async with asyncio.timeout(timeout):
                 if retry and previous is not None:
-                    result = await self.deps.llm_client.complete(
-                        build_retry_messages(
-                            self.question,
-                            chunks,
-                            previous.normalized_text,
-                            previous_errors,
-                            documents=documents,
-                        ),
-                        model=self.deps.settings.generator_model,
-                        reasoning_effort=self.deps.pipeline.generator.reasoning_effort,
-                        max_tokens=GENERATOR_MAX_TOKENS,
-                        timeout_seconds=timeout,
+                    result = await self._billable(
+                        lambda: self.deps.llm_client.complete(
+                            build_retry_messages(
+                                self.question,
+                                chunks,
+                                previous.normalized_text,
+                                previous_errors,
+                                documents=documents,
+                            ),
+                            model=self.deps.settings.generator_model,
+                            reasoning_effort=self.deps.pipeline.generator.reasoning_effort,
+                            max_tokens=GENERATOR_MAX_TOKENS,
+                            timeout_seconds=timeout,
+                        )
                     )
                 else:
-                    result = await generate_answer(
-                        self.deps.llm_client,
-                        self.question,
-                        chunks,
-                        settings=self.deps.settings,
-                        pipeline=self.deps.pipeline,
-                        timeout_seconds=timeout,
-                        documents=documents,
+                    result = await self._billable(
+                        lambda: generate_answer(
+                            self.deps.llm_client,
+                            self.question,
+                            chunks,
+                            settings=self.deps.settings,
+                            pipeline=self.deps.pipeline,
+                            timeout_seconds=timeout,
+                            documents=documents,
+                        )
                     )
         except TimeoutError as exc:
             raise TurnError("timeout", MESSAGE_TIMEOUT) from exc
@@ -839,6 +861,13 @@ def _error_of(exc: BaseException) -> tuple[str, str]:
     return "loi_he_thong", MESSAGE_ERROR
 
 
+@dataclass
+class _TurnOutcome:
+    """Lý do lượt kết thúc (nếu có), chuyển cho callback `on_finished` cùng `status`."""
+
+    reason: str | None = None
+
+
 async def stream_turn(
     *,
     question: str,
@@ -846,11 +875,15 @@ async def stream_turn(
     dependencies: TurnDependencies,
     trace_id: int,
     clock: Callable[[], float] = time.monotonic,
+    on_finished: FinishedCallback | None = None,
 ) -> AsyncIterator[SseFrame]:
     """Chạy đồ thị và phát `SseFrame` ngay khi node đẩy vào queue.
 
-    Khi consumer đóng iterator (client ngắt SSE), task pipeline bị huỷ và trace vẫn được ghi
-    trong task nền shielded với `status="error"`, `detail.reason="client_cancelled"`.
+    `recorder.events` chỉ ghi frame **đã phát** (append ngay trước `yield`) nên replay không
+    chứa frame còn nằm trong queue lúc client ngắt. Sau khi consumer kết thúc,
+    `on_finished(recorder, status, reason)` chạy đúng một lần trong task nền shielded; lượt
+    hoàn tất bình thường (kể cả đóng ngay sau `done`) giữ nguyên kết quả cuối, còn ngắt giữa
+    lượt thì huỷ provider và bàn giao `error`/`client_cancelled`.
     """
     queue: asyncio.Queue[object] = asyncio.Queue()
     recorder = TurnRecorder(
@@ -866,38 +899,38 @@ async def stream_turn(
         emit=queue.put_nowait,
         clock=clock,
     )
-    finalizer = _Finalizer(dependencies.traces, trace_id, recorder)
-    task = asyncio.create_task(_execute(runner, recorder, finalizer, question, context, trace_id, queue))
+    finalizer = _Finalizer(on_finished, recorder)
+    outcome = _TurnOutcome()
+    task = asyncio.create_task(_execute(runner, recorder, outcome, question, context, trace_id, queue))
     done_seen = False
 
     try:
         while True:
             item = await queue.get()
-            if item is _END:
-                await finalizer.wait()
+            if not isinstance(item, SseFrame):
                 break
-            if isinstance(item, SseFrame) and item.event == "done":
+            recorder.events.append((item.event, item.data))
+            if item.event == "done":
                 done_seen = True
-            yield item  # type: ignore[misc]
+            yield item
     finally:
         # Consumer có thể đóng ngay sau frame `done` (frontend `break`); lúc đó lượt đã xong,
-        # phải chờ task tự ghi trace thay vì huỷ nhầm. Ngắt giữa lượt thì huỷ model ngay.
+        # phải chờ task tự kết thúc thay vì huỷ nhầm. Ngắt giữa lượt thì huỷ model ngay.
         if not task.done():
-            if done_seen:
-                with suppress(asyncio.CancelledError):
-                    await task
-            else:
+            if not done_seen:
                 task.cancel()
-                with suppress(asyncio.CancelledError):
-                    await task
+            with suppress(asyncio.CancelledError):
+                await task
+        if not done_seen:
+            recorder.status = "error"
+            outcome.reason = CLIENT_CANCELLED_REASON
+        finalizer.schedule(status=recorder.status, reason=outcome.reason)
         if done_seen:
             await finalizer.wait()
-        else:
-            finalizer.schedule(status="error", reason=CLIENT_CANCELLED_REASON)
 
 
 async def drain_background_tasks() -> None:
-    """Chờ mọi lần ghi `traces` nền xong trước khi đóng pool lúc shutdown."""
+    """Chờ mọi lần bàn giao lượt nền xong trước khi đóng pool lúc shutdown."""
     while _BACKGROUND_TASKS:
         await asyncio.gather(*tuple(_BACKGROUND_TASKS), return_exceptions=True)
 
@@ -905,13 +938,12 @@ async def drain_background_tasks() -> None:
 async def _execute(
     runner: _TurnRunner,
     recorder: TurnRecorder,
-    finalizer: _Finalizer,
+    outcome: _TurnOutcome,
     question: str,
     context: ChatContext,
     trace_id: int,
     queue: asyncio.Queue[object],
 ) -> None:
-    failure: tuple[str, str] | None = None
     try:
         if len(question) > MAX_QUESTION_CHARS:
             runner.emit("refusal", {"text": "", "status": "refusal", "reason": "vuot_tran_do_dai"})
@@ -932,23 +964,24 @@ async def _execute(
                 )
             if recorder.status not in TERMINAL_STATUSES:
                 recorder.status = "error"
-        queue.put_nowait(_done_frame(recorder.status, trace_id, context.conversation_id))
+        queue.put_nowait(done_frame(recorder.status, trace_id, context.conversation_id))
     except asyncio.CancelledError:
         recorder.status = "error"
-        failure = (CLIENT_CANCELLED_REASON, "client_cancelled")
+        outcome.reason = CLIENT_CANCELLED_REASON
         raise
     except Exception as exc:
-        failure = _error_of(exc)
+        reason, message = _error_of(exc)
+        outcome.reason = reason
         recorder.status = "error"
-        runner.emit("error", {"message": failure[1], "reason": failure[0]})
-        queue.put_nowait(_done_frame("error", trace_id, context.conversation_id))
+        runner.emit("error", {"message": message, "reason": reason})
+        queue.put_nowait(done_frame("error", trace_id, context.conversation_id))
     finally:
         recorder.total_ms = recorder.elapsed_ms()
-        finalizer.schedule(status=recorder.status, reason=failure[0] if failure else None)
         queue.put_nowait(_END)
 
 
-def _done_frame(status: str, trace_id: int, conversation_id: int | None) -> SseFrame:
+def done_frame(status: str, trace_id: int, conversation_id: int | None) -> SseFrame:
+    """Frame `done` cuối lượt; `conversation_id` chỉ xuất hiện khi lượt thuộc hội thoại."""
     data: dict[str, object] = {"status": status, "trace_id": trace_id}
     if conversation_id is not None:
         data["conversation_id"] = conversation_id

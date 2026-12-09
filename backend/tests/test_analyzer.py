@@ -89,6 +89,7 @@ def test_rewriter_timeout_falls_back_to_question() -> None:
         clock=_clock([0.0, 1.0]),
     )
     assert output.queries == ("Còn nếu chở người không đội mũ bảo hiểm thì bị phạt thế nào?",)
+    assert output.cost_unknown is True
 
 
 def test_rewriter_invalid_json_falls_back_to_question() -> None:
@@ -153,6 +154,7 @@ def test_rewriter_timeout_falls_back_to_original_question() -> None:
     assert output.queries == (LEGAL_QUESTION,)
     assert output.intent == "phap_luat"
     assert llm.calls  # đã thử Rewriter nhưng quá hạn thì fallback, không lỗi lượt
+    assert output.cost_unknown is True
 
 
 def test_question_over_limit_raises_before_any_model_call() -> None:

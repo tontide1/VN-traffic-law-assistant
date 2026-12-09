@@ -15,6 +15,13 @@ Không ghi bí mật, khoá API, nội dung `.env`.
 
 ---
 
+## Phiên 2026-12-09 (P4/T02–T05, khép M2)
+
+- `master` cục bộ tại `fa3e773` đã ghép T02–T04: quota và Budget Guard, hội thoại/tìm kiếm không dấu, feedback/báo lỗi trích dẫn. Nhánh `feat/p4-chat-integration` thêm T05: `api/chat.py` kiểm phiên/quota và đặt giữ ngân sách trước khi gọi model; `api/turn_lease.py` sở hữu slot và quyết toán → ghi trace → lưu lượt. `pipeline/graph.py` bàn giao các event đã phát để replay; lifespan dọn khoản đặt giữ mồ côi.
+- Review độc lập toàn diff P4 không có lỗi chặn. Đã vá hai finding: nhả khoá quota trước khi trả slot trên nhánh 429 và xoá cookie hỏng khi preflight trả 503 (`2370952`). Không đổi frontend, corpus hay schema trong PR này.
+- Kiểm chứng: backend `uv run ruff check` sạch và `uv run pytest -q` trên PostgreSQL thật → **276 passed**, 1 cảnh báo deprecation từ dependency; frontend `bun run test && bun run build` → **116 passed**, cả Chat và Admin build thành công; `sha256sum -c MANIFEST.sha256` → **86/86**. Model/provider được giả lập trong test, chưa chạy E2E với dịch vụ thật.
+- Tiếp theo: **P5 — API quản trị và thống kê**. Phần khoá tài khoản từ admin và thu hồi phiên nằm ở P5-02. T05 cùng T03/T04 được chuẩn bị trong một PR vào `master`; không đẩy hay merge trực tiếp nhánh `master`.
+
 ## Phiên 2026-12-06 (P4/T01 + vá review độc lập thiết kế P4)
 
 ### Đã làm

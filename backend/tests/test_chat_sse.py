@@ -664,14 +664,27 @@ def test_trace_repository_truncates_question_to_500(chat_database: str) -> None:
     assert row[3]["degraded_reasons"] == ["x"]
 
 
-class _RecordingTraceRepository:
-    def __init__(self) -> None:
-        self.finalized = asyncio.Event()
-        self.kwargs: dict[str, Any] | None = None
+class _RecordingFinished:
+    """Callback `on_finished` thay cho repository: thu lại recorder, status và reason."""
 
-    async def finalize_trace(self, trace_id: int, **kwargs: Any) -> None:
-        self.kwargs = {"trace_id": trace_id, **kwargs}
-        self.finalized.set()
+    def __init__(self) -> None:
+        self.finished = asyncio.Event()
+        self.recorder: graph_module.TurnRecorder | None = None
+        self.status: str | None = None
+        self.reason: str | None = None
+
+    async def __call__(self, recorder: graph_module.TurnRecorder, status: str, reason: str | None) -> None:
+        self.recorder = recorder
+        self.status = status
+        self.reason = reason
+        self.finished.set()
+
+    def detail(self) -> dict[str, Any]:
+        assert self.recorder is not None
+        detail = self.recorder.build_detail()
+        if self.reason is not None:
+            detail["reason"] = self.reason
+        return detail
 
 
 class _BlockingLLM:
@@ -687,13 +700,13 @@ class _BlockingLLM:
         return LLMResult(text=VALID_ANSWER)
 
 
-def test_closing_stream_cancels_model_and_finalizes_trace(chat_database: str) -> None:
-    async def run() -> tuple[bool, dict[str, Any] | None, list[str]]:
+def test_closing_stream_cancels_model_and_hands_over_the_turn(chat_database: str) -> None:
+    async def run() -> tuple[bool, _RecordingFinished, list[str]]:
         pool = AsyncConnectionPool(chat_database, min_size=1, max_size=2, open=False)
         await pool.open()
         try:
             llm = _BlockingLLM()
-            traces = _RecordingTraceRepository()
+            finished = _RecordingFinished()
             dependencies = TurnDependencies(
                 settings=Settings(database_url=chat_database),
                 pipeline=load_pipeline_config(),
@@ -704,13 +717,13 @@ def test_closing_stream_cancels_model_and_finalizes_trace(chat_database: str) ->
                 llm_client=llm,
                 embedding_client=FakeEmbeddingClient(),
                 alias_map=_ALIAS_MAP,
-                traces=traces,  # type: ignore[arg-type]
             )
             frames = stream_turn(
                 question=LEGAL_Q,
                 context=ChatContext(),
                 dependencies=dependencies,
                 trace_id=7,
+                on_finished=finished,
             )
             seen: list[str] = []
             async for frame in frames:
@@ -718,17 +731,20 @@ def test_closing_stream_cancels_model_and_finalizes_trace(chat_database: str) ->
                 if frame.event == "generating":
                     break
             await frames.aclose()
-            await asyncio.wait_for(traces.finalized.wait(), timeout=2.0)
-            return llm.cancelled, traces.kwargs, seen
+            await asyncio.wait_for(finished.finished.wait(), timeout=2.0)
+            return llm.cancelled, finished, seen
         finally:
             await pool.close()
 
-    cancelled, finalized, seen = asyncio.run(run())
+    cancelled, finished, seen = asyncio.run(run())
     assert seen[-1] == "generating"
     assert cancelled is True
-    assert finalized is not None
-    assert finalized["status"] == "error"
-    assert finalized["detail"]["reason"] == "client_cancelled"
+    assert finished.status == "error"
+    assert finished.reason == "client_cancelled"
+    assert finished.detail()["reason"] == "client_cancelled"
+    # Replay chỉ gồm frame đã phát: không có `done` còn nằm trong queue khi client ngắt.
+    assert finished.recorder is not None
+    assert [event for event, _ in finished.recorder.events] == seen
 
 
 def test_generator_timeout_skips_retry_reserve_when_retry_cannot_fit() -> None:
@@ -764,12 +780,19 @@ def test_unknown_conversation_id_falls_back_to_guest(chat_database: str) -> None
     assert row[0] is None
 
 
-def test_closing_stream_after_done_finalizes_the_answer_trace(chat_database: str) -> None:
-    async def run() -> tuple[dict[str, Any] | None, list[str]]:
+@pytest.mark.parametrize(
+    ("question", "last_event", "status", "reason"),
+    [(LEGAL_Q, "done", "answer", None), ("x" * 501, "refusal", "error", "client_cancelled")],
+    ids=["after-done", "before-queued-done"],
+)
+def test_closing_stream_finalizes_based_on_whether_done_was_yielded(
+    chat_database: str, question: str, last_event: str, status: str, reason: str | None
+) -> None:
+    async def run() -> tuple[_RecordingFinished, list[str]]:
         pool = AsyncConnectionPool(chat_database, min_size=1, max_size=2, open=False)
         await pool.open()
         try:
-            traces = _RecordingTraceRepository()
+            finished = _RecordingFinished()
             dependencies = TurnDependencies(
                 settings=Settings(database_url=chat_database),
                 pipeline=load_pipeline_config(),
@@ -780,30 +803,31 @@ def test_closing_stream_after_done_finalizes_the_answer_trace(chat_database: str
                 llm_client=FakeLLMClient(responses=[VALID_ANSWER]),
                 embedding_client=FakeEmbeddingClient(),
                 alias_map=_ALIAS_MAP,
-                traces=traces,  # type: ignore[arg-type]
             )
             frames = stream_turn(
-                question=LEGAL_Q,
+                question=question,
                 context=ChatContext(),
                 dependencies=dependencies,
                 trace_id=8,
+                on_finished=finished,
             )
             seen: list[str] = []
             async for frame in frames:
                 seen.append(frame.event)
-                if frame.event == "done":
+                if frame.event == last_event:
                     break
             await frames.aclose()
-            await asyncio.wait_for(traces.finalized.wait(), timeout=2.0)
-            return traces.kwargs, seen
+            await asyncio.wait_for(finished.finished.wait(), timeout=2.0)
+            return finished, seen
         finally:
             await pool.close()
 
-    finalized, seen = asyncio.run(run())
-    assert seen[-1] == "done"
-    assert finalized is not None
-    assert finalized["status"] == "answer"
-    assert "reason" not in finalized["detail"]
+    finished, seen = asyncio.run(run())
+    assert seen[-1] == last_event
+    assert finished.status == status
+    assert finished.reason == reason
+    assert finished.recorder is not None
+    assert [event for event, _ in finished.recorder.events] == seen
 
 
 class _CostlyGateDecision:
@@ -822,13 +846,13 @@ class _CostlyGateDecision:
         raise AssertionError("không được rerank khi đã huỷ ở Rewriter")
 
 
-def test_cancelling_during_rewriter_keeps_gate_cost_in_trace(chat_database: str) -> None:
-    async def run() -> dict[str, Any] | None:
+def test_cancelling_during_rewriter_keeps_gate_cost_and_flags_unknown(chat_database: str) -> None:
+    async def run() -> _RecordingFinished:
         pool = AsyncConnectionPool(chat_database, min_size=1, max_size=2, open=False)
         await pool.open()
         try:
             gate_done = asyncio.Event()
-            traces = _RecordingTraceRepository()
+            finished = _RecordingFinished()
             dependencies = TurnDependencies(
                 settings=Settings(database_url=chat_database),
                 pipeline=load_pipeline_config(),
@@ -839,41 +863,85 @@ def test_cancelling_during_rewriter_keeps_gate_cost_in_trace(chat_database: str)
                 llm_client=_BlockingLLM(),
                 embedding_client=FakeEmbeddingClient(),
                 alias_map=_ALIAS_MAP,
-                traces=traces,  # type: ignore[arg-type]
             )
             frames = stream_turn(
                 question=LEGAL_Q,
                 context=ChatContext(history=(("câu hỏi trước", "câu trả lời trước"),)),
                 dependencies=dependencies,
                 trace_id=9,
+                on_finished=finished,
             )
             async for frame in frames:
                 if frame.event == "analyzing":
                     break
             await asyncio.wait_for(gate_done.wait(), timeout=1.0)
             await frames.aclose()
-            await asyncio.wait_for(traces.finalized.wait(), timeout=2.0)
-            return traces.kwargs
+            await asyncio.wait_for(finished.finished.wait(), timeout=2.0)
+            return finished
         finally:
             await pool.close()
 
-    finalized = asyncio.run(run())
-    assert finalized is not None
-    assert float(finalized["cost_usd"]) == pytest.approx(0.25)
-    assert finalized["detail"]["chi_phi"]["total_usd"] == pytest.approx(0.25)
-    assert finalized["detail"]["reason"] == "client_cancelled"
+    finished = asyncio.run(run())
+    assert finished.recorder is not None
+    assert finished.recorder.total_cost() == pytest.approx(0.25)
+    assert finished.detail()["chi_phi"]["total_usd"] == pytest.approx(0.25)
+    assert finished.reason == "client_cancelled"
+    # Rewriter đang bay lúc huỷ: hoá đơn có thể đã phát sinh dù provider chưa trả cost.
+    assert finished.recorder.cost_unknown is True
+
+
+def test_cancelling_during_retrieval_keeps_cost_known(chat_database: str) -> None:
+    async def run() -> _RecordingFinished:
+        pool = AsyncConnectionPool(chat_database, min_size=1, max_size=2, open=False)
+        await pool.open()
+        try:
+            finished = _RecordingFinished()
+            dependencies = TurnDependencies(
+                settings=Settings(database_url=chat_database),
+                pipeline=load_pipeline_config(),
+                pool=pool,
+                document_search=_StaticDocumentSearch([(CHUNK_168, 5.0)]),
+                vector_store=_StaticVectorStore([VectorHit(query_index=0, chunk_id=CHUNK_168, score=0.9)]),
+                decision_client=FakeDecisionClient(),
+                llm_client=FakeLLMClient(responses=[VALID_ANSWER]),
+                embedding_client=FakeEmbeddingClient(delay_seconds=5.0),
+                alias_map=_ALIAS_MAP,
+            )
+            frames = stream_turn(
+                question=LEGAL_Q,
+                context=ChatContext(),
+                dependencies=dependencies,
+                trace_id=10,
+                on_finished=finished,
+            )
+            async for frame in frames:
+                if frame.event == "retrieving":
+                    break
+            await frames.aclose()
+            await asyncio.wait_for(finished.finished.wait(), timeout=2.0)
+            return finished
+        finally:
+            await pool.close()
+
+    finished = asyncio.run(run())
+    assert finished.status == "error"
+    assert finished.reason == "client_cancelled"
+    # Huỷ trong truy hồi (embedding cục bộ, không tính phí): chi phí vẫn đã biết.
+    assert finished.recorder is not None
+    assert finished.recorder.cost_unknown is False
 
 
 def test_twenty_concurrent_chats_do_not_exhaust_the_pool(chat_database: str) -> None:
     async def run() -> list[httpx.Response]:
         app = make_app(chat_database, max_concurrent_chats=20)
+        async def post_from(index: int) -> httpx.Response:
+            transport = httpx.ASGITransport(app=app, client=(f"10.1.0.{index}", 123))
+            async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+                return await client.post("/api/chat", json={"question": LEGAL_Q, "history": []})
+
         async with app.router.lifespan_context(app):
             assert app.state.db_pool.max_size >= 20
-            transport = httpx.ASGITransport(app=app)
-            async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-                responses = await asyncio.gather(
-                    *(client.post("/api/chat", json={"question": LEGAL_Q, "history": []}) for _ in range(20))
-                )
+            responses = await asyncio.gather(*(post_from(index) for index in range(1, 21)))
             assert not [task for task in graph_module._BACKGROUND_TASKS if not task.done()]
         return list(responses)
 

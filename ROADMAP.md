@@ -12,7 +12,7 @@ Tài liệu tham chiếu: [AGENTS.md](AGENTS.md) · [ARCHITECTURE.md](ARCHITECTU
 |---|---|---|
 | **M0 — Nền tảng** | P0 | Kiến trúc, 9 ADR, `corpus_v2`, Frontend Chat + Admin pass test/build (đã đạt) |
 | **M1 — Walking skeleton** | Spikes + P1 + P2 + P3 | Một câu hỏi đi hết pipeline RAG thật qua `/api/chat` SSE + kiểm trích dẫn (đã đạt) |
-| **M2 — Sản phẩm dùng được** | P4 | Auth, hội thoại lưu/replay, hạn mức, Budget Guard nguyên tử, feedback & báo lỗi |
+| **M2 — Sản phẩm dùng được** | P4 | Auth, hội thoại lưu/replay, hạn mức, Budget Guard nguyên tử, feedback & báo lỗi (đã kiểm chứng trên nhánh P4) |
 | **M3 — Vận hành được** | P5 + P6 | Admin SPA chạy backend thật, E2E sạch không mock |
 | **M4 — Phát hành** | P7 + P8 + P9 | Đạt ngưỡng Golden Set 100 câu (13 metrics + 0-tolerance bãi bỏ), Docker Compose + gia cố |
 
@@ -94,17 +94,17 @@ Chạy nhanh trước hoặc song song P1 để khoá rủi ro ngoại vi trư�
 
 **Xong khi**: Toàn bộ endpoint `/api/auth/*`, `/api/conversations*`, `/api/feedback`, `/api/citation-reports` khớp hợp đồng; test auth, CSRF/Origin, thu hồi phiên, hạn mức `429`, đặt giữ ngân sách nguyên tử, và replay hội thoại pass.
 
-> **Đang triển khai (2026-12-06)**: thiết kế đã chốt qua grill 2 vòng + review độc lập của agy (3 HIGH/8 MEDIUM/3 LOW đã đưa vào spec); spec + 5 ticket tại `.scratch/p4-auth-conversations/`. T01 xong và đã merge: `b4444d7` + `0e6caa1` (Argon2 `CapacityLimiter(3)`, rate limit reserve-trước-verify, IPv6 `/64`, CIDR proxy, IP hash `v1:`), migration nền `0005`; `ruff` sạch, **208 passed**.
+> **Đã kiểm chứng (2026-12-09, T05 khép P4/M2)**: `cd backend && uv run ruff check && uv run pytest -q` với `TEST_DATABASE_URL` trỏ PostgreSQL thật → **276 passed**; `cd frontend && bun run test && bun run build` → **116 passed**, build Chat và Admin sạch; `cd corpus_v2 && sha256sum -c MANIFEST.sha256` → **86/86**. Test backend dùng provider giả lập.
 >
-> P4-02 mới xong phần endpoint auth; hook khoá tài khoản thu hồi phiên thuộc P5-02 (P4 chỉ kiểm `locked` khi tra phiên).
+> P4-02 hoàn thành endpoint auth và thu hồi phiên khi đổi mật khẩu. Khoá tài khoản từ admin và thu hồi phiên đi kèm vẫn thuộc P5-02; P4 kiểm `locked` khi tra phiên.
 
 - [x] P4-01 Argon2id + giới hạn tần suất theo IP/email và giới hạn đồng thời; session server-side SHA-256 trong cookie `HttpOnly; SameSite=Lax; Secure`.
 - [~] P4-02 Endpoint `/api/auth/{me,login,register,logout,password}`; đổi mật khẩu / khoá tài khoản thu hồi phiên tức thì.
-- [ ] P4-03 Hạn mức đếm từ `traces`: guest theo `client_ip_hash`/giờ và tài khoản/ngày (`429 vuot_han_muc`), trần đồng thời bằng `asyncio.Semaphore` trong 1 process (`429 he_thong_ban`).
-- [ ] P4-04 `Budget Guard`: đặt giữ một lần mỗi lượt bằng `UPDATE` có điều kiện trên `budget_days` theo ngày `Asia/Ho_Chi_Minh` **trước** mọi lệnh gọi Jev/LLM, quyết toán theo `usage.cost` thật khi kết thúc (kể cả lỗi/hủy), dọn đặt giữ mồ côi ([ADR-0009](docs/adr/0009-backend-v1-foundations.md)).
-- [ ] P4-05 Hội thoại: user đăng nhập lấy 6 lượt trước từ PG (bỏ qua `history` từ client), lưu đủ `payload.events` gồm `done` để replay; tìm kiếm không dấu (`unaccent` + `đ`→`d` + `pg_trgm`); **kiểm quyền sở hữu `conversation_id`** trước khi gắn trace (`TraceRepository.conversation_exists` hiện chỉ kiểm tồn tại; guest `account_id=None` phải bỏ id).
-- [ ] P4-06 `/api/feedback` và `/api/citation-reports` (trả `409` khi báo trùng).
-- [ ] P4-07 Bộ test tích hợp cho P4 (bao gồm CSRF `Origin`/`Referer` và concurrency race trên Budget Guard).
+- [x] P4-03 Hạn mức đếm từ `traces`: guest theo `client_ip_hash`/giờ và tài khoản/ngày (`429 vuot_han_muc`); trần đồng thời toàn cục và 3 lượt/principal (`429 he_thong_ban`).
+- [x] P4-04 `Budget Guard`: đặt giữ một lần mỗi lượt theo ngày `Asia/Ho_Chi_Minh` trước lệnh gọi model; quyết toán kể cả lỗi/hủy, dùng `max(chi phí đã ghi, khoản đặt giữ)` khi chưa biết đủ chi phí; dọn đặt giữ mồ côi ([ADR-0008](docs/adr/0008-auth-security-and-budget-reservation.md)).
+- [x] P4-05 Hội thoại: kiểm quyền sở hữu trước khi gắn `conversation_id`; user lấy 6 lượt trước từ PostgreSQL thay vì `history` client, guest bỏ id; lưu `payload.events` để replay và tìm không dấu (`unaccent` + `đ`→`d` + `pg_trgm`).
+- [x] P4-06 `/api/feedback` và `/api/citation-reports` (trả `409` khi báo trùng).
+- [x] P4-07 Bộ test tích hợp P4, gồm CSRF `Origin`/`Referer`, race quota/đặt giữ ngân sách, replay và các đường lỗi/ngắt SSE.
 
 ---
 
