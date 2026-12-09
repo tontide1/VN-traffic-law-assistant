@@ -67,7 +67,7 @@ load_env() {
 parse_pg_connection() {
   local url="${DATABASE_URL:-}"
   PG_PORT="${POSTGRES_PORT:-5433}"
-  [[ -n "$url" ]] || return 0
+  [[ -n "$url" ]] || { export POSTGRES_PORT="$PG_PORT"; return 0; }
   local authority="${url#*://}"
   local user_part="${authority%%[:@]*}"
   [[ -n "$user_part" ]] && PG_USER="$user_part"
@@ -79,6 +79,9 @@ parse_pg_connection() {
   if [[ "$host_part" == *:* ]]; then
     PG_PORT="${host_part##*:}"
   fi
+  # Đồng bộ cổng cho mọi lệnh docker compose (up/down/ps/exec/logs): đổi cổng
+  # PostgreSQL chỉ cần sửa cổng trong DATABASE_URL, không cần đặt POSTGRES_PORT riêng.
+  export POSTGRES_PORT="$PG_PORT"
 }
 
 require_tools() {
@@ -88,17 +91,49 @@ require_tools() {
   done
 }
 
+# starttime (field 22) của tiến trình từ /proc/<pid>/stat. `comm` có thể chứa
+# khoảng trắng/ngoặc nên cắt tới dấu ')' cuối cùng rồi mới đếm field.
+proc_starttime() {
+  local pid="$1" stat rest
+  stat="$(cat "/proc/$pid/stat" 2>/dev/null)" || return 1
+  rest="${stat##*) }"
+  local -a fields
+  read -ra fields <<<"$rest"
+  [[ -n "${fields[19]:-}" ]] || return 1
+  printf '%s\n' "${fields[19]}"
+}
+
+# PID trong pidfile chỉ được tin khi kèm starttime khớp tiến trình đang sống.
+# Pidfile cũ (chỉ có số), lệch starttime hay tiến trình đã chết đều là stale:
+# xoá pidfile, cảnh báo ngắn và trả 1 — tuyệt đối không gửi tín hiệu.
 service_running() {
-  local pidfile="$PID_DIR/$1.pid" pid=""
+  local name="$1" pidfile="$PID_DIR/$1.pid" raw="" pid="" saved="" current=""
   [[ -f "$pidfile" ]] || return 1
-  pid="$(cat "$pidfile" 2>/dev/null || true)"
-  [[ "$pid" =~ ^[0-9]+$ ]] || return 1
-  kill -0 "$pid" 2>/dev/null
+  raw="$(cat "$pidfile" 2>/dev/null || true)"
+  read -r pid saved _ <<<"$raw"
+  if [[ ! "$pid" =~ ^[0-9]+$ || ! "$saved" =~ ^[0-9]+$ ]]; then
+    rm -f "$pidfile"
+    printf '[dev-stack] cảnh báo: pidfile của %s không kèm starttime hợp lệ, đã bỏ qua\n' "$name" >&2
+    return 1
+  fi
+  current="$(proc_starttime "$pid" 2>/dev/null || true)"
+  if [[ -z "$current" ]]; then
+    rm -f "$pidfile"
+    return 1
+  fi
+  if [[ "$current" != "$saved" ]]; then
+    rm -f "$pidfile"
+    printf '[dev-stack] cảnh báo: pidfile của %s lệch starttime của tiến trình, đã bỏ qua\n' "$name" >&2
+    return 1
+  fi
+  return 0
 }
 
 pid_of() {
+  local pid=""
   if service_running "$1"; then
-    cat "$PID_DIR/$1.pid" 2>/dev/null || printf '-'
+    read -r pid _ <<<"$(cat "$PID_DIR/$1.pid" 2>/dev/null || true)"
+    printf '%s' "${pid:--}"
   else
     printf '-'
   fi
@@ -164,7 +199,7 @@ check_model_available() {
 start_service() {
   local name="$1" workdir="$2"
   shift 2
-  local pidfile="$PID_DIR/$name.pid" logfile="$LOG_DIR/$name.log"
+  local pidfile="$PID_DIR/$name.pid" logfile="$LOG_DIR/$name.log" started_pid="" started_at="" attempt=0
   if service_running "$name"; then
     log "$name đã chạy (PID $(pid_of "$name")), bỏ qua"
     return 0
@@ -174,17 +209,41 @@ start_service() {
   : >>"$logfile"
   # setsid: mỗi service một process group riêng để `down` chỉ giết đúng cây tiến trình của stack.
   (cd -- "$workdir" && exec setsid "$@") </dev/null >>"$logfile" 2>&1 &
-  printf '%s\n' "$!" >"$pidfile"
+  started_pid=$!
+  # Ghi kèm starttime để down/status xác minh đúng tiến trình, tránh PID bị tái sử dụng.
+  while (( attempt < 50 )); do
+    started_at="$(proc_starttime "$started_pid" 2>/dev/null || true)"
+    [[ -n "$started_at" ]] && break
+    sleep 0.1
+    attempt=$((attempt + 1))
+  done
+  if [[ -n "$started_at" ]]; then
+    printf '%s %s\n' "$started_pid" "$started_at" >"$pidfile"
+  else
+    printf '%s\n' "$started_pid" >"$pidfile"
+  fi
   STARTED_SERVICES+=("$name")
-  log "đã khởi động $name (PID $!, log: .dev-stack/logs/$name.log)"
+  log "đã khởi động $name (PID $started_pid, log: .dev-stack/logs/$name.log)"
 }
 
 stop_service() {
-  local name="$1" pidfile="$PID_DIR/$name.pid" pid="" tries=0
+  # Dùng $1 (không phải $name) cho pidfile: $name ở đây sẽ đọc biến ngoài theo
+  # dynamic scoping (vd vòng lặp dọn bằng chỉ số trong trap EXIT không có `name`).
+  local name="$1" pidfile="$PID_DIR/$1.pid" pid="" saved="" current="" tries=0
   [[ -f "$pidfile" ]] || return 0
-  pid="$(cat "$pidfile" 2>/dev/null || true)"
+  read -r pid saved _ <<<"$(cat "$pidfile" 2>/dev/null || true)"
   rm -f "$pidfile"
-  [[ "$pid" =~ ^[0-9]+$ ]] || return 0
+  # Pidfile cũ (không có starttime) hoặc lệch starttime: coi là stale, xoá file,
+  # tuyệt đối không gửi tín hiệu cho tiến trình lạ có thể đã tái sử dụng PID.
+  if [[ ! "$pid" =~ ^[0-9]+$ || ! "$saved" =~ ^[0-9]+$ ]]; then
+    printf '[dev-stack] cảnh báo: pidfile của %s không kèm starttime hợp lệ, không gửi tín hiệu\n' "$name" >&2
+    return 0
+  fi
+  current="$(proc_starttime "$pid" 2>/dev/null || true)"
+  if [[ -z "$current" || "$current" != "$saved" ]]; then
+    printf '[dev-stack] cảnh báo: %s (PID %s) không khớp starttime trong pidfile, không gửi tín hiệu\n' "$name" "$pid" >&2
+    return 0
+  fi
   kill -0 -- "-$pid" 2>/dev/null || kill -0 "$pid" 2>/dev/null || return 0
   kill -TERM -- "-$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null || true
   while (( tries < 10 )); do
@@ -193,7 +252,11 @@ stop_service() {
     tries=$((tries + 1))
   done
   if kill -0 -- "-$pid" 2>/dev/null; then
-    kill -KILL -- "-$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null || true
+    # Trước KILL cũng xác minh lại starttime, tránh PID bị tái sử dụng trong lúc chờ.
+    current="$(proc_starttime "$pid" 2>/dev/null || true)"
+    if [[ "$current" == "$saved" ]]; then
+      kill -KILL -- "-$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null || true
+    fi
   fi
   log "đã dừng $name (PID $pid)"
 }
@@ -253,14 +316,27 @@ ensure_frontend_deps() {
   fi
 }
 
-# Ctrl-C giữa lúc `up`: chỉ dọn các tiến trình đã khởi động trong lần up này.
+# Dọn các service đã khởi động trong lần `up` này khi thoát lỗi (die ở bước sau,
+# hết thời gian chờ, Ctrl-C...): ngược thứ tự khởi động, chỉ phần của lần up này,
+# giữ nguyên mã thoát gốc (die = 1, tín hiệu = 130).
+cleanup_started_on_exit() {
+  local rc=$?
+  trap - EXIT INT TERM
+  if (( rc != 0 )) && (( ${#STARTED_SERVICES[@]} > 0 )); then
+    echo "[dev-stack] up chưa thành công (exit $rc), dọn các tiến trình đã khởi động trong lần này..." >&2
+    local i
+    for (( i=${#STARTED_SERVICES[@]} - 1; i >= 0; i-- )); do
+      stop_service "${STARTED_SERVICES[i]}" || true
+    done
+    STARTED_SERVICES=()
+  fi
+  exit "$rc"
+}
+
+# Ctrl-C/SIGTERM giữa lúc `up`: thoát 130 để trap EXIT dọn theo thứ tự ngược ở trên.
 on_interrupt_up() {
   trap - INT TERM
   echo "[dev-stack] nhận tín hiệu dừng, dọn các tiến trình đã khởi động trong lần up này..." >&2
-  local name
-  for name in ${STARTED_SERVICES[@]+"${STARTED_SERVICES[@]}"}; do
-    stop_service "$name" || true
-  done
   exit 130
 }
 
@@ -303,6 +379,7 @@ cmd_up() {
   fi
 
   STARTED_SERVICES=()
+  trap cleanup_started_on_exit EXIT
   trap on_interrupt_up INT TERM
 
   log "khởi động PostgreSQL bằng docker compose (lần đầu có thể tải image)..."
@@ -349,7 +426,7 @@ cmd_up() {
   fi
   wait_for_http admin "http://127.0.0.1:$ADMIN_PORT/" 90
 
-  trap - INT TERM
+  trap - EXIT INT TERM
   log "stack dev đã sẵn sàng:"
   print_status
   log "chat: http://localhost:$CHAT_PORT/ — admin: http://localhost:$ADMIN_PORT/"

@@ -36,14 +36,15 @@ Script chạy được từ bất kỳ thư mục nào (tự trở về gốc re
 
 | Lệnh | Hành vi |
 | --- | --- |
-| `up` | Tiền kiểm `.env`/công cụ/cổng/model → `docker compose up -d` PostgreSQL → chờ `pg_isready` (cổng đọc từ `DATABASE_URL`, mặc định 5433) → cảnh báo nếu `corpus_meta` trống → `alembic upgrade head` → khởi động embedding (chờ `GET :8002/healthz` = 200), backend (chờ `GET :8000/healthz` = 200), Vite chat, Vite admin. Idempotent theo PID. |
-| `down` | Gửi `TERM` tới đúng process-group của từng PID stack đã ghi (không giết tiến trình lạ), gỡ PID file. PostgreSQL mặc định giữ chạy; `--with-db` chạy thêm `docker compose down` (không xoá volume). |
+| `up` | Tiền kiểm `.env`/công cụ/cổng/model → `docker compose up -d` PostgreSQL → chờ `pg_isready` (cổng đọc từ `DATABASE_URL`, mặc định 5433; script tự export cùng cổng đó thành `POSTGRES_PORT` cho mọi lệnh compose) → cảnh báo nếu `corpus_meta` trống → `alembic upgrade head` → khởi động embedding (chờ `GET :8002/healthz` = 200), backend (chờ `GET :8000/healthz` = 200), Vite chat, Vite admin. Idempotent theo PID. |
+| `down` | Gửi `TERM` tới đúng process-group của tiến trình đã ghi trong PID file kèm `starttime` để xác minh danh tính (pidfile cũ chỉ có số hoặc lệch `starttime` thì coi là stale: xoá PID file, không gửi tín hiệu — không giết tiến trình lạ). PostgreSQL mặc định giữ chạy; `--with-db` chạy thêm `docker compose down` (không xoá volume). |
 | `status` | Năm hàng cho postgres/embedding/backend/chat/admin; health là `ok` hoặc `down`. Không cần `.env` để xem. |
 | `logs [service]` | `tail -f` log tương ứng (PostgreSQL lấy qua `docker compose logs`). Bấm Ctrl-C để thoát. |
 | `restart [--with-db]` | `down` rồi `up`; truyền `--with-db` sẽ tắt cả DB ở bước down. |
 
-Nếu bấm **Ctrl-C trong lúc `up`**: script dọn đúng các tiến trình đã khởi động trong lần `up` đó
-(PostgreSQL và migration không bị đảo ngược) rồi thoát với mã 130. Chạy lại `up` là đủ.
+Nếu bấm **Ctrl-C trong lúc `up`** hoặc `up` dừng vì lỗi giữa đường: script dọn đúng các tiến
+trình đã khởi động trong lần `up` đó theo thứ tự ngược (PostgreSQL và migration không bị đảo
+ngược) rồi thoát với mã 130 (Ctrl-C) hoặc 1 (lỗi). Chạy lại `up` là đủ.
 
 ## Service và cổng
 
@@ -71,7 +72,7 @@ Các cổng ứng dụng ghi đè bằng biến môi trường khi gọi script,
 | `EMBEDDING_PORT` | `8002` | Phải sửa cả `EMBEDDING_BASE_URL` trong `.env` cho khớp. |
 | `CHAT_PORT` | `5173` | Thêm origin mới vào `ALLOWED_ORIGINS` trong `.env`. |
 | `ADMIN_PORT` | `58081` | Cổng này vốn ghim trong `frontend/vite.config.ts`; script truyền `--port` để ghi đè — vẫn phải thêm origin mới vào `ALLOWED_ORIGINS`. |
-| `POSTGRES_PORT` | `5433` | Chỉ là mặc định dự phòng khi `DATABASE_URL` không có cổng; thực tế cổng lấy từ `DATABASE_URL`. Đổi cổng PostgreSQL phải sửa cả cổng trong `DATABASE_URL` trong `.env`. |
+| `POSTGRES_PORT` | `5433` khi `DATABASE_URL` không có cổng | Không cần đặt riêng: script suy cổng từ `DATABASE_URL` và tự export `POSTGRES_PORT` cho mọi lệnh compose (`up -d`, `down --with-db`, `ps`/`exec`/`logs`). **Đổi cổng PostgreSQL chỉ cần sửa cổng trong `DATABASE_URL` trong `.env`** — compose sẽ publish đúng cổng đó. |
 
 ## Model ONNX (embedding-service)
 
@@ -120,5 +121,7 @@ từ khoá rỗng; muốn giữ dữ liệu thay vì reset, chỉ cần chạy `
   `deploy/dev-stack.sh logs <service>` (hoặc file trong `.dev-stack/logs/`).
 - **Thiếu `.env` / thiếu model / thiếu công cụ** — thông báo tiền kiểm chỉ đường dẫn, không
   bao giờ in giá trị biến môi trường.
-- **`down` không giết được tiến trình lạ** — chủ ý: `down` chỉ dừng process-group của PID mà
-  stack đã ghi vào `.dev-stack/pids/`. Muốn dọn, dừng tiến trình lạ bằng tay rồi `up` lại.
+- **`down` không giết được tiến trình lạ** — chủ ý: PID file ghi kèm `starttime` của tiến
+  trình; `down` chỉ dừng process-group khi `starttime` hiện tại khớp. Pidfile cũ (chỉ có số)
+  hoặc lệch `starttime` bị coi là stale và bỏ qua không gửi tín hiệu. Muốn dọn, dừng tiến
+  trình lạ bằng tay rồi `up` lại.

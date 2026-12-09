@@ -257,6 +257,21 @@ class E2E:
                 False,
                 "DATABASE_URL thiếu dbname",
             )
+        if SCRATCH_DB != "traffic_law_e2e_p6":
+            return self.runner.check(
+                "ha_tang",
+                "SCRATCH_DB đúng hằng số traffic_law_e2e_p6",
+                False,
+                "SCRATCH_DB không đúng hằng số; từ chối chạy để không chạm nhầm DB dev",
+            )
+        if info.get("dbname") == SCRATCH_DB:
+            return self.runner.check(
+                "ha_tang",
+                "DATABASE_URL không trỏ thẳng vào DB nháp",
+                False,
+                "DATABASE_URL đã trỏ vào traffic_law_e2e_p6; hãy trỏ về DB dev "
+                "(bộ chạy sẽ DROP DB nháp ở cuối lần chạy)",
+            )
         admin = dict(info)
         admin["dbname"] = "postgres"
         self.admin_dsn = make_conninfo(**admin)
@@ -269,8 +284,17 @@ class E2E:
             scratch = dict(info)
             scratch["dbname"] = SCRATCH_DB
             self.scratch_url = make_conninfo(**scratch)
-        self.secret_values += [self.scratch_url, self.admin_dsn]
-        self.runner.secrets += [self.scratch_url, self.admin_dsn]
+        # Runner giữ cùng một list (self.runner.secrets is self.secret_values):
+        # chỉ thêm vào secret_values một lần, kể cả mật khẩu trong DSN và mật
+        # khẩu bootstrap super_admin, để scrub() che trước khi in/ghi report.
+        for secret in (
+            info.get("password"),
+            ADMIN_PASSWORD,
+            self.scratch_url,
+            self.admin_dsn,
+        ):
+            if secret and secret not in self.secret_values:
+                self.secret_values.append(secret)
         self.child_env = build_child_env(
             self.scratch_url, self.admin_email, self.allowed_origins
         )
@@ -1256,6 +1280,17 @@ class E2E:
         return 0 if all_ok else 1
 
 
+def _handle_signal(signum: int, _frame: object) -> None:
+    """Chuyển SIGTERM/SIGINT thành ngoại lệ để khối ``finally`` dọn backend + DB nháp.
+
+    Không có handler này, SIGTERM (vd CI timeout) thoát ngay và để sót uvicorn
+    trên cổng E2E cùng DB nháp ``traffic_law_e2e_p6``.
+    """
+    if signum == signal.SIGINT:
+        raise KeyboardInterrupt
+    raise SystemExit(128 + signum)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="E2E thật P6 trên DB nháp traffic_law_e2e_p6 (không mock)"
@@ -1277,6 +1312,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if not 500 < len(ACCOUNT_QUESTION_2_LONG) <= 2000:
         parser.error("ACCOUNT_QUESTION_2_LONG phải dài 501-2000 ký tự")
+    signal.signal(signal.SIGTERM, _handle_signal)
+    signal.signal(signal.SIGINT, _handle_signal)
     return E2E(args).run()
 
 
