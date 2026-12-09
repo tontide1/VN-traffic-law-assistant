@@ -23,6 +23,7 @@ Quy ước quan trọng:
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import suppress
@@ -70,6 +71,8 @@ from traffic_law_chatbot.providers.ports import (
 from traffic_law_chatbot.retrieval.hybrid import hybrid_retrieve
 from traffic_law_chatbot.retrieval.ports import DocumentSearch
 from traffic_law_chatbot.retrieval.structure import LegalStructureStep, StructureOutcome
+
+LOGGER = logging.getLogger(__name__)
 
 # Trần thời gian tĩnh của spec §4.4; giá trị chạy thực luôn là min(cấu hình, remaining - reserve).
 ANALYZER_CAP_SECONDS = 3.5
@@ -363,8 +366,8 @@ class _Finalizer:
     async def wait(self) -> None:
         """Chờ lần bàn giao hoàn tất khi stream kết thúc bình thường.
 
-        Lỗi ở bước này không được phá hợp đồng SSE đã hoàn tất (`done` đã phát); chỉ nuốt
-        lỗi để không ném ra sau khi stream đóng.
+        Lỗi ở bước này không được phá hợp đồng SSE đã hoàn tất (`done` đã phát) nên chỉ nuốt;
+        lỗi đã được log ở `_finish_background_task`.
         """
         if self._task is not None:
             try:
@@ -377,9 +380,13 @@ class _Finalizer:
 
 def _finish_background_task(task: asyncio.Task[None]) -> None:
     _BACKGROUND_TASKS.discard(task)
-    if not task.cancelled():
-        # Lấy exception để asyncio không báo "Task exception was never retrieved".
-        task.exception()
+    if task.cancelled():
+        return
+    # Lấy exception để asyncio không báo "Task exception was never retrieved", đồng thời log
+    # để lỗi bàn giao lượt không biến mất khỏi log vận hành.
+    error = task.exception()
+    if error is not None:
+        LOGGER.error("bàn giao lượt trong task nền thất bại", exc_info=error)
 
 
 class _TurnRunner:

@@ -12,6 +12,7 @@ import asyncio
 import json
 import time
 from collections.abc import Callable, Sequence
+from datetime import date
 from typing import Any
 
 import httpx
@@ -28,6 +29,7 @@ from tests.fakes import FakeDecisionClient, FakeEmbeddingClient, FakeLLMClient
 from tests.support import DOC_WITH_TITLE, DOC_WITHOUT_TITLE
 from traffic_law_chatbot.api import create_app
 from traffic_law_chatbot.config import Settings
+from traffic_law_chatbot.db.budget import DuplicateBudgetReservation
 from traffic_law_chatbot.db.traces import TraceRepository
 from traffic_law_chatbot.db.vector import VectorHit
 from traffic_law_chatbot.pipeline.legal_address import build_alias_map
@@ -827,3 +829,119 @@ def test_begin_trace_failure_returns_503_and_removes_the_new_conversation(
 
     assert data_of(retried, "done")[0]["status"] == "answer"
     assert _scalar(seeded_database, "SELECT count(*) FROM conversations") == 1
+
+
+# ---------------------------------------------------------------------------
+# Preflight fail-closed và vòng đời dọn khoản đặt giữ mồ côi
+# --------------------------------------------------------------------------
+
+ORPHAN_DAY = date(2026, 12, 6)
+
+
+def _seed_orphan_reservation(database_url: str, *, age_hours: int) -> int:
+    """Gieo trace + ngày ngân sách + khoản đặt giữ; `age_hours=1` là quá hạn dọn mồ côi."""
+    with psycopg.connect(database_url) as conn:
+        conn.execute(
+            """
+            INSERT INTO budget_days (day, reserved_usd)
+            VALUES (%s, 0.005)
+            ON CONFLICT (day) DO UPDATE SET reserved_usd = budget_days.reserved_usd + 0.005
+            """,
+            (ORPHAN_DAY,),
+        )
+        row = conn.execute(
+            "INSERT INTO traces (question, status) VALUES ('khoản mồ côi', 'error') RETURNING id"
+        ).fetchone()
+        assert row is not None
+        trace_id = int(row[0])
+        conn.execute(
+            """
+            INSERT INTO budget_reservations (trace_id, day, amount_usd, created_at)
+            VALUES (%s, %s, 0.005, now() - make_interval(hours => %s))
+            """,
+            (trace_id, ORPHAN_DAY, age_hours),
+        )
+    return trace_id
+
+
+def _released(database_url: str, trace_id: int) -> bool | None:
+    with psycopg.connect(database_url) as conn:
+        row = conn.execute(
+            """
+            SELECT settled_at IS NOT NULL OR actual_usd IS NOT NULL
+            FROM budget_reservations WHERE trace_id = %s
+            """,
+            (trace_id,),
+        ).fetchone()
+    return None if row is None else bool(row[0])
+
+
+def _reserved_usd(database_url: str) -> float:
+    return float(_scalar(database_url, "SELECT reserved_usd FROM budget_days WHERE day = %s", (ORPHAN_DAY,)))
+
+
+@pytest.mark.parametrize(
+    "boom",
+    [psycopg.OperationalError("database không khả dụng"), DuplicateBudgetReservation()],
+    ids=["db-error", "duplicate-reservation"],
+)
+def test_budget_reserve_failure_is_fail_closed_before_any_model_call(
+    seeded_database: str, monkeypatch: pytest.MonkeyPatch, boom: Exception
+) -> None:
+    llm = FakeLLMClient(responses=[ANSWER])
+    decision = _CountingDecision()
+    app = make_app(seeded_database, llm=llm, decision=decision, max_concurrent_chats=1)
+
+    async def failing_reserve(*args: object, **kwargs: object) -> bool:
+        raise boom
+
+    with _client(app) as client:
+        _register(client)
+        monkeypatch.setattr("traffic_law_chatbot.api.chat.reserve", failing_reserve)
+        failed = client.post("/api/chat", json={"question": LEGAL_Q, "history": []})
+        assert failed.status_code == 503
+        assert failed.json() == DATABASE_DOWN
+
+        # Không giữ được ngân sách thì không gọi model, không có khoản nào để quyết toán.
+        assert llm.calls == []
+        assert decision.gate_calls == 0
+        assert _budget_state(seeded_database) == (0.0, 0.0, 0)
+        assert _scalar(seeded_database, "SELECT count(*) FROM conversations") == 0
+
+        trace = _wait_trace(seeded_database, _scalar(seeded_database, "SELECT max(id) FROM traces"), status="error")
+        assert trace["detail"]["reason"] == "loi_he_thong"
+        assert trace["detail"]["quota_exempt"] is True
+
+        monkeypatch.undo()
+        # Permit/slot đã trả nên lượt sau vẫn được nhận dù trần đồng thời = 1.
+        retried = _events(client.post("/api/chat", json={"question": LEGAL_Q, "history": []}))
+        _wait_turn(seeded_database, data_of(retried, "done")[0]["trace_id"])
+
+    assert data_of(retried, "done")[0]["status"] == "answer"
+
+
+def test_orphan_cleanup_runs_at_startup_and_stops_on_shutdown(
+    seeded_database: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Rút ngắn chu kỳ để vòng lặp định kỳ kịp chạy trong thời gian test.
+    monkeypatch.setattr("traffic_law_chatbot.api.app.BUDGET_CLEANUP_INTERVAL_SECONDS", 0.05)
+    stale = _seed_orphan_reservation(seeded_database, age_hours=1)
+    fresh = _seed_orphan_reservation(seeded_database, age_hours=0)
+    app = make_app(seeded_database)
+
+    with _client(app):
+        # Dọn ngay lúc khởi động: khoản quá hạn được trả, khoản còn hạn giữ nguyên.
+        assert _released(seeded_database, stale) is True
+        assert _released(seeded_database, fresh) is False
+        assert _reserved_usd(seeded_database) == 0.005
+
+        cleanup_task = app.state.orphan_cleanup_task
+        assert cleanup_task is not None and not cleanup_task.done()
+
+        # Vòng lặp định kỳ dọn khoản mồ côi phát sinh sau khi app đã chạy.
+        later = _seed_orphan_reservation(seeded_database, age_hours=1)
+        _wait(lambda: _released(seeded_database, later), lambda released: released is True, label="dọn mồ côi định kỳ")
+        assert _reserved_usd(seeded_database) == 0.005
+
+    # Shutdown phải chờ task dọn dẹp dừng hẳn trước khi đóng pool.
+    assert app.state.orphan_cleanup_task is None

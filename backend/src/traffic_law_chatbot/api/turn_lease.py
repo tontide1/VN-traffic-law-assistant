@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Iterable, Sequence
+from contextlib import suppress
 from datetime import date
 from typing import Any
 
@@ -117,6 +118,8 @@ class TurnLease:
         await self._semaphore.acquire()
         self._has_permit = True
         if not self._principal_limits.acquire(self._principal_key):
+            # Hết slot principal: tự trả permit ngay, không để caller phải nhớ `abort()`.
+            self._release_admission()
             return False
         self._has_slot = True
         return True
@@ -201,7 +204,11 @@ class TurnLease:
             self._release_admission()
 
     async def _abort_turn(self, *, reason: str = CLIENT_CANCELLED_REASON) -> None:
-        """Lượt chưa gọi model: xoá hội thoại vừa tạo, quyết toán 0, trace `error` có `quota_exempt`."""
+        """Lượt chưa gọi model: xoá hội thoại vừa tạo, quyết toán 0, ghi trace `error`.
+
+        `quota_exempt` chỉ được đặt cho lỗi hạ tầng (xem `_write_trace`), không đặt cho
+        `client_cancelled` (ADR-0008).
+        """
         if self._new_conversation_id is not None:
             await self._isolated("xoá hội thoại vừa tạo", self._delete_new_conversation)
         if self.trace_id is None:
@@ -303,7 +310,15 @@ class TurnStreamingResponse(StreamingResponse):
             except BaseException:
                 LOGGER.debug("đóng iterator SSE thất bại", exc_info=True)
             finally:
-                await self._lease.close()
+                # Chốt sổ trong task riêng: huỷ task ASGI ngoài không được cắt ngang bước
+                # quyết toán/ghi trace, nhưng vẫn phải chờ chốt sổ xong mới trả permit.
+                closer = asyncio.ensure_future(self._lease.close())
+                try:
+                    await asyncio.shield(closer)
+                except asyncio.CancelledError:
+                    with suppress(asyncio.CancelledError):
+                        await closer
+                    raise
 
 
 def answer_text_of(events: Iterable[TraceEvent]) -> str | None:
