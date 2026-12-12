@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1.7
-# Image web (vé p8/05): build SPA rồi serve bằng nginx. Cấu hình nginx
-# được mount từ compose, không bake vào image, để sửa timeout SSE không phải build lại.
+# Image web (vé p8/05): build SPA rồi serve bằng cấu hình nginx mặc định của image.
+# Proxy/SSE nằm ở ingress `nginx` (mount deploy/nginx.conf từ compose), không phải ở đây,
+# nên hai image này không cần mount cấu hình.
 #
 # Hai đích build từ **cùng** tầng `build` (vé p9/06): `chat` phục vụ `dist`, `admin` phục vụ
 # `dist-admin` (base `/admin/`). Compose dựng mỗi service bằng `target` riêng nên image chat

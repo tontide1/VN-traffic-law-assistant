@@ -16,7 +16,7 @@ Tài liệu tham chiếu: [AGENTS.md](AGENTS.md) · [ARCHITECTURE.md](ARCHITECTU
 | **M3 — Vận hành được** | P5 + P6 | Admin SPA chạy backend thật, E2E sạch không mock (đã kiểm chứng P6) |
 | **M4 — Phát hành** | P7 + P8 + P9 | Đạt ngưỡng Golden Set 100 câu (13 metrics + cổng nhị phân `Trích provision đã bãi bỏ = 0`), Docker Compose + gia cố (chưa đạt) |
 
-> **Rà soát docs 2026-12-09**: đối chiếu checklist với code/artefact/git tại `master` (`2c07a9e`, đã merge PR #6) và chạy lại kiểm chứng — backend `ruff` sạch + **348 passed**, frontend **116 passed**, embedding-service **17 passed** (+1 deselected `model_gate`), `corpus_v2` **86/86**. Kết quả: P4-02 đóng tick (xem mục P4); P7–P9 và 2 backlog giữ `[ ]` vì chưa có artefact (`backend/eval/`, `deploy/docker-compose.yml` + `nginx.conf`, `.github/workflows/` đều vắng).
+> **Rà soát docs 2026-12-09**: đối chiếu checklist với code/artefact/git tại `master` (`2c07a9e`, đã merge PR #6) và chạy lại kiểm chứng — backend `ruff` sạch + **348 passed**, frontend **116 passed**, embedding-service **17 passed** (+1 deselected `model_gate`), `corpus_v2` **86/86**. Kết quả tại mốc đó: P4-02 đóng tick (xem mục P4); P7–P9 và 2 backlog khi đó chưa có artefact.
 
 ---
 
@@ -156,10 +156,12 @@ Chạy nhanh trước hoặc song song P1 để khoá rủi ro ngoại vi trư�
 
 **Xong khi**: `docker compose up` trên máy sạch dựng được toàn bộ hệ thống và smoke test pass.
 
-- [ ] P8-01 `deploy/docker-compose.yml` cho `web-chat`, `web-admin`, `api`, `embedding-service`, `postgres` (`pgvector`), `nginx`.
-- [ ] P8-02 `deploy/nginx.conf` mount từ compose: `proxy_buffering off`, `X-Accel-Buffering: no`, `proxy_pass http://api:8000;` (giữ `%2F`), timeout SSE phù hợp, ghi `X-Real-IP` tin cậy.
-- [ ] P8-03 Health check, thứ tự phụ thuộc, restart policy, volume DB, quy trình backup/restore và cập nhật `corpus_vX`.
-- [ ] P8-04 Smoke test `docker compose up` trên môi trường sạch.
+- [x] P8-01 `deploy/docker-compose.yml` cho `web-chat`, `web-admin`, `api`, `embedding-service`, `postgres` (`pgvector`), `nginx`.
+- [x] P8-02 `deploy/nginx.conf` mount từ Compose: `proxy_buffering off`, `X-Accel-Buffering: no`, proxy đến `api:8000` không kèm URI (giữ `%2F`), timeout SSE và `X-Real-IP` tin cậy. Nginx phân giải lại tên service qua DNS Docker để phục hồi khi container đổi IP.
+- [x] P8-03 Health check, thứ tự phụ thuộc, restart policy, volume DB, quy trình backup/restore và cập nhật `corpus_vX`.
+- [x] P8-04 Smoke test `docker compose up` trên môi trường sạch.
+
+> **Đã kiểm chứng độc lập (2026-12-12, stack cục bộ cô lập)**: `docker compose config --quiet`, `nginx -t`, `up -d --build --wait` → 6 service healthy, bootstrap thoát mã 0. `deploy/smoke-test.sh` với upstream giả cục bộ và `SMOKE_MIN_FRAME_GAP_MS=1500` → **11/11**, giữ `%2F`, Admin 308, SSE không buffer. Cả ba upstream tự phục hồi sau recreate đổi IP mà không reload Nginx. Backup/restore khớp với user/DB khác mặc định; nâng/rollback corpus thử nghiệm đổi đúng mount và đối chiếu khớp `corpus_meta`. Chưa kiểm TLS/domain, staging hay provider thật trong P8.
 
 ---
 

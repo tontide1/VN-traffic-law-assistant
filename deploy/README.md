@@ -1,5 +1,9 @@
 # Stack dev cục bộ
 
+Stack này chạy tiến trình ứng dụng trực tiếp trên host để phát triển. Bản đóng gói container để
+triển khai nằm ở [Stack Compose (P8)](#stack-compose-p8) (dùng chung repo nhưng tách hoàn toàn
+project, volume và tệp env).
+
 `deploy/dev-stack.sh` khởi động toàn bộ stack phát triển bằng **một lệnh** trên máy host
 (không đóng gói container cho các tiến trình ứng dụng): PostgreSQL qua docker compose,
 `embedding-service` ONNX, `backend` FastAPI và hai Vite (chat + admin). Lệnh `up` chỉ thành
@@ -125,3 +129,214 @@ từ khoá rỗng; muốn giữ dữ liệu thay vì reset, chỉ cần chạy `
   trình; `down` chỉ dừng process-group khi `starttime` hiện tại khớp. Pidfile cũ (chỉ có số)
   hoặc lệch `starttime` bị coi là stale và bỏ qua không gửi tín hiệu. Muốn dọn, dừng tiến
   trình lạ bằng tay rồi `up` lại.
+
+---
+
+# Stack Compose (P8)
+
+`deploy/docker-compose.yml` đóng gói cả hệ thống vào container: `postgres` (pgvector),
+`embedding-service` (ONNX CPU), `bootstrap` (one-shot: migration + nạp corpus), `api`
+(FastAPI), `web-chat`, `web-admin` và `nginx` làm ingress duy nhất. Stack này **tách hoàn
+toàn** với `deploy/dev-stack.sh`: project Docker, volume, mạng và tệp env riêng.
+
+| Service | Image | Vai trò | Healthcheck |
+| --- | --- | --- | --- |
+| `postgres` | `pgvector/pgvector:0.8.7-pg17` | DB + `pgvector`, volume `pgdata` | `pg_isready` |
+| `embedding-service` | build `embedding-service/` | `/v1/embeddings` + `/healthz` (ADR-0001) | `GET /healthz` = 200 sau khi nạp model |
+| `bootstrap` | build `backend/` | `alembic upgrade head` → `load-corpus` (idempotent) | không (one-shot, exit 0) |
+| `api` | build `backend/` | FastAPI + SSE, một process uvicorn (ADR-0009) | `GET /healthz` = 200 (có DB) |
+| `web-chat` | build `frontend/` target `chat` | SPA chat (`/`) | `GET /index.html` |
+| `web-admin` | build `frontend/` target `admin` | SPA quản trị (nginx ngoài bỏ tiền tố `/admin/`) | `GET /index.html` |
+| `nginx` | `nginx:1.29-alpine` | ingress: `/`, `/admin/`, `/api/`, `/healthz` | `GET /nginx-health` |
+
+Chỉ `nginx` publish cổng, mặc định `127.0.0.1:${NGINX_PORT}`. PostgreSQL/API/embedding/web không
+lộ cổng ra host nên bề mặt tấn công bằng đúng một cổng HTTP.
+
+## Chuẩn bị
+
+1. **Corpus**: `corpus_v2/` phải đủ dữ liệu (≈188 MB, đã gitignore). `bootstrap` kiểm
+   `MANIFEST.sha256` + `dataset.json` trước khi ghi DB; thiếu hoặc lệch là dừng, API không khởi
+   động. Đổi vị trí bằng `CORPUS_DIR_HOST` (mount `:ro`).
+2. **Model ONNX**: tải một lần, không tải trong image:
+   `cd embedding-service && uv run fetch-model --dest models/vietnamese_embedding` (artifact ở
+   `models/vietnamese_embedding/onnx`). Compose mount thư mục đó `:ro` tại `/models`; đổi bằng
+   `EMBEDDING_MODEL_HOST_DIR`. Dịch vụ luôn kiểm SHA-256 theo revision ghim trước khi phục vụ.
+3. **Env riêng của stack** (`deploy/.env.example` → `deploy/.env`, tệp này đã gitignore):
+   `POSTGRES_PASSWORD` (chỉ chữ/số vì được ghép vào DSN), `SETTINGS_KEY`, `ALLOWED_ORIGINS`
+   (phải đúng origin người dùng mở, nếu không mọi lệnh ghi bị 403), khoá OpenRouter nếu chạy thật.
+   Mọi lệnh bên dưới truyền `--env-file` tường minh để **không** đọc `.env` dev ở gốc repo.
+
+## Chạy và kiểm
+
+```bash
+cp deploy/.env.example deploy/.env      # rồi điền giá trị
+DC="docker compose --env-file deploy/.env -f deploy/docker-compose.yml"
+
+$DC up -d --build --wait                # dựng + chờ healthy; bootstrap chạy xong mới bật api
+$DC ps
+deploy/smoke-test.sh http://127.0.0.1:8088
+$DC logs -f api                         # log một service (postgres|bootstrap|api|embedding-service|nginx|web-chat|web-admin)
+```
+
+`smoke-test.sh` chỉ gọi qua nginx nên kiểm luôn cấu hình proxy: health, Chat SPA, Admin SPA +
+chuyển hướng `/admin` → `/admin/`, `GET /api/documents/<doc_id có %2F>` (mặc định văn bản
+`168/2024/NĐ-CP`, đổi bằng `SMOKE_DOC_ID` nếu corpus khác), chặn Origin lạ, và SSE
+(`text/event-stream`, `X-Accel-Buffering: no`, frame `done`).
+
+Với `SMOKE_MIN_FRAME_GAP_MS` (mặc định 0): khi **không** đặt, script chỉ in mốc thời gian và
+nói rõ là **chưa assert chống buffer** — không được tính đó là đã kiểm chống buffer. Đặt `> 0`
+kèm upstream LLM chậm có chủ đích để khẳng định thêm "frame đầu tới trước khi lượt kết thúc";
+xem mục [SSE chống buffer — đo offline](#sse-chống-buffer--đo-offline).
+
+Thứ tự thực tế: `postgres` healthy → `bootstrap` exit 0 → `embedding-service` healthy + `api`
+healthy → `nginx`. `bootstrap` chạy lại mỗi lần `up` nhưng **idempotent** (`load-corpus` trả
+`"status": "skipped"` khi `corpus_meta` đã khớp); nó cũng tự kiểm toàn vẹn corpus mỗi lần chạy.
+
+## Nginx sau khi service được recreate
+
+nginx không dùng khối `upstream` tĩnh (chỉ phân giải một lần lúc nạp cấu hình, sẽ giữ IP cũ sau
+khi `api`/`web-chat`/`web-admin` được recreate và trả `502`/`504` cho tới khi reload tay).
+Thay vào đó, `proxy_pass` dùng biến và nginx phân giải tên service qua DNS nội bộ Docker
+(`resolver 127.0.0.11 valid=10s`) **tại lúc request**: sau recreate, route tự phục hồi trong
+≤ ~15s (tối đa 10s cache DNS + 5s connect timeout) mà không cần thao tác nào. Trong vài giây
+đầu, request có thể nhận `502` (IP cũ còn bị container khác giữ) hoặc `504` (IP cũ trống) —
+hiện tượng nhất thời, tự hết khi nginx tái phân giải. Đánh đổi: `proxy_pass` qua biến không
+dùng được keepalive pool của khối `upstream` (nginx OSS), mỗi request mở một kết nối upstream
+mới — không đáng kể cho SSE và lưu lượng SPA của stack này.
+
+## SSE chống buffer — đo offline
+
+SSE qua nginx được bảo chứng chống buffer bằng quan sát: frame đầu phải tới trước khi lượt
+kết thúc, tức là khoảng cách `ttfb` → `time_total` của `POST /api/chat` phải xấp xỉ thời gian
+upstream LLM trả lời. Muốn assert điều đó mà **không gọi OpenRouter thật**, dùng fixture
+`deploy/fixtures/mock-openrouter.py` (chỉ thư viện chuẩn, chấp nhận khoá giả). Chạy mock trong
+một container **cùng mạng compose** — bind thẳng lên host gateway có thể bị firewall chặn
+(kiểm chứng thực: container không tới được cổng trên host qua gateway IP):
+
+```bash
+# 1) Chạy mock trong container riêng trên mạng nội bộ của compose (không lộ ra ngoài)
+docker run -d --name vn-tl-p8-mock \
+  --network vn-traffic-law-assistant_private \
+  -v "$PWD/deploy/fixtures":/fixtures:ro -w /fixtures \
+  -e MOCK_HOST=0.0.0.0 -e MOCK_PORT=9101 -e MOCK_LLM_DELAY_MS=2500 \
+  python:3.13-slim python /fixtures/mock-openrouter.py
+
+# 2) Trong deploy/.env đặt (đang mock nên không cần khoá thật):
+#    OPENROUTER_API_KEY=mock-key-khong-dung
+#    OPENROUTER_BASE_URL=http://vn-tl-p8-mock:9101/api
+#    rồi $DC up -d --wait api   # recreate api để nhận cấu hình mới
+
+# 3) Chạy smoke với ngưỡng gap: 2500ms trễ ở upstream ⇒ gap phải ≥ 1500ms
+SMOKE_MIN_FRAME_GAP_MS=1500 deploy/smoke-test.sh http://127.0.0.1:8088
+
+# 4) Xong: xoá mock và trả OPENROUTER_BASE_URL về mặc định
+docker rm -f vn-tl-p8-mock
+```
+
+`MOCK_LLM_DELAY_MS` chỉ tạo độ trễ cho `/v1/chat/completions` (generator); `/alpha/decisions`
+(gate/rerank) trả ngay để không vượt các timeout 3–3.5s của pipeline. Kết quả PASS khẳng định:
+`X-Accel-Buffering: no` đi qua nginx và frame đầu tới **trước** khi lượt kết thúc (nếu nginx
+buffer, mọi frame sẽ bị giữ tới cuối response và gap xấp xỉ 0).
+
+## Vòng đời, dữ liệu và log
+
+| Lệnh | Hành vi |
+| --- | --- |
+| `$DC restart api` | Khởi động lại API với **nguyên mount/env hiện tại** — dùng sau khi đổi cấu hình bên trong mount (ví dụ nạp corpus bằng `load-corpus` trực tiếp) để dựng lại BM25/`doc_aliases`. Đổi `CORPUS_DIR_HOST` thì phải `$DC up -d --wait` (recreate), xem mục Nâng `corpus_vX`. |
+| `$DC down` | Dừng container, **giữ** volume `pgdata`; `up` lại là tiếp tục dữ liệu cũ. |
+| `$DC down -v` | Xoá cả volume — chỉ dùng khi muốn DB trắng (migration + `bootstrap` sẽ dựng lại). |
+| `$DC exec postgres psql` | Truy vấn vận hành (xem lệnh đầy đủ ở mục Backup và restore); không cần publish cổng DB. Trong container, `POSTGRES_USER`/`POSTGRES_DB` là biến môi trường đã đặt bởi compose — lệnh luôn nhắm đúng role/DB kể cả khi cấu hình khác mặc định. |
+
+Restart policy là `unless-stopped` cho mọi service dài hạn (one-shot `bootstrap` là `no`). Tắt
+container bằng `docker stop`/`docker kill` là "manual stop" nên policy **không** chạy lại; tiến
+trình tự chết (crash, OOM) thì container được dựng lại. `api` có `stop_grace_period: 30s` để
+trace nền ghi xong trước khi dừng.
+
+## Backup và restore
+
+Dump bằng `pg_dump -Fc` trong container, cất ngoài máy; restore vào **database thử nghiệm** để
+kiểm trước khi động vào DB thật. Role/DB lấy từ biến môi trường **trong container**
+(`$POSTGRES_USER`/`$POSTGRES_DB` do compose đặt) nên đúng cả khi cấu hình khác mặc định;
+không source `deploy/.env` vào shell host (dọ dính bí mật vào lịch sử lệnh).
+
+```bash
+DC="docker compose --env-file deploy/.env -f deploy/docker-compose.yml"
+
+# 1) Backup (ghi ra host, kèm checksum)
+$DC exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > traffic_law-$(date +%F).dump
+sha256sum traffic_law-$(date +%F).dump
+
+# 2) Diễn tập restore vào DB tạm trong cùng instance
+$DC exec -T postgres sh -c 'createdb -U "$POSTGRES_USER" traffic_law_restore_check'
+$DC exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d traffic_law_restore_check --no-owner' < traffic_law-$(date +%F).dump
+
+# 3) So sánh trước khi tin bản backup (hai dòng kết quả phải giống hệt nhau)
+# Dùng chr(124) thay '|' trong SQL để né xung đột dấu nháy giữa hai cấp shell.
+COUNTS_SQL="SELECT (SELECT count(*) FROM documents), (SELECT count(*) FROM chunks), (SELECT dataset_version FROM corpus_meta), (SELECT md5(string_agg(chunk_id || text, chr(124) ORDER BY chunk_id)) FROM chunks);"
+$DC exec -T postgres sh -c "psql -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -tAc \"$COUNTS_SQL\""
+$DC exec -T postgres sh -c "psql -U \"\$POSTGRES_USER\" -d traffic_law_restore_check -tAc \"$COUNTS_SQL\""
+
+$DC exec -T postgres sh -c 'dropdb -U "$POSTGRES_USER" traffic_law_restore_check'
+```
+
+Restore đè lên DB chính (sự cố thật): dừng `api` trước, `pg_restore --clean --if-exists` vào DB
+chính, rồi `$DC up -d --wait api`. `pg_dump` bản này chứa cả extension (`vector`, `unaccent`,
+`pg_trgm`) nên DB đích không cần dựng tay.
+
+## Nâng `corpus_vX`
+
+Nguyên tắc: **bootstrap và `api` phải dùng cùng mount corpus, và DB phải cùng bộ
+`(dataset_version, sha256(MANIFEST))` với đĩa** — API kiểm hai giá trị này lúc khởi động
+(`CorpusVersionMismatchError` trong log nếu lệch) thay vì trích dẫn sai. Vì thế tuyệt đối
+không `$DC restart api` sau khi nạp corpus mới: `restart` giữ nguyên bind-mount cũ (chỉ
+recreate bằng `up` mới áp cấu hình mới), API sẽ thấy DB đã lên bộ dữ liệu mới trong khi đĩa
+vẫn corpus cũ và **từ chối khởi động**. Cửa sổ bảo trì: `api` bị dừng trong lúc nạp.
+
+Backend ghim `dataset.json.version` (hiện `2.0`) nên bản nâng nội dung giữ nguyên version,
+chỉ `sha256(MANIFEST.sha256)` thay đổi; version mới thực sự cần kèm thay đổi code backend.
+
+1. **Trước khi nạp** (vẫn đang phục vụ bình thường): đặt corpus mới ở thư mục riêng trên host,
+   chạy `sha256sum -c MANIFEST.sha256` và đối chiếu `dataset.json.version`; chụp backup theo
+   mục trên. `load-corpus` sẽ tự kiểm lại toàn bộ trước khi ghi.
+2. **Cửa sổ bảo trì — dừng API**: `$DC stop api` (nginx sẽ trả `502`/`504` tạm thời).
+3. **Đổi cấu hình bền vững**: sửa `CORPUS_DIR_HOST=<thư mục mới>` trong `deploy/.env` (không
+   truyền env chỉ cho một lần `run` — mount phải trôi theo mọi recreate sau này).
+4. **Recreate cùng lúc bootstrap + api**: `$DC up -d --wait`. Compose thấy cấu hình của cả
+   hai service đổi (mount mới) nên recreate cả hai: bootstrap kiểm toàn vẹn, `TRUNCATE` rồi
+   nạp corpus mới trong **một transaction** (lỗi giữa đường thì DB quay về dữ liệu cũ), xong
+   mới tới `api` khởi động với đúng mount đó.
+5. **Kiểm trước khi đóng cửa sổ**:
+   - `$DC ps` — `api` healthy, `bootstrap` `Exited (0)`.
+   - `$DC exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "SELECT dataset_version, manifest_sha256 FROM corpus_meta;"'` — khớp `sha256sum MANIFEST.sha256` của thư mục mới.
+   - `docker inspect` mount `/srv/corpus_v2` của container `api` trỏ đúng thư mục mới.
+   - `deploy/smoke-test.sh` — health, `%2F`, Admin, SSE đều PASS.
+6. **Rollback** (trả lại cặp DB + corpus cùng lúc): `$DC stop api` → restore dump của bước 1
+   vào DB chính (`pg_restore --clean --if-exists`, xem mục Backup và restore) → trả
+   `CORPUS_DIR_HOST` về thư mục cũ trong `deploy/.env` → `$DC up -d --wait` → kiểm như bước 5.
+   Chỉ restore DB mà không trả mount (hoặc ngược lại) là API lại từ chối khởi động.
+
+## HTTPS, cookie và ranh giới tin cậy
+
+- **TLS không nằm trong stack này**: nginx chỉ nghe HTTP 80 và chỉ publish trên `127.0.0.1`.
+  Production đặt sau TLS terminator/LB (hoặc thêm `server { listen 443 ssl; ... }` với cert thật)
+  rồi mới đổi publish thành `0.0.0.0:80`/`:443`. HSTS bật ở tầng TLS, không bật trong nginx nội bộ.
+- **Cookie**: đặt `COOKIE_SECURE=true` khi ingress đã có HTTPS (cookie `Secure` không gửi được qua
+  HTTP). `ALLOWED_ORIGINS` phải là origin công khai thật (`https://<domain>`); sai origin là mọi
+  lệnh ghi bị 403.
+- **Ranh giới IP**: nginx **ghi đè** `X-Real-IP = $remote_addr`; API chỉ tin header đó khi socket IP
+  nằm trong `TRUSTED_PROXY_IPS` (mặc định đúng IP tĩnh `${NGINX_IP}` của nginx trên mạng nội bộ) và
+  không bao giờ đọc `X-Forwarded-For` thô (ADR-0008). Nếu đặt thêm LB **trước** nginx, phải bật
+  `real_ip_header X-Forwarded-For` + `set_real_ip_from <dải LB>` trong nginx để `$remote_addr` vẫn
+  là IP người dùng; không đổi `TRUSTED_PROXY_IPS` (vẫn chỉ là IP nginx).
+- **Local**: client từ host vào cổng publish đi qua gateway của mạng Docker, nên `$remote_addr` mà
+  nginx thấy là IP gateway (mọi client trên máy chung một IP) — hạn mức guest/rate limit chỉ tách
+  đúng theo IP thật khi có client từ ngoài hoặc qua LB.
+- **Mạng nội bộ**: dải `${COMPOSE_SUBNET}` mặc định `172.31.240.0/24`; đổi nếu trùng mạng Docker/LAN
+  đang có. `NGINX_IP` phải nằm trong dải này vì API dùng chính nó cho `TRUSTED_PROXY_IPS`.
+
+## Giới hạn của lần nghiệm thu local
+
+Nghiệm thu P8 chạy trên một máy sạch cục bộ: không domain/TLS thật, không staging/VPS, không gọi
+OpenRouter thật (provider thay bằng upstream treo/cục bộ để đo SSE mà không phát sinh chi phí),
+không tải model qua mạng trong lúc chạy. Các phần **chưa** nghiệm thu: chứng chỉ TLS + HSTS thật,
+DNS/domain, đa máy/HA (API vẫn là 1 process, ADR-0009), sao lưu tự động theo lịch.

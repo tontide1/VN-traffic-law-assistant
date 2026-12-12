@@ -1,0 +1,196 @@
+# Stack triển khai một máy bằng Docker Compose (P8-01).
+#
+# Bất biến của tệp này:
+#  - Mọi cổng chỉ publish qua `nginx`; PostgreSQL/API/embedding/web không lộ cổng ra host.
+#    Mặc định bind `127.0.0.1` — đặt sau TLS terminator/LB mới đổi thành `0.0.0.0` (xem README).
+#  - `TRUSTED_PROXY_IPS` của API lấy đúng IP tĩnh của `nginx` trên mạng nội bộ, không dùng dải
+#    rộng hơn (ADR-0008): chỉ header `X-Real-IP` do chính nginx ghi đè mới được tin.
+#  - `corpus_v2` và artifact ONNX được mount read-only; stack không bao giờ ghi vào hai nguồn này.
+#  - `bootstrap` chạy migration rồi nạp corpus (idempotent) và phải xong trước khi API nhận request,
+#    vì chỉ mục BM25 được dựng từ DB lúc khởi động.
+#  - Env lấy từ tệp env riêng của Compose (`deploy/.env`, xem `deploy/.env.example`), không dùng
+#    `.env` dev ở gốc repo: `docker compose --env-file deploy/.env -f deploy/docker-compose.yml ...`.
+name: ${COMPOSE_PROJECT_NAME:-vn-traffic-law-assistant}
+
+x-backend-image: &backend-image
+  image: ${API_IMAGE:-vn-traffic-law-assistant-api:local}
+  build:
+    context: ../backend
+    dockerfile: Dockerfile
+
+x-api-database-env: &api-database-env
+  DATABASE_URL: postgresql://${POSTGRES_USER:-traffic_law}:${POSTGRES_PASSWORD:?đặt POSTGRES_PASSWORD trong deploy/.env}@postgres:5432/${POSTGRES_DB:-traffic_law}
+
+x-corpus-mount: &corpus-mount
+  - type: bind
+    source: ${CORPUS_DIR_HOST:-../corpus_v2}
+    target: /srv/corpus_v2
+    read_only: true
+
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg17
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-traffic_law}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?đặt POSTGRES_PASSWORD trong deploy/.env}
+      POSTGRES_DB: ${POSTGRES_DB:-traffic_law}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 10s
+    restart: unless-stopped
+    networks: [private]
+
+  embedding-service:
+    image: ${EMBEDDING_IMAGE:-vn-traffic-law-assistant-embedding:local}
+    build:
+      context: ../embedding-service
+      dockerfile: Dockerfile
+    environment:
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-AITeamVN/Vietnamese_Embedding}
+      EMBEDDING_MODEL_DIR: /models
+      ONNX_INTRA_OP_THREADS: ${ONNX_INTRA_OP_THREADS:-4}
+      ONNX_INTER_OP_THREADS: ${ONNX_INTER_OP_THREADS:-1}
+    volumes:
+      - type: bind
+        source: ${EMBEDDING_MODEL_HOST_DIR:-../embedding-service/models/vietnamese_embedding/onnx}
+        target: /models
+        read_only: true
+    healthcheck:
+      # 503 khi model chưa nạp/warmup xong ⇒ urlopen ném lỗi ⇒ container còn unhealthy.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/healthz', timeout=5)"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 180s
+    restart: unless-stopped
+    networks: [private]
+
+  # One-shot: `alembic upgrade head` rồi `load-corpus` (bỏ qua khi `corpus_meta` đã khớp).
+  # Nạp corpus là thao tác ghi duy nhất vào DB; chạy mỗi lần `up` nhưng idempotent.
+  bootstrap:
+    <<: *backend-image
+    command: ["sh", "-c", "alembic upgrade head && load-corpus"]
+    environment:
+      <<: *api-database-env
+      CORPUS_DIR: /srv/corpus_v2
+    volumes: *corpus-mount
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    networks: [private]
+
+  api:
+    <<: *backend-image
+    # Không khai báo `command`: image backend đã mang đúng CMD uvicorn (một nguồn sự thật,
+    # F5-review) — khai báo lại ở đây sẽ phải sửa cùng lúc hai nơi khi đổi tham số uvicorn.
+    environment:
+      <<: *api-database-env
+      CORPUS_DIR: /srv/corpus_v2
+      # Tham số hành vi pipeline nằm trong config/pipeline.toml bake vào image (ADR-0009);
+      # muốn đổi cho deployment thì build image riêng — không nhận env override (F2-review).
+      EMBEDDING_BASE_URL: http://embedding-service:8002
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-AITeamVN/Vietnamese_Embedding}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_BASE_URL: ${OPENROUTER_BASE_URL:-https://openrouter.ai/api}
+      JEV_MODEL: ${JEV_MODEL:-typesafe/jev-1.14}
+      JEV_ENABLED: ${JEV_ENABLED:-true}
+      REWRITER_MODEL: ${REWRITER_MODEL:-deepseek/deepseek-v4.1-flash}
+      GENERATOR_MODEL: ${GENERATOR_MODEL:-deepseek/deepseek-v4.1-flash}
+      SETTINGS_KEY: ${SETTINGS_KEY:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://127.0.0.1:8088}
+      TRUSTED_PROXY_IPS: ${NGINX_IP:-172.31.240.10}
+      BOOTSTRAP_SUPER_ADMIN_EMAIL: ${BOOTSTRAP_SUPER_ADMIN_EMAIL:-}
+      BOOTSTRAP_SUPER_ADMIN_PASSWORD: ${BOOTSTRAP_SUPER_ADMIN_PASSWORD:-}
+      APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Ho_Chi_Minh}
+      DAILY_BUDGET_USD: ${DAILY_BUDGET_USD:-5.00}
+      GUEST_HOURLY_QUOTA: ${GUEST_HOURLY_QUOTA:-15}
+      USER_DAILY_QUOTA: ${USER_DAILY_QUOTA:-100}
+      MAX_CONCURRENT_CHATS: ${MAX_CONCURRENT_CHATS:-20}
+    volumes: *corpus-mount
+    depends_on:
+      postgres:
+        condition: service_healthy
+      embedding-service:
+        condition: service_healthy
+      bootstrap:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    # Chờ trace nền ghi xong trước khi container dừng (pipeline/drain_background_tasks).
+    stop_grace_period: 30s
+    restart: unless-stopped
+    networks: [private]
+
+  web-chat:
+    image: ${WEB_CHAT_IMAGE:-vn-traffic-law-assistant-web-chat:local}
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+      target: chat
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/index.html"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+    networks: [private]
+
+  web-admin:
+    image: ${WEB_ADMIN_IMAGE:-vn-traffic-law-assistant-web-admin:local}
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+      target: admin
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/index.html"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+    networks: [private]
+
+  nginx:
+    image: nginx:1.29-alpine
+    depends_on:
+      api:
+        condition: service_healthy
+      web-chat:
+        condition: service_healthy
+      web-admin:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${NGINX_PORT:-8088}:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      # Snippet header dùng chung được include từ nginx.conf (xem deploy/security-headers.conf).
+      - ./security-headers.conf:/etc/nginx/snippets/security-headers.conf:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/nginx-health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+    networks:
+      private:
+        # IP tĩnh để `TRUSTED_PROXY_IPS` của API trỏ đúng một địa chỉ (xem đầu tệp).
+        ipv4_address: ${NGINX_IP:-172.31.240.10}
+
+volumes:
+  pgdata:
+
+networks:
+  private:
+    ipam:
+      config:
+        - subnet: ${COMPOSE_SUBNET:-172.31.240.0/24}

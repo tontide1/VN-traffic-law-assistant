@@ -16,7 +16,7 @@ Tài liệu tham chiếu vận hành cho AI agent: trạng thái repo, bản đ�
 | Frontend Chat + Admin SPA | `frontend/` | Hoàn chỉnh, 21 tệp / 116 test pass, build pass |
 | Backend FastAPI + PG/pgvector + LangGraph | `backend/` (`traffic_law_chatbot`) | **P1–P6 đã kiểm chứng (M1–M3)**: migrations `0001–0006`, `/api/documents*`, RAG + `/api/chat` SSE, auth/phiên, quota, Budget Guard, lưu/replay hội thoại, feedback/báo lỗi trích dẫn, API quản trị `/api/admin/*` (phiên admin, tài khoản, traces/feedback/usage, khoá OpenRouter mã hoá, thống kê 30 ngày) và tích hợp thật P6 (dev-stack 5 service + E2E thật 37/37 qua `deploy/e2e/run_e2e.py`, không mock). Kiểm chứng lại 2026-12-09: backend **348 passed**, frontend **116 passed**. |
 | Dịch vụ embedding ONNX CPU | `embedding-service/` | Hoàn chỉnh (P2: FastAPI `/healthz` + `/v1/embeddings`, CLI `fetch-model`, ONNX CPU FP32 rev `dea33aa1`, `17` unit/API test + cổng `cosine >= 0.995` pass) |
-| Triển khai (compose, nginx) | `deploy/` | Đã có `docker-compose.dev.yml` (PG/pgvector `:5433`), `dev-stack.sh` và `e2e/run_e2e.py` (P6, stack dev + E2E thật); compose + nginx sản phẩm ở P8 (chưa có) |
+| Triển khai (compose, nginx) | `deploy/` | Đã có `docker-compose.dev.yml` (PG/pgvector `:5433`), `dev-stack.sh` và `e2e/run_e2e.py` (P6, stack dev + E2E thật); P8 có `docker-compose.yml` + `nginx.conf`, đã kiểm chứng smoke và backup/restore trên stack cục bộ cô lập ([runbook](deploy/README.md)); chưa kiểm staging/TLS |
 | Golden set 100 câu & eval harness | `backend/eval/` | **Chưa khởi tạo (P7)** |
 
 ```text
@@ -51,7 +51,7 @@ Tài liệu tham chiếu vận hành cho AI agent: trạng thái repo, bản đ�
 │   ├── tests/                 # Test hợp đồng & ranh giới hệ thống (pytest); fixtures/openrouter/ (ADR-0009)
 │   └── eval/                  # (P7, chưa khởi tạo) Golden set 100 câu + harness 13 metrics
 ├── embedding-service/         # Xong P2: pyproject.toml, src/embedding_service/, tests/ (FastAPI + ONNX Runtime CPU)
-└── deploy/                    # Đã có docker-compose.dev.yml + dev-stack.sh/e2e (P6); (P8, chưa có) docker-compose.yml + nginx.conf
+└── deploy/                    # Đã có docker-compose.dev.yml + dev-stack.sh/e2e (P6); docker-compose.yml + nginx.conf + smoke-test.sh (P8)
 ```
 
 Frontend gọi backend thật qua proxy `/api` (mặc định `http://127.0.0.1:8000`, đổi bằng `API_TARGET`), hoặc chạy độc lập với mock SSE (`frontend/dev/mock-sse.mjs`).

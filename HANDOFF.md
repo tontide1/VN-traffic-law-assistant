@@ -15,6 +15,13 @@ Không ghi bí mật, khoá API, nội dung `.env`.
 
 ---
 
+## Phiên 2026-12-12 (khép P8 trên stack cục bộ)
+
+- Dựng Compose/Nginx tại `deploy/` cùng image backend và embedding. Bootstrap chạy migration và nạp corpus trước API; corpus/model mount chỉ đọc. `deploy/README.md` là runbook, có smoke SSE dùng upstream giả cục bộ.
+- Review vòng 1 tái hiện hai lỗi: Nginx giữ địa chỉ cũ khi container được tạo lại và `restart api` không đổi bind mount khi nâng corpus. Đã sửa phân giải DNS động và quy trình recreate đồng bộ mount với DB; lệnh backup/restore dùng role/DB thực của container.
+- Review độc lập vòng 2: `docker compose config --quiet`, `nginx -t`, `up -d --build --wait` → 6 service healthy và bootstrap mã 0; `SMOKE_MIN_FRAME_GAP_MS=1500 deploy/smoke-test.sh` với upstream fixture → 11/11. API/Chat/Admin tự phục hồi sau recreate đổi IP; kiểm nâng/rollback bằng corpus fixture và restore với role/DB khác mặc định đều đạt. Stack dev không thay đổi.
+- Nhánh `feat/p8-deployment` chứa thay đổi P8; chưa push. P8-01..04 đã nghiệm thu cục bộ; TLS/domain/staging và provider thật ngoài lần kiểm này. P7 và P9 không thuộc commit này; không chạy benchmark và chưa đạt M4.
+
 ## Phiên 2026-12-09 (rà soát docs, đóng tick P4-02, xác nhận P7–P9 chưa làm)
 
 - Đã rà soát toàn bộ docs mang trạng thái/tiến độ (`ROADMAP.md`, `CONTEXT.md`, `HANDOFF.md`, `docs/adr/`, `docs/agents/domain.md`, `AGENTS.md`, `README.md`, `ARCHITECTURE.md`, `deploy/README.md`, `embedding-service/README.md`, ticket trong `.scratch/`) đối chiếu code, artefact trên đĩa và `git log` tại `master` `2c07a9e` (PR #6 đã merge — dòng “chưa thực hiện” ở mục ngay dưới là trạng thái tại thời điểm ghi mục đó, giữ nguyên làm lịch sử).
