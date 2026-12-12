@@ -141,7 +141,7 @@ Chạy nhanh trước hoặc song song P1 để khoá rủi ro ngoại vi trư�
 
 ## P7 — Đánh giá Golden Set 100 câu và tinh chỉnh (`backend/eval/`)
 
-**Xong khi**: Có báo cáo baseline + ablation với số liệu trước/sau trên đủ 13 metrics + `Answerability Rate`, và cổng nhị phân `Trích provision đã bãi bỏ = 0`.
+**Xong khi**: Có báo cáo baseline + ablation với số liệu trước/sau trên đủ 13 metrics + `Answerability Rate`, đạt các ngưỡng phát hành trong [ADR-0010](docs/adr/0010-p7-release-evaluation.md), bao gồm `Recall@10 > 0.80` và cổng nhị phân `Trích provision đã bãi bỏ = 0`. ADR đã chốt chính sách; harness và kết quả live chưa được nghiệm thu.
 
 - [ ] P7-01 Xây Golden Set ~100 câu (có nhãn `provision_id`/`chunk_id` chuẩn), phủ: tra số hiệu/VBHN, mức phạt/trừ điểm, tình huống nhiều lượt, ngoài phạm vi (OOD), và nhóm bẫy bắt buộc (`160/2024`, `58/Điều72`, `49/Điều83`, `55/Điều62.7`, `168/2024` vs `238/2026`).
 - [ ] P7-02 Thiết lập LLM-judge độc lập (không dùng DeepSeek v4.1 Flash hay Jev) và harness chạy tự động.
