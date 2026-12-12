@@ -449,5 +449,26 @@ def test_live_run_requires_explicit_budget_approval_and_judge(monkeypatch: pytes
     monkeypatch.setenv("EVAL_JUDGE_MODEL", "anthropic/claude-sonnet-4.5")
     # Dù có opt-in và model, CLI không chấp nhận trần vô hạn hoặc vượt hạn mức đã duyệt.
     command = ["e2e", "--base-url", "http://127.0.0.1:1", "--allow-paid", "--max-cost-usd"]
-    for amount, flags in (("nan", []), ("5.01", []), ("0.51", ["--limit", "12"])):
+    for amount, flags in (("nan", []), ("5.01", []), ("0.51", ["--limit", "12"]), ("0.51", ["--case-id", "MP-01"])):
         assert main([*command, amount, *flags]) == 2
+
+
+def test_smoke_selection_rejects_invalid_ids_before_running(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:
+    from eval.cli import main
+
+    monkeypatch.setenv("EVAL_JUDGE_MODEL", "")
+    command = ["e2e", "--base-url", "http://127.0.0.1:1", "--allow-paid", "--max-cost-usd", "0.50"]
+    invalid_selections = (
+        (["--case-id", "ABSENT"], "ID không có trong Golden Set: ABSENT"),
+        (["--case-id", "MP-01", "--case-id", "MP-01"], "`--case-id` không được trùng"),
+        ([part for n in range(1, 14) for part in ("--case-id", f"MP-{n:02d}")], "smoke chỉ nhận từ 1 đến 12 ca"),
+    )
+    for flags, message in invalid_selections:
+        assert main([*command, *flags]) == 2
+        assert message in capsys.readouterr().err
+
+    with pytest.raises(SystemExit) as exc:
+        main([*command, "--case-id", "MP-01", "--limit", "1"])
+    assert exc.value.code == 2

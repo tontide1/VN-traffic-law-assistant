@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import json
-from argparse import Namespace
 from pathlib import Path
 
 import httpx
 import pytest
 import respx
-from eval.cli import run_e2e, trace_snapshot
+from eval.cli import main, trace_snapshot
 from eval.metrics import repealed_citation_hits
 from eval.results import EvidenceRef
 from eval.runner import (
@@ -238,16 +237,13 @@ def test_cli_keeps_cost_of_invalid_judgment_and_halts_when_chat_cost_unknown(
         return httpx.Response(200, text=body, headers={"content-type": "text/event-stream"})
 
     ids = run_with_pool(test_database_url, seed)
-    cases = [make_case(case_id) for case_id in ("EVAL-JUDGE", "EVAL-INVALID", "EVAL-UNKNOWN")]
-    args = Namespace(
-        base_url="http://p7-stack.invalid",
-        allow_paid=True,
-        judge_model=None,
-        max_cost_usd=0.50,
-        limit=3,
-        config_name="smoke",
-        out_dir=tmp_path,
-    )
+    cases = tuple(make_case(case_id) for case_id in ("EVAL-UNSELECTED", "EVAL-INVALID", "EVAL-UNKNOWN", "EVAL-JUDGE"))
+    monkeypatch.setattr("eval.cli.load_golden_set", lambda _path: cases)
+    args = [
+        "e2e", "--base-url", "http://p7-stack.invalid", "--allow-paid", "--max-cost-usd", "0.50",
+        "--case-id", "EVAL-JUDGE", "--case-id", "EVAL-INVALID", "--case-id", "EVAL-UNKNOWN",
+        "--out-dir", str(tmp_path),
+    ]
     with respx.mock(assert_all_called=False) as router:
         chat = router.post("http://p7-stack.invalid/api/chat").mock(
             side_effect=[sse_answer(trace_id) for trace_id in ids],
@@ -258,11 +254,12 @@ def test_cli_keeps_cost_of_invalid_judgment_and_halts_when_chat_cost_unknown(
                 for content in ('{"correctness": 1, "faithfulness": 1, "reason": "Đủ ý"}', "not JSON")
             ],
         )
-        assert asyncio.run(run_e2e(args, cases)) == 1
+        assert main(args) == 1
         assert chat.call_count == 5
         assert judge.call_count == 2
 
     artifact = json.loads(next(tmp_path.glob("*.json")).read_text())
+    assert list(artifact["runs"]) == ["EVAL-JUDGE", "EVAL-INVALID", "EVAL-UNKNOWN"]
     assert artifact["report"]["verdict"] == "incomplete"
     assert artifact["report"]["judge_cost_usd"] == pytest.approx(0.02)
     assert artifact["runs"]["EVAL-JUDGE"]["judge"]["correctness"] == 1.0

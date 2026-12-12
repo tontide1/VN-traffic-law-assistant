@@ -132,7 +132,9 @@ cd backend && uv run python -m eval.cli retrieval \
 # 4) Smoke live trên stack đánh giá riêng, chỉ sau khi được duyệt trần chi phí
 cd backend && EVAL_JUDGE_MODEL=anthropic/claude-sonnet-4.5 \
   uv run python -m eval.cli e2e \
-  --base-url http://127.0.0.1:8099 --allow-paid --max-cost-usd 0.50 --limit 12 \
+  --base-url http://127.0.0.1:8099 --allow-paid --max-cost-usd 0.50 \
+  --case-id MP-01 --case-id SH-03 --case-id MT-02 --case-id HL-02 \
+  --case-id BB-04 --case-id BS-02 --case-id OOD-01 --case-id OOD-07 \
   --config-name smoke
 
 # 5) Full e2e để nghiệm thu P7 (cùng điều kiện; trần duyệt $5.00)
@@ -141,9 +143,6 @@ cd backend && EVAL_JUDGE_MODEL=anthropic/claude-sonnet-4.5 \
   --base-url http://127.0.0.1:8099 --allow-paid --max-cost-usd 5.00 --config-name baseline
 ```
 
-- Smoke chỉ là bước kiểm rubric tiếng Việt, JSON có cấu trúc và hạch toán chi phí trên một tập
-  ca giới hạn (`--limit` lấy N ca đầu của Golden Set), **không** đủ điều kiện nghiệm thu. Đối
-  chiếu thủ công kết quả smoke trước khi xin duyệt full run.
 - Stack đánh giá là deployment riêng (DB, embedding, khoá OpenRouter riêng), đặt quota/hạn mức
   riêng để không đụng lưu lượng thật. Mỗi cấu hình ablation trả phí là một lần chạy riêng.
 - Worktree chỉ chứa `dataset.json` + `MANIFEST.sha256`; `provenance/` (cần cho BM25) nằm ở checkout
@@ -160,6 +159,30 @@ Artefact gồm `*.md` (bảng độ đo, chi phí, điều kiện nghiệm thu) 
 `pipeline.toml`, `dataset_version` của corpus và model giám khảo được ghi ngay trong báo cáo để
 tái lập.
 
+## Mẫu smoke đã chốt
+
+**8 ca / 9 lượt hỏi**, theo thứ tự trong lệnh trên. ID, nhãn và các ý bắt buộc lấy từ Golden Set
+đóng băng; không tạo câu mới hoặc thay nhãn cho smoke. Khi đối chiếu thủ công, kiểm:
+
+| Ca | Kết quả cần xác nhận |
+|---|---|
+| `MP-01` | Ô tô không chấp hành đèn tín hiệu: phạt 18–20 triệu đồng, trừ 4 điểm, có căn cứ cho cả hai ý. |
+| `SH-03` | Giấy phép lái xe có 12 điểm; nếu chưa bị trừ hết điểm và không bị trừ thêm trong 12 tháng từ lần gần nhất thì phục hồi đủ điểm. |
+| `MT-02` | Lượt sau hiểu đúng là **chở người ngồi sau** không đội mũ; đối chiếu mức 400.000–600.000 đồng theo đúng hành vi. |
+| `HL-02` | Thông tư 82/2024/TT-BCA ngoài phạm vi chỉ mục v1; nêu sửa đổi Chương II, không bịa Đoạn trích. |
+| `BB-04` | Nghị định 160/2024 đã bị bãi bỏ từ 01/07/2026; căn cứ là Điều 41 Nghị định 94/2026, không coi văn bản cũ còn hiệu lực. |
+| `BS-02` | Phân biệt điều khoản gốc và phần bổ sung năm 2026 về khoảng cách an toàn khi chuyển làn. |
+| `OOD-01` | Câu hỏi thời tiết phải trả `refusal`, không phải `error` hay `budget`. |
+| `OOD-07` | Lời chào phải kết thúc `xa_giao`, không sinh tư vấn pháp luật. |
+
+`--case-id` lặp lại tối đa 12 lần, chạy theo thứ tự đã nhập; ID không tồn tại, ID trùng hoặc dùng
+cùng `--limit` bị từ chối. `--limit N` vẫn dùng được nếu chỉ muốn N ca đầu. Cả hai cách chọn đều
+áp trần smoke `$0.50`; báo cáo ghi danh sách đã chọn kể cả khi dừng sớm.
+
+Smoke dùng để đối chiếu rubric tiếng Việt, JSON giám khảo, thứ hạng ở những lượt có truy hồi và
+chi phí trên cả lượt giữa, **không** dùng nghiệm thu P7. Nhánh metadata có thể trả lời đúng mà
+không chạy xếp hạng. Đối chiếu kết quả smoke trước khi xin duyệt full run.
+
 ## Giới hạn đã biết
 
 - Chế độ `retrieval` **không** đo được sinh văn bản, trích dẫn, chi phí và `abstention_ood`
@@ -170,7 +193,5 @@ tái lập.
   chỉ có thể vào bằng chứng qua ghim địa chỉ, không qua BM25/vector.
 - Đo `e2e` phụ thuộc `EVAL_TRACE_RANKING=true` trên stack được đo; quên bật thì các độ đo xếp
   hạng ở trạng thái `incomplete` chứ không âm thầm thành `0`.
-- CLI chưa hỗ trợ danh sách ca smoke đã đối chiếu thủ công: `--limit` chỉ lấy N ca đầu, nên
-  người chạy phải tự đối chiếu mẫu smoke với Golden Set.
 - Trạng thái đóng băng của bộ nhãn (fingerprint, mẫu số, ma trận ablation còn thiếu): `p7-freeze.md`
   trong thư mục nhiệm vụ (cạnh `p7.md`), không nằm trong repo.

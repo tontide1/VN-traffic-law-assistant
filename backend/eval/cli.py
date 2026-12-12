@@ -210,13 +210,29 @@ async def run_e2e(args: argparse.Namespace, cases: Sequence[GoldenCase]) -> int:
             file=sys.stderr,
         )
         return 2
-    if args.limit is not None and not 1 <= args.limit <= SMOKE_MAX_CASES:
+    smoke_size = len(args.case_ids) if args.case_ids is not None else args.limit
+    is_smoke = smoke_size is not None
+    if smoke_size is not None and not 1 <= smoke_size <= SMOKE_MAX_CASES:
         print(f"Từ chối chạy live: smoke chỉ nhận từ 1 đến {SMOKE_MAX_CASES} ca.", file=sys.stderr)
         return 2
-    ceiling = FULL_MAX_COST_USD if args.limit is None else SMOKE_MAX_COST_USD
+    ceiling = SMOKE_MAX_COST_USD if is_smoke else FULL_MAX_COST_USD
     if not math.isfinite(args.max_cost_usd) or not 0 < args.max_cost_usd <= ceiling:
         print(f"Từ chối chạy live: cần `0 < --max-cost-usd <= {ceiling:.2f}` theo ADR-0010.", file=sys.stderr)
         return 2
+
+    if args.case_ids is not None:
+        if len(set(args.case_ids)) != len(args.case_ids):
+            print("Từ chối chạy live: `--case-id` không được trùng.", file=sys.stderr)
+            return 2
+        by_id = {case.id: case for case in cases}
+        unknown = [case_id for case_id in args.case_ids if case_id not in by_id]
+        if unknown:
+            print(f"Từ chối chạy live: ID không có trong Golden Set: {', '.join(unknown)}.", file=sys.stderr)
+            return 2
+        selected = [by_id[case_id] for case_id in args.case_ids]
+    else:
+        selected = list(cases[: args.limit])
+
     settings = Settings()
     try:
         judge_model = resolve_judge_model(args.judge_model or settings.eval_judge_model)
@@ -230,7 +246,6 @@ async def run_e2e(args: argparse.Namespace, cases: Sequence[GoldenCase]) -> int:
         chat_reserve_usd=pipeline.budget.turn_cost_reserve_usd,
         judge_reserve_usd=JUDGE_CALL_RESERVE_USD,
     )
-    selected = list(cases) if args.limit is None else list(cases[: args.limit])
     runs: dict[str, CaseRun] = {}
     try:
         async with httpx.AsyncClient() as http_client:
@@ -294,6 +309,8 @@ async def run_e2e(args: argparse.Namespace, cases: Sequence[GoldenCase]) -> int:
         f"Chi phí online (pipeline) `${ledger.online_usd:.4f}` + giám khảo `${ledger.judge_usd:.4f}` "
         f"= `${ledger.total_usd:.4f}` / trần `${args.max_cost_usd:.2f}`.",
     ]
+    if is_smoke:
+        notes.append("Mẫu smoke đã chọn (theo thứ tự): " + ", ".join(case.id for case in selected))
     budget_blocker = (
         "Đã vượt trần trong lệnh đang chạy." if ledger.remaining_usd < 0 else ledger.halt_reason
     )
@@ -314,7 +331,7 @@ async def run_e2e(args: argparse.Namespace, cases: Sequence[GoldenCase]) -> int:
     markdown_path, json_path = write_artifacts(Path(args.out_dir), report, runs, name=f"e2e-{args.config_name}")
     print(f"Verdict: {report.verdict}")
     print(f"đã ghi {markdown_path} và {json_path}")
-    if budget_blocker or report.verdict == "fail" or (args.limit is None and report.verdict != "pass"):
+    if budget_blocker or report.verdict == "fail" or (not is_smoke and report.verdict != "pass"):
         return 1
     return 0
 
@@ -342,7 +359,12 @@ def _parser() -> argparse.ArgumentParser:
     )
     e2e.add_argument("--config-name", default="baseline", help="tên cấu hình pipeline của lần chạy")
     e2e.add_argument("--max-cost-usd", type=float, default=0.0, help="trần chi phí của lần chạy (bắt buộc)")
-    e2e.add_argument("--limit", type=int, help=f"smoke: chỉ chạy N ca đầu (1-{SMOKE_MAX_CASES})")
+    smoke = e2e.add_mutually_exclusive_group()
+    smoke.add_argument("--limit", type=int, help=f"smoke: chỉ chạy N ca đầu (1-{SMOKE_MAX_CASES})")
+    smoke.add_argument(
+        "--case-id", dest="case_ids", action="append", metavar="ID",
+        help=f"smoke: chọn ca theo ID Golden Set, lặp lại tối đa {SMOKE_MAX_CASES} lần",
+    )
     e2e.add_argument("--out-dir", default=str(DEFAULT_OUT_DIR), help="thư mục ghi artefact")
     return parser
 
