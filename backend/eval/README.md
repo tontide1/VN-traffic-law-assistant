@@ -1,7 +1,8 @@
 # Harness đánh giá P7
 
 Bộ đánh giá ngoại tuyến cho trợ lý pháp luật giao thông: Golden Set đã ghim, công thức độ đo,
-giám khảo độc lập và cách chạy. Không thêm endpoint, không đổi hợp đồng HTTP/SSE.
+giám khảo độc lập và cách chạy theo [ADR-0010](../../docs/adr/0010-p7-release-evaluation.md).
+Không thêm endpoint, không đổi hợp đồng HTTP/SSE.
 
 ## Thành phần
 
@@ -11,11 +12,12 @@ giám khảo độc lập và cách chạy. Không thêm endpoint, không đổi
 | `schema.py` | Bộ nạp có kiểm chứng: lược đồ, bất biến nội tại, luật nhóm `ood`/`nhieu_luot` |
 | `validate_golden.py` | Đối chiếu nhãn với corpus thật (chunk/provision tồn tại, stub bãi bỏ, văn bản `loaded=false`) |
 | `metrics.py` | 13 độ đo + `Answerability Rate`, trả `None` khi chưa đo được |
-| `report.py` | Tổng hợp, áp ngưỡng, phân biệt `pass`/`fail`/`incomplete`, xuất markdown |
-| `judge.py` | Giám khảo LLM độc lập (chặn `deepseek/*` và `typesafe/jev*`) |
-| `runner.py` | Chạy `retrieval` (miễn phí) và `e2e` (qua SSE, có phí) |
+| `report.py` | Tổng hợp, áp ngưỡng ADR-0010, phân biệt `pass`/`fail`/`incomplete`, tách chi phí online/giám khảo |
+| `judge.py` | Giám khảo LLM độc lập (chặn `deepseek/*` và `typesafe/jev*`), giữ chi phí cả khi điểm hỏng |
+| `runner.py` | Chạy `retrieval` (miễn phí) và `e2e` (qua SSE, có phí), đọc `traces` đã chốt sổ |
+| `spend.py` | Sổ chi phí một lần chạy: kiểm dự phòng trước mỗi lệnh, dừng khi chi phí không xác định |
 | `cli.py` | `validate` / `retrieval` / `e2e` |
-| `thresholds.py` | Chỉ 3 ngưỡng có quyết định trong repo, kèm nguồn trích dẫn |
+| `thresholds.py` | Ngưỡng phát hành của ADR-0010, kèm nguồn trích dẫn |
 
 ## Golden Set
 
@@ -32,30 +34,87 @@ giám khảo độc lập và cách chạy. Không thêm endpoint, không đổi
   có metadata (`evidence=metadata_only`), sửa đổi bởi Nghị định 238/2026, mốc hiệu lực tương lai
   `01/01/2028`/`01/01/2029`, nhiều lượt, ngoài phạm vi và prompt injection.
 
+## Ngưỡng nghiệm thu (ADR-0010)
+
+| Độ đo | Ngưỡng | Ghi chú |
+|---|---|---|
+| `answer_correctness_macro` | `>= 0.85` | macro trên `answer_points` |
+| `faithfulness` | `>= 0.95` | không chấm ca `metadata_only` như thể có Đoạn trích |
+| `citation_precision_macro` | `>= 0.85` | |
+| `citation_recall_macro` | `>= 0.80` | |
+| `abstention_ood` | `12/12` | `error` và `budget` **không** tính là từ chối đúng |
+| `recall_at_10` | **`> 0.80`** | so giá trị chưa làm tròn; đúng `0.80` là không đạt |
+| `answerability_rate` | `>= 0.90` | từ chối nhầm ca trả lời được làm giảm chỉ số này |
+| `e2e_p95_ms` | `<= 10 000` | đo trên **mọi** Lượt hỏi, kể cả lượt giữa |
+| `cost_per_question_usd` | `<= 0.002` | chỉ tính chi phí pipeline, không tính giám khảo |
+| `repealed_citation_count` | `= 0` | cổng nhị phân, kiểm mọi Lượt hỏi đã phát |
+| `context_precision`, `context_recall` | không có ngưỡng | chẩn đoán Bằng chứng sau Bước cấu trúc |
+| `mrr_at_10`, `ndcg_at_10` | không có ngưỡng | so chênh lệch có cặp trên cùng tập ca (ablation) |
+
+Chỉ lần chạy `e2e` phủ **toàn bộ** Golden Set với model giám khảo tường minh mới có thể `pass`.
+Thiếu dữ liệu (ca lỗi provider, thiếu trace, thiếu điểm giám khảo) ⇒ `incomplete`; chạy giới hạn
+hoặc dừng vì ngân sách ⇒ `incomplete`, không được công bố đạt P7. Vi phạm cổng bãi bỏ đã quan sát
+⇒ `fail` ngay, kể cả khi phần còn lại thiếu dữ liệu.
+
 ## Định nghĩa độ đo và mẫu số
 
-Ký hiệu: `gold` = `expected.gold_chunk_ids`, `ranked` = thứ tự ứng viên sau RRF/rerank (trước
-bước cấu trúc), `evidence` = bằng chứng cuối đưa cho bộ sinh, `cited` = `[n]` trong câu trả lời.
+Ký hiệu: `gold` = `expected.gold_chunk_ids`, `ranked` = top 10 ứng viên sau Jev/RRF fallback
+(trước Bước cấu trúc), `evidence` = bằng chứng cuối đưa cho bộ sinh, `cited` = `[n]` trong câu trả lời.
 
 | Độ đo | Công thức | Mẫu số |
 |---|---|---|
-| `answer_correctness_macro` | trung bình điểm giám khảo trên `answer_points` | ca trả lời được, có điểm giám khảo |
-| `faithfulness` | trung bình điểm giám khảo về bám bằng chứng | ca trả lời được, có điểm giám khảo |
-| `citation_precision_macro` | `|cited ∩ gold| / |cited|` | ca trả lời được, có văn bản trả lời và ít nhất 1 trích dẫn |
-| `citation_recall_macro` | `|cited ∩ gold| / |gold|` | ca trả lời được, có văn bản trả lời |
-| `abstention_ood` | tỉ lệ ca `ood` kết thúc `refusal`/`xa_giao` | toàn bộ ca `ood` |
-| `answerability_rate` | tỉ lệ ca trả lời được kết thúc `answer`/`answer_warning` | ca trả lời được |
-| `recall_at_10` | `|gold ∩ ranked[:10]| / |gold|` | ca `evidence=chunks` |
+| `answer_correctness_macro` | trung bình điểm giám khảo trên `answer_points` | ca trả lời được, không lỗi đo; từ chối nhầm tính `0` |
+| `faithfulness` | trung bình điểm giám khảo về bám bằng chứng | ca trả lời được có Đoạn trích; bỏ `metadata_only` và từ chối |
+| `citation_precision_macro` | `|cited ∩ gold| / |cited|` | ca `chunks` trả lời được, có văn bản và ít nhất 1 trích dẫn |
+| `citation_recall_macro` | `|cited ∩ gold| / |gold|` | ca `chunks` trả lời được, có văn bản trả lời |
+| `abstention_ood` | tỉ lệ ca `ood` thật sự từ chối | toàn bộ ca `ood` |
+| `answerability_rate` | tỉ lệ ca trả lời được kết thúc `answer`/`answer_warning` | ca trả lời được, không lỗi đo |
+| `recall_at_10` | `|gold ∩ ranked[:10]| / |gold|` | ca `evidence=chunks`, có dữ liệu thứ hạng |
 | `context_precision` | `|gold ∩ evidence| / |evidence|` | ca `evidence=chunks` |
 | `context_recall` | `|gold ∩ evidence| / |gold|` | ca `evidence=chunks` |
-| `e2e_p95_ms` | percentile 95 độ trễ lượt cuối | mọi lượt chạy |
-| `cost_per_question_usd` | trung bình `cost_usd` đọc từ `traces` | mọi lượt có chi phí |
-| `repealed_citation_count` | số ca trích chunk `bi_bai_bo` khi ca không cho phép | ca trả lời được (cổng 0-tolerance) |
-| `mrr_at_10` | `1/rank(gold đầu tiên)` | ca `evidence=chunks` |
-| `ndcg_at_10` | nDCG gain nhị phân, chiết khấu `log2(rank+1)` | ca `evidence=chunks` |
+| `e2e_p95_ms` | percentile 95 độ trễ của **mọi** Lượt hỏi | mọi Lượt hỏi đã phát |
+| `cost_per_question_usd` | trung bình `cost_usd` đọc từ `traces` | mọi Lượt hỏi có chi phí xác định |
+| `repealed_citation_count` | số ca vi phạm cổng (mọi câu trả lời đã phát) | toàn bộ ca, kể cả OOD (cổng 0-tolerance) |
+| `mrr_at_10` | `1/rank(gold đầu tiên)` | ca `evidence=chunks`, có dữ liệu thứ hạng |
+| `ndcg_at_10` | nDCG gain nhị phân, chiết khấu `log2(rank+1)` | ca `evidence=chunks`, có dữ liệu thứ hạng |
 
-Nguyên tắc: thiếu dữ liệu ⇒ `None` ⇒ trạng thái `incomplete`; ca lỗi bị loại khỏi tử số chứ
-không tính là đạt. Độ đo bão hoà (`= 1.0`) được ghi chú riêng vì không còn phân biệt cấu hình.
+Nguyên tắc: chấm chất lượng theo **lượt cuối**; đo độ trễ, chi phí và cổng bãi bỏ trên mọi lượt.
+Thiếu dữ liệu ⇒ `None` ⇒ `incomplete`; ca lỗi bị loại khỏi tử số chứ không tính là đạt. Độ đo
+bão hoà (`= 1.0`) được ghi chú riêng vì không còn phân biệt cấu hình.
+
+## Thu thứ hạng cho `e2e`
+
+Ở chế độ `retrieval`, `ranked` lấy trực tiếp từ `hybrid_retrieve` (RRF, không rerank). Ở `e2e`,
+harness đọc `traces` đã chốt sổ theo `trace_id` trong frame SSE `done`:
+
+- Stack đánh giá phải bật `EVAL_TRACE_RANKING=true` (mặc định `false`, production không đổi).
+  Khi bật, `traces.detail.eval_ranking = {"source": "jev"|"rrf", "chunk_ids": [...]}` ghi top 10
+  `chunk_id` theo thứ tự sau Jev hoặc RRF fallback, **trước** Bước cấu trúc pháp lý.
+- Không ghi câu hỏi hay nội dung Đoạn trích; không thêm endpoint và không đổi HTTP/SSE.
+- Thiếu khoá `eval_ranking` (chưa bật cờ, hoặc lượt dừng trước truy hồi) ⇒ `recall_at_10`/
+  `mrr_at_10`/`ndcg_at_10` là `incomplete`. Danh sách rỗng **đã quan sát** là dữ liệu thật và
+  được chấm `0`, không bị nhầm với thiếu dữ liệu.
+- Báo cáo nêu số ca có dữ liệu thứ hạng và tỉ lệ RRF fallback (`jev`/`rrf`) để so
+  `rerank.batch_size`; với `generator.reasoning_effort`, MRR/nDCG chỉ là đối chứng.
+
+## Giám khảo và ngân sách
+
+- `EVAL_JUDGE_MODEL` là **bắt buộc** và tường minh cho lần nghiệm thu (không có mặc định ngầm;
+  `--judge-model` là override CLI). Giá trị ghim khuyến nghị trong `.env.example`:
+  `anthropic/claude-sonnet-4.5`. Model bị chặn: họ `deepseek/*` và `typesafe/jev*`.
+- `--allow-paid` xác nhận đã được duyệt ngân sách; `--max-cost-usd` là trần của riêng lần chạy.
+  ADR-0010 đặt trần duyệt **$0.50 cho smoke tối đa 12 ca** và **$5.00 cho một full e2e** — đây là
+  mức tối đa CLI chấp nhận, không tự cấp phép gọi provider.
+- Trước mỗi lượt chat và mỗi lệnh chấm, CLI kiểm chi tiêu còn lại so với khoản dự phòng
+  (`budget.turn_cost_reserve_usd` cho chat, một khoản cố định thận trọng cho lệnh chấm). Không đủ,
+  hoặc chi phí một lệnh không xác định (`cost_unknown`, thiếu trace), thì **dừng** và đối soát —
+  không coi chi phí là 0 và không đoán.
+- Chi phí eval cộng **mọi** lượt chat (kể cả lượt giữa) và **mọi** lệnh chấm, kể cả lần chấm trả
+  JSON hỏng (vẫn bị tính phí). Báo cáo tách `Chi phí online (pipeline)` khỏi `Chi phí giám khảo`
+  và tổng eval.
+- Dùng **khoá OpenRouter riêng cho stack eval**, đặt hạn mức chi tiêu cho khoá; hạn mức khoá chỉ
+  chặn yêu cầu mới, **không** bảo đảm chi phí của lệnh đang chạy, nên vẫn phải theo dõi sổ chi phí.
+- Không sửa Budget Guard theo ngày (ADR-0008/ADR-0009).
 
 ## Chạy
 
@@ -70,13 +129,25 @@ cd backend && uv run python -m eval.cli retrieval --out-dir .scratch/p7-eval
 cd backend && uv run python -m eval.cli retrieval \
   --config config/ablations/rrf-k-10.toml --config-name rrf-k-10 --out-dir .scratch/p7-eval
 
-# 4) Live e2e: chỉ sau khi điều phối viên duyệt trần chi phí
-cd backend && EVAL_JUDGE_MODEL=<model-độc-lập> uv run python -m eval.cli e2e \
-  --base-url http://127.0.0.1:8099 --allow-paid --config-name baseline
+# 4) Smoke live trên stack đánh giá riêng, chỉ sau khi được duyệt trần chi phí
+cd backend && EVAL_JUDGE_MODEL=anthropic/claude-sonnet-4.5 \
+  uv run python -m eval.cli e2e \
+  --base-url http://127.0.0.1:8099 --allow-paid --max-cost-usd 0.50 --limit 12 \
+  --config-name smoke
+
+# 5) Full e2e để nghiệm thu P7 (cùng điều kiện; trần duyệt $5.00)
+cd backend && EVAL_JUDGE_MODEL=anthropic/claude-sonnet-4.5 \
+  uv run python -m eval.cli e2e \
+  --base-url http://127.0.0.1:8099 --allow-paid --max-cost-usd 5.00 --config-name baseline
 ```
 
-Worktree chỉ chứa `dataset.json` + `MANIFEST.sha256`; `provenance/` (cần cho BM25) nằm ở checkout
-đầy đủ. Trỏ read-only, không sửa `corpus_v2/`:
+- Smoke chỉ là bước kiểm rubric tiếng Việt, JSON có cấu trúc và hạch toán chi phí trên một tập
+  ca giới hạn (`--limit` lấy N ca đầu của Golden Set), **không** đủ điều kiện nghiệm thu. Đối
+  chiếu thủ công kết quả smoke trước khi xin duyệt full run.
+- Stack đánh giá là deployment riêng (DB, embedding, khoá OpenRouter riêng), đặt quota/hạn mức
+  riêng để không đụng lưu lượng thật. Mỗi cấu hình ablation trả phí là một lần chạy riêng.
+- Worktree chỉ chứa `dataset.json` + `MANIFEST.sha256`; `provenance/` (cần cho BM25) nằm ở checkout
+  đầy đủ. Trỏ read-only, không sửa `corpus_v2/`:
 
 ```bash
 CORPUS_DIR=/home/tontide1/coding/VN-traffic-law-assistant/corpus_v2 \
@@ -84,21 +155,22 @@ EMBEDDING_BASE_URL=http://127.0.0.1:18002 \
 uv run python -m eval.cli retrieval --out-dir .scratch/p7-eval
 ```
 
-Artefact gồm `*.md` (bảng độ đo) và `*.json` (`report` + từng `CaseRun`) trong `--out-dir`,
-mặc định `.scratch/p7-eval` (đã gitignore). Băm `pipeline.toml`, `dataset_version` của corpus và
-model giám khảo được ghi ngay trong báo cáo để tái lập.
+Artefact gồm `*.md` (bảng độ đo, chi phí, điều kiện nghiệm thu) và `*.json` (`report` + từng
+`CaseRun` với mọi `turns`) trong `--out-dir`, mặc định `.scratch/p7-eval` (đã gitignore). Băm
+`pipeline.toml`, `dataset_version` của corpus và model giám khảo được ghi ngay trong báo cáo để
+tái lập.
 
 ## Giới hạn đã biết
 
 - Chế độ `retrieval` **không** đo được sinh văn bản, trích dẫn, chi phí và `abstention_ood`
-  (Input Gate không chạy) ⇒ các độ đo đó ở trạng thái `incomplete`/`not-applicable`, không đạt.
+  (Input Gate không chạy) ⇒ các độ đo đó ở trạng thái `incomplete`/`not-applicable`; báo cáo
+  `retrieval` chỉ để chẩn đoán truy hồi và so ablation, **không** dùng nghiệm thu P7-03/P7-04.
+  Ngưỡng `Recall@10` vẫn được áp trong báo cáo chẩn đoán để thấy khoảng cách tới mục tiêu.
 - `recall_at_10` đo trên danh sách ứng viên **trước** bước cấu trúc, nên chunk stub (thân rỗng)
   chỉ có thể vào bằng chứng qua ghim địa chỉ, không qua BM25/vector.
-- **Hai `pass` rỗng ở chế độ `retrieval`**: `repealed_citation_count` luôn `0` (không có câu trả lời
-  nên không có trích dẫn) và `answerability_rate` luôn `1.0` (luôn có bằng chứng). Chỉ dùng báo cáo
-  `e2e` cho P7-03/P7-04; báo cáo `retrieval` chỉ để chẩn đoán truy hồi và so ablation.
-- Ở `e2e`, `ranked_candidates` rỗng (SSE không trả danh sách ứng viên) ⇒ `mrr_at_10`/`ndcg_at_10`
-  sẽ ra `0.0` chứ không phải `incomplete`. Chưa dùng hai độ đo này cho `e2e`/ablation `rerank.batch_size`
-  và `generator.reasoning_effort` cho tới khi có kênh lấy ứng viên.
+- Đo `e2e` phụ thuộc `EVAL_TRACE_RANKING=true` trên stack được đo; quên bật thì các độ đo xếp
+  hạng ở trạng thái `incomplete` chứ không âm thầm thành `0`.
+- CLI chưa hỗ trợ danh sách ca smoke đã đối chiếu thủ công: `--limit` chỉ lấy N ca đầu, nên
+  người chạy phải tự đối chiếu mẫu smoke với Golden Set.
 - Trạng thái đóng băng của bộ nhãn (fingerprint, mẫu số, ma trận ablation còn thiếu): `p7-freeze.md`
   trong thư mục nhiệm vụ (cạnh `p7.md`), không nằm trong repo.

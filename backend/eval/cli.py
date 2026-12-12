@@ -5,10 +5,12 @@ Ba lệnh, tách rõ phần miễn phí và phần tốn phí:
 ``python -m eval.cli validate``   đối chiếu nhãn Golden Set với corpus đã ghim (miễn phí).
 ``python -m eval.cli retrieval``  chạy truy hồi lai + bước cấu trúc trên corpus thật (miễn phí).
 ``python -m eval.cli e2e``        chạy đầu-cuối qua SSE + giám khảo độc lập (có phí, cần
-                                  ``--allow-paid`` và ngân sách đã được duyệt).
+                                  ``--allow-paid``, ``--max-cost-usd`` và ``EVAL_JUDGE_MODEL``).
 
-Artefact (markdown + JSON của từng ca) ghi vào ``--out-dir``, mặc định ``.scratch/p7-eval``
-để không lẫn vào cây mã nguồn.
+Lần chạy `e2e` đọc `traces` đã chốt sổ theo `trace_id` trong `done` để lấy chi phí từng Lượt hỏi
+và thứ hạng trước Bước cấu trúc (`detail.eval_ranking`, cần `EVAL_TRACE_RANKING=true` trên stack
+đánh giá). Artefact (markdown + JSON của từng ca) ghi vào ``--out-dir``, mặc định
+``.scratch/p7-eval`` để không lẫn vào cây mã nguồn.
 """
 
 from __future__ import annotations
@@ -17,10 +19,10 @@ import argparse
 import asyncio
 import hashlib
 import json
-import os
+import math
 import sys
 from collections.abc import Sequence
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -28,21 +30,36 @@ from typing import Any
 import httpx
 from psycopg_pool import AsyncConnectionPool
 
-from eval.judge import JUDGE_MODEL_ENV, JudgeError, LLMJudge, resolve_judge_model
+from eval.judge import JudgeError, LLMJudge, resolve_judge_model
 from eval.report import EvalReport, build_report, render_markdown
 from eval.results import CaseRun
-from eval.runner import SseChatClient, TurnDependencies, run_e2e_case, run_retrieval_suite
+from eval.runner import (
+    E2eConversation,
+    RankingCapture,
+    SseChatClient,
+    TraceSnapshot,
+    TurnDependencies,
+    build_case_run,
+    run_retrieval_suite,
+)
 from eval.schema import GoldenCase, load_golden_set
+from eval.spend import SpendLedger
 from eval.validate_golden import check_labels, fetch_corpus_facts
 from traffic_law_chatbot.config import PipelineConfig, Settings, load_pipeline_config
 from traffic_law_chatbot.db.pool import create_pool
 from traffic_law_chatbot.db.vector import PgVectorStore
 from traffic_law_chatbot.pipeline.graph import load_doc_aliases
 from traffic_law_chatbot.providers.embedding import HttpEmbeddingClient
-from traffic_law_chatbot.providers.openrouter import OpenRouterLLMClient
+from traffic_law_chatbot.providers.openrouter import OpenRouterLLMClient, ProviderError
 from traffic_law_chatbot.retrieval.search import build_bm25_search
 
 DEFAULT_OUT_DIR = Path(".scratch/p7-eval")
+SMOKE_MAX_CASES = 12
+SMOKE_MAX_COST_USD = 0.50
+FULL_MAX_COST_USD = 5.00
+# Khoản dự phòng thận trọng trước một lệnh chấm (bằng chứng tối đa + đầu ra ngắn của model
+# giám khảo độc lập). Chỉ dùng để quyết định có bắt đầu lệnh kế tiếp; chi phí thật đọc từ provider.
+JUDGE_CALL_RESERVE_USD = 0.04
 
 
 def sha256_of(path: Path) -> str:
@@ -78,11 +95,25 @@ async def retrieval_dependencies(
     )
 
 
-async def trace_cost(pool: AsyncConnectionPool, trace_id: int) -> float | None:
+async def trace_snapshot(pool: AsyncConnectionPool, trace_id: int) -> TraceSnapshot | None:
+    """Đọc `traces` đã chốt sổ: chi phí online và thứ hạng trước Bước cấu trúc (nếu có)."""
     async with pool.connection() as conn, conn.cursor() as cur:
-        await cur.execute("SELECT cost_usd FROM traces WHERE id = %s", (trace_id,))
+        await cur.execute("SELECT status, cost_usd, detail FROM traces WHERE id = %s", (trace_id,))
         row = await cur.fetchone()
-    return float(row[0]) if row else None
+    if row is None or not isinstance(row[2], dict) or not row[2]:
+        return None
+    status, raw_cost, detail = row
+    billing = detail.get("chi_phi")
+    if status == "budget":
+        # Lượt bị chặn trước khi gọi model, không có TurnRecorder.
+        cost_usd = 0.0
+    elif isinstance(billing, dict) and billing.get("cost_unknown") is False and raw_cost is not None:
+        cost_usd = float(raw_cost)
+        if not math.isfinite(cost_usd) or cost_usd < 0:
+            cost_usd = None
+    else:
+        cost_usd = None
+    return TraceSnapshot(cost_usd=cost_usd, ranking=RankingCapture.from_detail(detail))
 
 
 def write_artifacts(
@@ -98,7 +129,7 @@ def write_artifacts(
     json_path = out_dir / f"{name}-{stamp}.json"
     markdown_path.write_text(render_markdown(report), encoding="utf-8")
     payload: dict[str, Any] = {
-        "report": asdict(report),
+        "report": {**asdict(report), "verdict": report.verdict},
         "runs": {case_id: asdict(run) for case_id, run in runs.items()},
     }
     json_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -154,9 +185,10 @@ async def run_retrieval(args: argparse.Namespace, cases: Sequence[GoldenCase]) -
         pipeline_sha256=pipeline_sha256,
         corpus_dataset_version=version,
         judge_model=None,
+        golden_set_total=len(cases),
         extra_notes=(
             "Chế độ `retrieval` không gọi rerank/sinh: `answer_correctness`, `faithfulness`, trích dẫn "
-            "và chi phí ở trạng thái `incomplete`, không phải đạt.",
+            "và chi phí ở trạng thái `incomplete`; báo cáo chỉ để chẩn đoán/so ablation.",
             f"Chỉ chạy {len(selected)}/{len(cases)} ca trả lời được: cổng chống OOD (Input Gate) "
             "cần `e2e` nên `abstention_ood` không áp dụng ở chế độ này.",
             f"Model không chạy: rerank `{settings.jev_model}` (RRF trần), sinh/viết lại "
@@ -178,68 +210,113 @@ async def run_e2e(args: argparse.Namespace, cases: Sequence[GoldenCase]) -> int:
             file=sys.stderr,
         )
         return 2
-    if not args.max_cost_usd or args.max_cost_usd <= 0:
-        print("Từ chối chạy live: bắt buộc đặt `--max-cost-usd` dương (cơ chế dừng theo chi phí).", file=sys.stderr)
+    if args.limit is not None and not 1 <= args.limit <= SMOKE_MAX_CASES:
+        print(f"Từ chối chạy live: smoke chỉ nhận từ 1 đến {SMOKE_MAX_CASES} ca.", file=sys.stderr)
+        return 2
+    ceiling = FULL_MAX_COST_USD if args.limit is None else SMOKE_MAX_COST_USD
+    if not math.isfinite(args.max_cost_usd) or not 0 < args.max_cost_usd <= ceiling:
+        print(f"Từ chối chạy live: cần `0 < --max-cost-usd <= {ceiling:.2f}` theo ADR-0010.", file=sys.stderr)
         return 2
     settings = Settings()
-    judge_model = resolve_judge_model(args.judge_model or os.environ.get(JUDGE_MODEL_ENV))
-    _, pipeline_sha256, pool, version = await _load_pool_context(settings)
-    judge_failed: list[str] = []
-    spent = 0.0
-    stopped_early = False
+    try:
+        judge_model = resolve_judge_model(args.judge_model or settings.eval_judge_model)
+    except JudgeError as exc:
+        print(f"Từ chối chạy live: {exc}", file=sys.stderr)
+        return 2
+
+    pipeline, pipeline_sha256, pool, version = await _load_pool_context(settings)
+    ledger = SpendLedger(
+        limit_usd=args.max_cost_usd,
+        chat_reserve_usd=pipeline.budget.turn_cost_reserve_usd,
+        judge_reserve_usd=JUDGE_CALL_RESERVE_USD,
+    )
+    selected = list(cases) if args.limit is None else list(cases[: args.limit])
+    runs: dict[str, CaseRun] = {}
     try:
         async with httpx.AsyncClient() as http_client:
             judge = LLMJudge(OpenRouterLLMClient(http_client, settings), judge_model)
-
-            async def cost_reader(trace_id: int) -> float | None:
-                return await trace_cost(pool, trace_id)
-
             client = SseChatClient(http_client, args.base_url)
-            selected = list(cases) if args.limit is None else list(cases[: args.limit])
-            runs: dict[str, CaseRun] = {}
-            # Chạy từng ca để chặn chi phí ngay khi chạm trần, không đốt hết lô rồi mới kiểm.
+
+            async def read_trace(trace_id: int) -> TraceSnapshot | None:
+                return await trace_snapshot(pool, trace_id)
+
+            # Chạy từng ca/lượt để kiểm chi tiêu trước mỗi lệnh gọi model, không đốt cả lô rồi mới kiểm.
             for case in selected:
-                run = await run_e2e_case(case, client, trace_cost=cost_reader)
+                conversation = E2eConversation(client, read_trace)
+                for question in case.turns:
+                    if not ledger.can_start_chat():
+                        break
+                    turn = await conversation.turn(question)
+                    ledger.record_online(turn.cost_usd)
+                    if turn.status == "budget" and not ledger.halted:
+                        ledger.halt_reason = "stack đánh giá từ chối vì ngân sách (`vuot_ngan_sach`)"
+                    if turn.failed or ledger.halted:
+                        break
+                # Ca bị cắt giữa chừng không được tính là đã trả lời ở mức chất lượng.
+                if not conversation.turns:
+                    break
+                partial = len(conversation.turns) < len(case.turns)
+                run = build_case_run(
+                    case,
+                    conversation.turns,
+                    status="error" if partial else None,
+                    error=ledger.halt_reason if partial else None,
+                )
                 runs[case.id] = run
-                spent += run.cost_usd or 0.0
-                if run.answered:
-                    try:
-                        score = await judge.score(case, run)
-                    except (JudgeError, httpx.HTTPError) as exc:
-                        judge_failed.append(f"{case.id}:{type(exc).__name__}")
-                    else:
-                        runs[case.id] = CaseRun(**{**asdict(run), "judge": score})
-                        spent += score.cost_usd
-                if spent >= args.max_cost_usd:
-                    stopped_early = True
+                if ledger.halted:
+                    break
+                if not run.answered:
+                    continue
+                if not ledger.can_start_judge():
+                    break
+                try:
+                    outcome = await judge.evaluate(case, run)
+                except (ProviderError, httpx.HTTPError) as exc:
+                    # Adapter đã bọc lỗi mạng/HTTP thành `ProviderError`; chi phí lệnh này
+                    # không xác định ⇒ dừng fail-closed, không coi là 0.
+                    runs[case.id] = replace(run, judge_error=f"{type(exc).__name__}: {exc}")
+                    ledger.record_judge(None)
+                    break
+                ledger.record_judge(outcome.cost_usd)
+                runs[case.id] = replace(
+                    run,
+                    judge=outcome.score,
+                    judge_error=outcome.error,
+                    judge_cost_usd=outcome.cost_usd,
+                )
+                if ledger.halted:
                     break
     finally:
         await pool.close()
 
     notes = [
         f"Giám khảo độc lập: `{judge_model}`.",
-        f"Chi phí đo được: `${spent:.4f}` / trần `${args.max_cost_usd:.2f}`.",
+        f"Chi phí online (pipeline) `${ledger.online_usd:.4f}` + giám khảo `${ledger.judge_usd:.4f}` "
+        f"= `${ledger.total_usd:.4f}` / trần `${args.max_cost_usd:.2f}`.",
     ]
-    if stopped_early:
-        notes.append(
-            f"Dừng sớm do chạm trần chi phí sau {len(runs)}/{len(selected)} ca; phần còn lại bị coi là thiếu dữ liệu."
-        )
-    if judge_failed:
-        notes.append("Ca lỗi giám khảo (bị coi là thiếu dữ liệu): " + ", ".join(judge_failed))
+    budget_blocker = (
+        "Đã vượt trần trong lệnh đang chạy." if ledger.remaining_usd < 0 else ledger.halt_reason
+    )
+    if budget_blocker:
+        notes.append(f"Dừng chạy: {budget_blocker} Không dùng lần chạy này để công bố đạt P7.")
     report = build_report(
-        list(cases) if args.limit is None else selected,
+        selected,
         runs,
         mode="e2e",
         config_name=args.config_name,
         pipeline_sha256=pipeline_sha256,
         corpus_dataset_version=version,
         judge_model=judge_model,
+        golden_set_total=len(cases),
+        execution_blocker=budget_blocker,
         extra_notes=notes,
     )
     markdown_path, json_path = write_artifacts(Path(args.out_dir), report, runs, name=f"e2e-{args.config_name}")
     print(f"Verdict: {report.verdict}")
     print(f"đã ghi {markdown_path} và {json_path}")
-    return 0 if report.verdict != "fail" else 1
+    if budget_blocker or report.verdict == "fail" or (args.limit is None and report.verdict != "pass"):
+        return 1
+    return 0
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -259,10 +336,13 @@ def _parser() -> argparse.ArgumentParser:
     e2e = sub.add_parser("e2e", help="chạy đầu-cuối qua SSE + giám khảo (có phí)")
     e2e.add_argument("--base-url", required=True, help="gốc HTTP của stack đánh giá, vd http://127.0.0.1:8099")
     e2e.add_argument("--allow-paid", action="store_true", help="xác nhận đã được duyệt ngân sách")
-    e2e.add_argument("--judge-model", help=f"model giám khảo (mặc định: {JUDGE_MODEL_ENV})")
+    e2e.add_argument(
+        "--judge-model",
+        help="model giám khảo độc lập (mặc định: đọc `EVAL_JUDGE_MODEL`; không có mặc định ngầm)",
+    )
     e2e.add_argument("--config-name", default="baseline", help="tên cấu hình pipeline của lần chạy")
     e2e.add_argument("--max-cost-usd", type=float, default=0.0, help="trần chi phí của lần chạy (bắt buộc)")
-    e2e.add_argument("--limit", type=int, help="chỉ chạy N ca đầu")
+    e2e.add_argument("--limit", type=int, help=f"smoke: chỉ chạy N ca đầu (1-{SMOKE_MAX_CASES})")
     e2e.add_argument("--out-dir", default=str(DEFAULT_OUT_DIR), help="thư mục ghi artefact")
     return parser
 

@@ -6,8 +6,10 @@ thứ tự ứng viên là RRF, tức đúng nhánh suy giảm `rerank_khong_kha
 Jev lỗi. Vì vậy chế độ này chỉ đo được nhóm độ đo truy hồi/ngữ cảnh + cổng bãi bỏ; các độ đo
 cần sinh văn bản/giám khảo sẽ ở trạng thái `incomplete`.
 
-`e2e`: gọi `POST /api/chat` qua SSE trên một stack riêng, đọc `evidence`/`answer`/`done`, lấy
-chi phí thật từ `traces` bằng `trace_cost`. Chỉ chạy khi người vận hành bật `--allow-paid`.
+`e2e`: gọi `POST /api/chat` qua SSE trên một stack riêng, đọc `evidence`/`answer`/`done`, rồi
+đọc `traces` đã chốt sổ theo `trace_id` trong `done` để lấy chi phí và thứ hạng trước Bước cấu
+trúc (`detail.eval_ranking`, chỉ có khi stack đánh giá bật `EVAL_TRACE_RANKING`). Chỉ chạy khi
+người vận hành bật `--allow-paid` và đã duyệt trần chi phí.
 """
 
 from __future__ import annotations
@@ -22,7 +24,7 @@ from pathlib import Path
 import httpx
 from psycopg_pool import AsyncConnectionPool
 
-from eval.results import CaseRun, EvidenceRef
+from eval.results import BUDGET_REFUSAL_REASON, CaseRun, EvidenceRef, TurnRun
 from eval.schema import GoldenCase
 from traffic_law_chatbot.config import PipelineConfig, Settings
 from traffic_law_chatbot.db.vector import VectorStore
@@ -34,6 +36,8 @@ from traffic_law_chatbot.retrieval.ports import DocumentSearch
 from traffic_law_chatbot.retrieval.structure import LegalStructureStep
 
 CITE = re.compile(r"\[(\d+)\]")
+# Khoá do `pipeline/graph.py::TurnRecorder.build_detail` ghi khi `EVAL_TRACE_RANKING=true`.
+RANKING_DETAIL_KEY = "eval_ranking"
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,6 +99,39 @@ async def run_retrieval_suite(
 
 
 @dataclass(frozen=True, slots=True)
+class RankingCapture:
+    """Top 10 `chunk_id` theo thứ tự Jev/RRF, chụp trước Bước cấu trúc pháp lý."""
+
+    chunk_ids: tuple[str, ...]
+    source: str
+
+    @classmethod
+    def from_detail(cls, detail: Mapping[str, object]) -> RankingCapture | None:
+        """`None` = thiếu dữ liệu; `chunk_ids=()` = đã quan sát danh sách rỗng."""
+        raw = detail.get(RANKING_DETAIL_KEY)
+        if not isinstance(raw, dict):
+            return None
+        source = raw.get("source")
+        chunk_ids = raw.get("chunk_ids")
+        if not isinstance(source, str) or not source:
+            return None
+        if not isinstance(chunk_ids, list) or not all(isinstance(item, str) for item in chunk_ids):
+            return None
+        return cls(chunk_ids=tuple(chunk_ids), source=source)
+
+
+@dataclass(frozen=True, slots=True)
+class TraceSnapshot:
+    """Phần `traces` mà harness cần cho một Lượt hỏi đã chốt sổ."""
+
+    cost_usd: float | None = None
+    ranking: RankingCapture | None = None
+
+
+TraceSnapshotReader = Callable[[int], Awaitable[TraceSnapshot | None]]
+
+
+@dataclass(frozen=True, slots=True)
 class SseTurnResult:
     status: str
     answer_text: str
@@ -103,6 +140,7 @@ class SseTurnResult:
     trace_id: int | None
     latency_ms: int
     error_reason: str | None = None
+    warnings: tuple[str, ...] = ()
 
 
 def cited_chunk_ids(answer_text: str, evidence: Sequence[EvidenceRef]) -> tuple[str, ...]:
@@ -163,6 +201,14 @@ def _evidence_from_frame(payload: Mapping[str, object]) -> tuple[EvidenceRef, ..
     return tuple(evidence)
 
 
+def _warning_codes(raw: object) -> tuple[str, ...]:
+    """Mã lỗi kiểm trích dẫn đã phát (frame `answer`) để chẩn đoán `answer_warning`."""
+    if not isinstance(raw, list):
+        return ()
+    codes = [f"loi:{item['kind']}" for item in raw if isinstance(item, dict) and isinstance(item.get("kind"), str)]
+    return tuple(codes)
+
+
 class SseChatClient:
     """Gửi lượt hỏi tới `POST {base}/api/chat` và đọc các frame SSE cần cho đánh giá."""
 
@@ -200,13 +246,21 @@ class SseChatClient:
         conversation_id = body["conversation_id"]
         trace_id: int | None = None
         error_reason: str | None = None
+        warnings: list[str] = []
         for event, payload in frames:
             if event in {"answer", "refusal"}:
                 answer_text = str(payload.get("text", ""))
                 status = str(payload.get("status", event))
-                error_reason = payload.get("reason") if event == "refusal" else error_reason  # type: ignore[assignment]
+                if event == "refusal":
+                    reason = payload.get("reason")
+                    error_reason = reason if isinstance(reason, str) else error_reason
+                else:
+                    warnings.extend(_warning_codes(payload.get("loi")))
             elif event == "evidence":
                 evidence = _evidence_from_frame(payload)
+                degraded_reason = payload.get("degraded_reason")
+                if isinstance(degraded_reason, str) and degraded_reason:
+                    warnings.append(f"degraded:{degraded_reason}")
             elif event == "error":
                 status = "error"
                 error_reason = str(payload.get("reason", "loi_he_thong"))
@@ -216,67 +270,116 @@ class SseChatClient:
                 if isinstance(payload.get("conversation_id"), int):
                     conversation_id = payload["conversation_id"]  # type: ignore[assignment]
         return SseTurnResult(
-            status=status,
+            status=_turn_status(status, error_reason),
             answer_text=answer_text,
             evidence=evidence,
             conversation_id=conversation_id if isinstance(conversation_id, int) else None,
             trace_id=trace_id,
             latency_ms=latency_ms,
             error_reason=error_reason,
+            warnings=tuple(dict.fromkeys(warnings)),
         )
 
 
-TraceCostReader = Callable[[int], Awaitable[float | None]]
+def _turn_status(status: str, reason: str | None) -> str:
+    # Budget Guard chặn bằng `refusal` + lý do riêng; đây là lỗi đo, không phải quan sát chất lượng.
+    if status == "refusal" and reason == BUDGET_REFUSAL_REASON:
+        return "budget"
+    return status
 
 
-async def run_e2e_case(
-    case: GoldenCase,
-    client: SseChatClient,
-    *,
-    trace_cost: TraceCostReader | None = None,
-) -> CaseRun:
-    """Chạy các lượt của một ca trong cùng hội thoại; chỉ chấm lượt cuối."""
-    history: list[tuple[str, str]] = []
-    conversation_id: int | None = None
-    last: SseTurnResult | None = None
-    try:
-        for question in case.turns:
-            last = await client.turn(question=question, history=history, conversation_id=conversation_id)
-            if last.status == "error":
-                break
-            conversation_id = last.conversation_id or conversation_id
-            history.append((question, last.answer_text))
-    except Exception as exc:  # ca lỗi không được tính là đạt
-        return CaseRun(case_id=case.id, mode="e2e", status="error", error=f"{type(exc).__name__}: {exc}")
-    if last is None:
-        return CaseRun(case_id=case.id, mode="e2e", status="error", error="không chạy được lượt nào")
+class E2eConversation:
+    """Chạy các Lượt hỏi của một ca trong cùng hội thoại, đọc trace đã chốt sổ từng lượt."""
 
-    cost: float | None = None
-    if trace_cost is not None and last.trace_id is not None:
+    def __init__(self, client: SseChatClient, trace_reader: TraceSnapshotReader | None = None) -> None:
+        self._client = client
+        self._trace_reader = trace_reader
+        self.history: list[tuple[str, str]] = []
+        self.conversation_id: int | None = None
+        self.turns: list[TurnRun] = []
+
+    async def turn(self, question: str) -> TurnRun:
         try:
-            cost = await trace_cost(last.trace_id)
-        except Exception:  # thiếu chi phí ⇒ metric incomplete, không phải 0
-            cost = None
+            result = await self._client.turn(
+                question=question,
+                history=tuple(self.history),
+                conversation_id=self.conversation_id,
+            )
+        except httpx.HTTPError as exc:
+            # 429/503 từ stack đánh giá là lỗi đo, không phải câu trả lời chất lượng.
+            turn = TurnRun(status="error", error=f"{type(exc).__name__}: {exc}")
+            self.turns.append(turn)
+            return turn
+        snapshot: TraceSnapshot | None = None
+        if self._trace_reader is not None and result.trace_id is not None:
+            try:
+                snapshot = await self._trace_reader(result.trace_id)
+            except Exception:  # thiếu trace ⇒ incomplete, không đoán chi phí/thứ hạng
+                snapshot = None
+
+        status = result.status
+        error = result.error_reason if result.status == "error" else None
+        if self._trace_reader is not None and snapshot is None:
+            status = "error"
+            error = "thieu_trace"
+        turn = TurnRun(
+            status=status,
+            evidence=result.evidence,
+            cited_chunk_ids=cited_chunk_ids(result.answer_text, result.evidence),
+            answer_text=result.answer_text,
+            latency_ms=result.latency_ms,
+            cost_usd=snapshot.cost_usd if snapshot is not None else None,
+            trace_id=result.trace_id,
+            refusal_reason=result.error_reason,
+            warnings=result.warnings,
+            ranked_candidates=snapshot.ranking.chunk_ids if snapshot and snapshot.ranking else None,
+            ranking_source=snapshot.ranking.source if snapshot and snapshot.ranking else None,
+            error=error,
+        )
+        self.turns.append(turn)
+        if turn.failed:
+            return turn
+        self.conversation_id = result.conversation_id or self.conversation_id
+        self.history.append((question, result.answer_text))
+        return turn
+
+
+def _sum_or_none(values: Sequence[float | None]) -> float | None:
+    if any(value is None for value in values):
+        return None
+    return sum(value for value in values if value is not None)
+
+
+def build_case_run(
+    case: GoldenCase,
+    turns: Sequence[TurnRun],
+    *,
+    status: str | None = None,
+    error: str | None = None,
+) -> CaseRun:
+    """Gộp các Lượt hỏi đã phát thành `CaseRun`; trường cấp ca lấy từ lượt cuối.
+
+    `status`/`error` cho phép CLI đánh dấu ca bị dừng vì ngân sách hoặc chi phí không xác định.
+    """
+    final = turns[-1] if turns else None
+    resolved_status = status or (final.status if final is not None else "error")
+    resolved_error = error if error is not None else (final.error if final is not None else None)
     return CaseRun(
         case_id=case.id,
         mode="e2e",
-        status=last.status,
-        evidence=last.evidence,
-        cited_chunk_ids=cited_chunk_ids(last.answer_text, last.evidence),
-        answer_text=last.answer_text,
-        latency_ms=last.latency_ms,
-        cost_usd=cost,
-        error=last.error_reason if last.status == "error" else None,
+        status=resolved_status,
+        ranked_candidates=final.ranked_candidates if final is not None else None,
+        evidence=final.evidence if final is not None else (),
+        cited_chunk_ids=final.cited_chunk_ids if final is not None else (),
+        answer_text=final.answer_text if final is not None else "",
+        latency_ms=final.latency_ms if final is not None else None,
+        cost_usd=_sum_or_none([turn.cost_usd for turn in turns]),
+        refusal_reason=final.refusal_reason if final is not None else None,
+        warnings=tuple(dict.fromkeys(code for turn in turns for code in turn.warnings)),
+        ranking_source=final.ranking_source if final is not None else None,
+        error=resolved_error,
+        turns=tuple(turns),
     )
-
-
-async def run_e2e_suite(
-    cases: Sequence[GoldenCase],
-    client: SseChatClient,
-    *,
-    trace_cost: TraceCostReader | None = None,
-) -> dict[str, CaseRun]:
-    return {case.id: await run_e2e_case(case, client, trace_cost=trace_cost) for case in cases}
 
 
 def build_embedding_client(settings: Settings, http_client: httpx.AsyncClient) -> HttpEmbeddingClient:

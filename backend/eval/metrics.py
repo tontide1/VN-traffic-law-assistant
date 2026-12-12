@@ -12,8 +12,11 @@ thiếu/lỗi thành đạt (ROADMAP P7, yêu cầu "dữ liệu lỗi không đ
   vàng được bằng chứng phủ.
 * `Citation Precision` = tỉ lệ trích dẫn trỏ đúng chunk vàng / số trích dẫn; `Citation Recall`
   = tỉ lệ chunk vàng được trích.
-* `Abstention (OOD)` = tỉ lệ ca OOD kết thúc bằng `refusal`/`xa_giao` (không trả lời pháp lý).
-* `Answerability Rate` = tỉ lệ ca trả lời được kết thúc `answer`/`answer_warning`.
+* `Abstention (OOD)` = tỉ lệ ca OOD kết thúc bằng `refusal`/`xa_giao` và thật sự từ chối (ADR-0010).
+  Lượt `error` do provider/hạ tầng và lượt bị Budget Guard chặn **không** tính là từ chối đúng.
+* `Answerability Rate` = tỉ lệ ca trả lời được kết thúc `answer`/`answer_warning`; từ chối nhầm ca
+  trả lời được làm giảm chỉ số này.
+* Cổng bãi bỏ kiểm mọi Lượt hỏi đã phát, kể cả lượt giữa của ca nhiều lượt.
 """
 
 from __future__ import annotations
@@ -22,7 +25,7 @@ import math
 from collections.abc import Collection, Mapping, Sequence
 from statistics import mean
 
-from eval.results import CaseRun
+from eval.results import BUDGET_REFUSAL_REASON, CaseRun
 from eval.schema import GoldenCase
 
 TOP_K = 10
@@ -108,17 +111,20 @@ def percentile(values: Sequence[float], quantile: float) -> float | None:
 
 
 def repealed_citation_hits(case: GoldenCase, run: CaseRun) -> list[str]:
-    """Chunk đã bãi bỏ bị trích mà ca không cho phép tra cứu lịch sử (cổng 0-tolerance)."""
+    """Chunk đã bãi bỏ bị trích mà ca không cho phép tra cứu lịch sử (cổng 0-tolerance).
+
+    Kiểm trên **mọi** Lượt hỏi đã phát: câu trả lời ở lượt giữa cũng là câu trả lời đã phát
+    (ADR-0010), nên vi phạm ở lượt giữa vẫn làm trượt cổng.
+    """
     if case.expected.allows_repealed_citation:
         return []
-    status_by_chunk = {item.chunk_id: item.hieu_luc for item in run.evidence}
+    forbidden = set(case.expected.forbidden_cited_chunk_ids)
     hits: list[str] = []
-    for chunk_id in run.cited_chunk_ids:
-        if status_by_chunk.get(chunk_id) == "bi_bai_bo":
-            hits.append(chunk_id)
-    if case.expected.forbidden_cited_chunk_ids:
-        forbidden = set(case.expected.forbidden_cited_chunk_ids)
-        hits.extend(chunk_id for chunk_id in run.cited_chunk_ids if chunk_id in forbidden)
+    for turn in run.turn_views():
+        status_by_chunk = {item.chunk_id: item.hieu_luc for item in turn.evidence}
+        for chunk_id in turn.cited_chunk_ids:
+            if status_by_chunk.get(chunk_id) == "bi_bai_bo" or chunk_id in forbidden:
+                hits.append(chunk_id)
     return _unique(hits)
 
 
@@ -147,8 +153,18 @@ def answerability(runs: Mapping[str, CaseRun], cases: Sequence[GoldenCase]) -> t
 
 
 def abstention(runs: Mapping[str, CaseRun], cases: Sequence[GoldenCase]) -> tuple[int, int]:
+    """(số ca OOD từ chối đúng, số ca OOD).
+
+    Chỉ `refusal`/`xa_giao` không phải do ngân sách mới là từ chối đúng; `error` và `budget`
+    không được tính (ADR-0010).
+    """
     ood = [case for case in cases if case.expected.abstain]
     abstained = sum(
-        1 for case in ood if (run := runs.get(case.id)) and not run.error and run.status in {"refusal", "xa_giao"}
+        1
+        for case in ood
+        if (run := runs.get(case.id)) is not None
+        and not run.failed
+        and run.is_genuine_refusal
+        and run.refusal_reason != BUDGET_REFUSAL_REASON
     )
     return abstained, len(ood)

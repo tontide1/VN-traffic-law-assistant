@@ -18,6 +18,8 @@ Quy ước quan trọng:
   lỗi nặng).
 * `detail.metadata_only` lấy từ `StructureOutcome.metadata_branch`; nhánh metadata không có
   nguồn cấp điều (`82/2024`) trả câu tất định với `chunks=()` và không phát `retrieving`.
+* `detail.eval_ranking` chỉ xuất hiện khi `EVAL_TRACE_RANKING=true` (stack đánh giá, ADR-0010):
+  top 10 `chunk_id` theo thứ tự Jev/RRF fallback, chụp **trước** Bước cấu trúc pháp lý.
 """
 
 from __future__ import annotations
@@ -261,6 +263,10 @@ class TurnRecorder:
     intent: str | None = None
     cost_unknown: bool = False
     total_ms: int | None = None
+    # Cờ stack đánh giá: chỉ khi bật mới ghi thứ hạng trước Bước cấu trúc vào `detail`.
+    capture_ranking: bool = False
+    ranking: tuple[str, ...] | None = None
+    ranking_source: str | None = None
     # Frame **đã phát** (append ngay trước `yield`), dùng lại làm replay của `turns.payload`.
     events: list[tuple[SseEventName, dict[str, object]]] = field(default_factory=list)
 
@@ -332,6 +338,14 @@ class TurnRecorder:
             }
         if self.rerank_called:
             detail["jev"] = {"cost_usd": round(self.jev_cost, 6)}
+        if self.capture_ranking and self.ranking is not None:
+            # `ranking=None` (thiếu dữ liệu) khác danh sách rỗng đã quan sát; ADR-0010 yêu cầu
+            # phân biệt hai trường hợp này khi so ablation và đọc trace đã chốt sổ. Khoá này do
+            # `eval/runner.py::RankingCapture` đọc lại theo `trace_id`.
+            detail["eval_ranking"] = {
+                "source": self.ranking_source or "rrf",
+                "chunk_ids": list(self.ranking),
+            }
         return detail
 
 
@@ -593,7 +607,8 @@ class _TurnRunner:
 
         reasons = list(retrieval.degraded_reasons)
         candidates = tuple(retrieval.candidates)
-        ordered = candidates[: self.deps.pipeline.retrieval.evidence_count]
+        ordered = candidates
+        ranking_source = "rrf"
         if candidates:
             texts = await self._candidate_texts(candidates)
             rerank_candidates = [
@@ -627,12 +642,18 @@ class _TurnRunner:
                     scored = list(zip(rerank_candidates, result.scores, strict=True))
                     order = {chunk_id: index for index, chunk_id in enumerate(candidates)}
                     scored.sort(key=lambda item: (-item[1], order[item[0].chunk_id]))
-                    ordered = tuple(item[0].chunk_id for item in scored)[: self.deps.pipeline.retrieval.evidence_count]
+                    ordered = tuple(item[0].chunk_id for item in scored)
+                    ranking_source = "jev"
             self.recorder.mark("jev", jev_started)
+
+        if self.recorder.capture_ranking:
+            # Chụp trước Bước cấu trúc pháp lý, đúng thứ tự Jev/RRF đã dùng để chọn bằng chứng.
+            self.recorder.ranking = ordered[:MAX_EVIDENCE_COUNT]
+            self.recorder.ranking_source = ranking_source
 
         for reason in reasons:
             self.recorder.add_degraded(reason)
-        self._ordered_candidates = tuple(ordered)
+        self._ordered_candidates = ordered[: self.deps.pipeline.retrieval.evidence_count]
         return {
             "retrieval": retrieval,
             "rerank": RerankOutcome(
@@ -890,6 +911,7 @@ async def stream_turn(
         started=clock(),
         deadline_seconds=dependencies.pipeline.turn.deadline_seconds,
         clock=clock,
+        capture_ranking=dependencies.settings.eval_trace_ranking,
     )
     runner = _TurnRunner(
         question=question,

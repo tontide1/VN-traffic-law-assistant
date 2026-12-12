@@ -1,7 +1,8 @@
-"""Ngưỡng nghiệm thu kèm nguồn trích dẫn.
+"""Ngưỡng nghiệm thu P7 kèm nguồn trích dẫn (ADR-0010).
 
-Chỉ ba ngưỡng dưới đây có quyết định rõ trong repo. Mọi độ đo còn lại **chưa có ngưỡng**:
-báo cáo phải ghi `chưa có ngưỡng` và đề xuất, tuyệt đối không tự tuyên bố đạt.
+Mọi ngưỡng phát hành ở đây đều lấy từ bảng "Ngưỡng và phạm vi nghiệm thu" của ADR-0010.
+Bốn độ đo chẩn đoán (`Context Precision`, `Context Recall`, `MRR@10`, `nDCG@10`) **không** có
+ngưỡng tuyệt đối: báo cáo phải ghi `chưa có ngưỡng`, không tự tuyên bố đạt.
 """
 
 from __future__ import annotations
@@ -9,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
-Comparator = Literal["min", "max", "eq"]
+Comparator = Literal["min", "max", "eq", "gt"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -20,35 +21,53 @@ class Threshold:
 
 
 THRESHOLDS: dict[str, Threshold] = {
-    "answerability_rate": Threshold(0.90, "min", "ROADMAP.md P7-03: `Answerability Rate >= 0.90`"),
-    "e2e_p95_ms": Threshold(
-        10_000.0,
+    "answer_correctness_macro": Threshold(
+        0.85, "min", "ADR-0010 bảng ngưỡng: `Answer Correctness (macro) >= 0.85`"
+    ),
+    "faithfulness": Threshold(0.95, "min", "ADR-0010 bảng ngưỡng: `Faithfulness >= 0.95`"),
+    "citation_precision_macro": Threshold(
+        0.85, "min", "ADR-0010 bảng ngưỡng: `Citation Precision (macro) >= 0.85`"
+    ),
+    "citation_recall_macro": Threshold(
+        0.80, "min", "ADR-0010 bảng ngưỡng: `Citation Recall (macro) >= 0.80`"
+    ),
+    "abstention_ood": Threshold(
+        1.0,
+        "min",
+        "ADR-0010 bảng ngưỡng: `Abstention (OOD) = 12/12` ca; `error`/`budget` không tính là từ chối đúng",
+    ),
+    "recall_at_10": Threshold(
+        0.80,
+        "gt",
+        "ADR-0010 bảng ngưỡng: `Recall@10 > 0.80`, so giá trị chưa làm tròn; đúng 0.80 không đạt",
+    ),
+    "answerability_rate": Threshold(
+        0.90, "min", "ADR-0010 bảng ngưỡng: `Answerability Rate >= 0.90`"
+    ),
+    "e2e_p95_ms": Threshold(10_000.0, "max", "ADR-0010 bảng ngưỡng: `End-to-End p95 <= 10 giây`"),
+    "cost_per_question_usd": Threshold(
+        0.002,
         "max",
-        "ROADMAP.md P3 (mục tiêu p95 <= 10 giây); ADR-0005 mục ngân sách độ trễ",
+        "ADR-0010 bảng ngưỡng: chi phí online trung bình mỗi Lượt hỏi `<= $0.002`; "
+        "chỉ tính pipeline, không tính giám khảo",
     ),
     "repealed_citation_count": Threshold(
         0.0,
         "eq",
-        "ROADMAP.md P7-04: cổng nhị phân 0-tolerance `Trích provision đã bãi bỏ = 0`",
+        "ADR-0010 bảng ngưỡng + ADR-0003: cổng 0-tolerance `Trích Điều khoản đã bãi bỏ = 0`",
     ),
 }
 
-# Các độ đo chưa có ngưỡng trong repo — ghi rõ lý do thay vì bịa số.
+# Các độ đo chẩn đoán — ghi rõ lý do thay vì bịa ngưỡng tuyệt đối.
 NO_THRESHOLD_REASONS: dict[str, str] = {
-    "answer_correctness_macro": "ROADMAP P7-03 nêu độ đo nhưng không chốt ngưỡng số",
-    "faithfulness": "ROADMAP P7-03 nêu độ đo nhưng không chốt ngưỡng số",
-    "citation_precision_macro": "ROADMAP P7-03 nêu độ đo nhưng không chốt ngưỡng số",
-    "citation_recall_macro": "ROADMAP P7-03 nêu độ đo nhưng không chốt ngưỡng số",
-    "abstention_ood": "ROADMAP P7-03 nêu độ đo nhưng không chốt ngưỡng số",
-    "recall_at_10": "ROADMAP P7-03 nêu độ đo nhưng không chốt ngưỡng số",
-    "context_precision": "ROADMAP P7-04 chỉ gọi là độ đo chẩn đoán ngữ cảnh, không có ngưỡng",
-    "context_recall": "ROADMAP P7-04 chỉ gọi là độ đo chẩn đoán ngữ cảnh, không có ngưỡng",
-    "cost_per_question_usd": (
-        "chưa có ngưỡng chi phí mỗi câu trong repo; `budget.turn_cost_reserve_usd=0.005` là khoản đặt giữ, "
-        "không phải ngưỡng chất lượng"
+    "context_precision": (
+        "ADR-0010: chẩn đoán Bằng chứng sau Bước cấu trúc pháp lý, bắt buộc đo nhưng không có ngưỡng phát hành"
     ),
-    "mrr_at_10": "ROADMAP P7-05 dùng để so ablation, không có ngưỡng tuyệt đối",
-    "ndcg_at_10": "ROADMAP P7-05 dùng để so ablation, không có ngưỡng tuyệt đối",
+    "context_recall": (
+        "ADR-0010: chẩn đoán Bằng chứng sau Bước cấu trúc pháp lý, bắt buộc đo nhưng không có ngưỡng phát hành"
+    ),
+    "mrr_at_10": "ADR-0010: so chênh lệch có cặp trên cùng tập ca (ablation), không có ngưỡng tuyệt đối",
+    "ndcg_at_10": "ADR-0010: so chênh lệch có cặp trên cùng tập ca (ablation), không có ngưỡng tuyệt đối",
 }
 
 

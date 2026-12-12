@@ -191,6 +191,10 @@ class Settings(BaseSettings):
     rewriter_model: str = "deepseek/deepseek-v4.1-flash"
     generator_model: str = "deepseek/deepseek-v4.1-flash"
 
+    # Cờ stack đánh giá (ADR-0010): mặc định tắt, production không ghi thêm dữ liệu vào trace.
+    eval_trace_ranking: bool = False
+    eval_judge_model: str = ""
+
     settings_key: SecretStr = SecretStr("")
     cookie_secure: bool = False
     allowed_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:58081,http://127.0.0.1:58081"

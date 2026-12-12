@@ -163,9 +163,14 @@ def make_app(
     search: _StaticDocumentSearch | None = None,
     vector_store: _StaticVectorStore | None = None,
     max_concurrent_chats: int = 20,
+    eval_trace_ranking: bool = False,
 ):
     return create_app(
-        settings=Settings(database_url=database_url, max_concurrent_chats=max_concurrent_chats),
+        settings=Settings(
+            database_url=database_url,
+            max_concurrent_chats=max_concurrent_chats,
+            eval_trace_ranking=eval_trace_ranking,
+        ),
         document_search=search or _StaticDocumentSearch([(CHUNK_168, 5.0)]),
         vector_store=vector_store or _StaticVectorStore([VectorHit(query_index=0, chunk_id=CHUNK_168, score=0.9)]),
         decision_client=decision or FakeDecisionClient(),
@@ -368,6 +373,65 @@ def test_zero_candidates_refuses_without_evidence_frames(chat_database: str) -> 
     done = data_of(events, "done")[0]
     assert done["status"] == "refusal"
     assert wait_trace(chat_database, done["trace_id"])["status"] == "refusal"
+
+
+def test_eval_trace_ranking_is_opt_in_and_records_pre_structure_order(chat_database: str) -> None:
+    events = chat(make_app(chat_database, eval_trace_ranking=True), {"question": LEGAL_Q, "history": []})
+
+    # Hợp đồng SSE không đổi: cùng chuỗi frame và cùng khoá trong `done`.
+    assert [name for name, _ in events] == [
+        "analyzing",
+        "retrieving",
+        "evidence",
+        "generating",
+        "checking",
+        "answer",
+        "done",
+    ]
+    done = data_of(events, "done")[0]
+    assert set(done) <= {"status", "trace_id", "conversation_id"}
+    trace = wait_trace(chat_database, done["trace_id"])
+    assert trace["detail"]["eval_ranking"] == {"source": "jev", "chunk_ids": [CHUNK_168]}
+
+    # Mặc định production: tắt nên không ghi thêm dữ liệu vào `traces.detail`.
+    default_events = chat(make_app(chat_database), {"question": LEGAL_Q, "history": []})
+    default_trace = wait_trace(chat_database, data_of(default_events, "done")[0]["trace_id"])
+    assert "eval_ranking" not in default_trace["detail"]
+
+
+def test_eval_trace_ranking_marks_rrf_fallback(chat_database: str) -> None:
+    app = make_app(
+        chat_database,
+        decision=FakeDecisionClient(rerank_error=RuntimeError("jev down")),
+        eval_trace_ranking=True,
+    )
+    events = chat(app, {"question": LEGAL_Q, "history": []})
+
+    trace = wait_trace(chat_database, data_of(events, "done")[0]["trace_id"])
+    assert trace["detail"]["eval_ranking"] == {"source": "rrf", "chunk_ids": [CHUNK_168]}
+    assert trace["detail"]["degraded_reasons"] == ["rerank_khong_kha_dung"]
+
+
+def test_eval_trace_ranking_separates_empty_ranking_from_missing(chat_database: str) -> None:
+    empty_app = make_app(
+        chat_database,
+        search=_StaticDocumentSearch([]),
+        vector_store=_StaticVectorStore([]),
+        eval_trace_ranking=True,
+    )
+    events = chat(empty_app, {"question": LEGAL_Q, "history": []})
+    assert data_of(events, "refusal")[0]["reason"] == "khong_dat_cong"
+    trace = wait_trace(chat_database, data_of(events, "done")[0]["trace_id"])
+    # Truy hồi đã chạy và trả danh sách rỗng: đây là dữ liệu quan sát được, không phải thiếu.
+    assert trace["detail"]["eval_ranking"] == {"source": "rrf", "chunk_ids": []}
+
+    # Dừng trước khi truy hồi ⇒ không có dữ liệu thứ hạng, khác danh sách rỗng ở trên.
+    off_topic = chat(
+        make_app(chat_database, eval_trace_ranking=True),
+        {"question": "thời tiết hôm nay thế nào?", "history": []},
+    )
+    off_topic_trace = wait_trace(chat_database, data_of(off_topic, "done")[0]["trace_id"])
+    assert "eval_ranking" not in off_topic_trace["detail"]
 
 
 def test_metadata_with_source_emits_evidence_and_generator_guard(chat_database: str) -> None:
