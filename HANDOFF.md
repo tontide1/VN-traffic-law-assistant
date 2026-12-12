@@ -15,6 +15,14 @@ Không ghi bí mật, khoá API, nội dung `.env`.
 
 ---
 
+## Phiên 2026-12-13 (commit harness P7, không đóng P7)
+
+- Đưa `backend/eval/` (schema, validator, 13 độ đo + `Answerability Rate`, judge độc lập, runner `retrieval`/`e2e`, CLI, `golden_set.jsonl` 108 ca / 120 lượt, README), `backend/config/ablations/{rrf-k-10,bm25-b-1.0}.toml` và `backend/tests/test_eval_{golden,scoring}.py` vào git. Trước đó toàn bộ P7 chỉ là tệp untracked trong worktree, nhánh `feat/p7-evaluation` không có commit nào.
+- Kiểm chứng: `uv run ruff check` sạch; `TEST_DATABASE_URL=postgresql://…/traffic_law_test_p7 uv run pytest -q` → **18 passed** cho hai tệp eval mới (cần PostgreSQL thật theo ADR-0009, không có DB thì fixture báo lỗi chứ không skip). Baseline `retrieval` và ablation dùng lại số của phiên chốt freeze (2026-12-12), không chạy lại trong phiên này.
+- **P7 chưa đóng**: ROADMAP P7-01..06 giữ `[ ]`. Còn thiếu ngưỡng số cho 11 độ đo (cần ADR), 5 độ đo cần sinh văn bản + `e2e_p95_ms`/`cost_per_question_usd` (cần `EVAL_JUDGE_MODEL`, ngân sách `--max-cost-usd`, provider thật), 5/6 trục ablation P7-05, và kênh `ranked_candidates` cho `e2e`.
+- Không đổi runtime: không sửa `src/traffic_law_chatbot/`, không thêm endpoint, không đổi hợp đồng HTTP/SSE; harness chỉ dùng ngoại tuyến qua CLI. `EVAL_JUDGE_MODEL` vẫn chưa có trong `.env.example` — chỉ xuất hiện trong `backend/eval/README.md`.
+- Nhánh `feat/p7-evaluation` đã fast-forward vào `master`; chưa push.
+
 ## Phiên 2026-12-12 (khép P8 trên stack cục bộ)
 
 - Dựng Compose/Nginx tại `deploy/` cùng image backend và embedding. Bootstrap chạy migration và nạp corpus trước API; corpus/model mount chỉ đọc. `deploy/README.md` là runbook, có smoke SSE dùng upstream giả cục bộ.
