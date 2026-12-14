@@ -81,7 +81,7 @@ def test_reserve_grants_within_limit_and_refuses_when_full(test_database_url: st
 
 async def _wait_until_lock_waits(pool: AsyncConnectionPool, expected: int, tasks: list[asyncio.Task[bool]]) -> None:
     """Chờ đủ `expected` backend đang chờ khoá ở chính `UPDATE budget_days`, hoặc lỗi sớm."""
-    deadline = asyncio.get_running_loop().time() + 15
+    deadline = asyncio.get_running_loop().time() + 5
     async with pool.connection() as conn, conn.cursor() as cur:
         while True:
             for task in tasks:
@@ -89,6 +89,8 @@ async def _wait_until_lock_waits(pool: AsyncConnectionPool, expected: int, tasks
                     if (error := task.exception()) is not None:
                         raise error
                     raise AssertionError("reserve hoàn tất khi dòng ngày còn bị khoá")
+            # `pg_stat_activity` đọc theo snapshot giao dịch; xoá mỗi vòng để thấy worker mới chờ khoá.
+            await cur.execute("SELECT pg_stat_clear_snapshot()")
             await cur.execute(
                 """
                 SELECT count(*) FROM pg_stat_activity
