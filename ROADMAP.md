@@ -141,7 +141,7 @@ Chạy nhanh trước hoặc song song P1 để khoá rủi ro ngoại vi trư�
 
 ## P7 — Đánh giá Golden Set 100 câu và tinh chỉnh (`backend/eval/`)
 
-**Xong khi**: Có báo cáo baseline + ablation với số liệu trước/sau trên đủ 13 metrics + `Answerability Rate`, và cổng nhị phân `Trích provision đã bãi bỏ = 0`.
+**Xong khi**: Có báo cáo baseline + ablation với số liệu trước/sau trên đủ 13 metrics + `Answerability Rate`, đạt các ngưỡng phát hành trong [ADR-0010](docs/adr/0010-p7-release-evaluation.md), bao gồm `Recall@10 > 0.80` và cổng nhị phân `Trích provision đã bãi bỏ = 0`. ADR đã chốt chính sách; harness và kết quả live chưa được nghiệm thu.
 
 - [ ] P7-01 Xây Golden Set ~100 câu (có nhãn `provision_id`/`chunk_id` chuẩn), phủ: tra số hiệu/VBHN, mức phạt/trừ điểm, tình huống nhiều lượt, ngoài phạm vi (OOD), và nhóm bẫy bắt buộc (`160/2024`, `58/Điều72`, `49/Điều83`, `55/Điều62.7`, `168/2024` vs `238/2026`).
 - [ ] P7-02 Thiết lập LLM-judge độc lập (không dùng DeepSeek v4.1 Flash hay Jev) và harness chạy tự động.
@@ -149,6 +149,8 @@ Chạy nhanh trước hoặc song song P1 để khoá rủi ro ngoại vi trư�
 - [ ] P7-04 Đo **2 độ đo chẩn đoán ngữ cảnh** (`Context Precision`, `Context Recall`), **2 ràng buộc vận hành** (`End-to-End p95`, `Chi phí online mỗi câu`), và **1 cổng nhị phân 0-tolerance** (`Trích provision đã bãi bỏ`).
 - [ ] P7-05 Chạy ablation với **2 độ đo ablation** (`MRR@10`, `nDCG@10`) cho: `w_bi`, `w_header`, nhánh BM25 bỏ dấu, RRF/số ứng viên, `rerank.batch_size`, và `reasoning` của generator (chạy bằng `PIPELINE_CONFIG` trỏ tới TOML ablation).
 - [ ] P7-06 Xuất báo cáo baseline, phân tích lỗi `refusal`/`answer_warning` và chốt bộ tham số phát hành.
+
+> **Trạng thái 2026-12-12 — harness đã có, P7 chưa đóng (không tick)**: `backend/eval/` có Golden Set **108 ca / 120 lượt** đóng băng tại `legal_as_of = 2026-12-01` (nhãn khớp `corpus_v2` 0 lỗi 0 cảnh báo, `needs_human_review = 0`), schema/validator, 13 độ đo + `Answerability Rate`, giám khảo độc lập, runner `retrieval`/`e2e`, CLI, kèm `backend/tests/test_eval_golden.py` + `test_eval_scoring.py`. Baseline `retrieval` (miễn phí, corpus thật): `recall@10` 0.7670 · `mrr@10` 0.7036 · `ndcg@10` 0.6643 · `context_precision` 0.1226 · `context_recall` 0.7832 · `answerability_rate` 1.0 · `repealed_citation_count` 0. Ablation đã chạy 2 nhánh phụ (`rrf-k-10` tăng nhẹ MRR/nDCG, `bm25-b-1.0` giảm). Còn thiếu để đóng: ngưỡng số cho 11/14 độ đo (cần ADR), 5 độ đo cần sinh văn bản + `e2e_p95_ms`/`cost_per_question_usd` (cần `EVAL_JUDGE_MODEL`, ngân sách `--max-cost-usd` và provider thật), 5/6 trục ablation P7-05, và kênh `ranked_candidates` cho `e2e` nếu muốn chấm `rerank.batch_size`. Báo cáo `retrieval` có hai chỗ `pass` rỗng (cổng bãi bỏ, `answerability_rate`) nên **không** dùng làm nghiệm thu P7-03/P7-04.
 
 ---
 

@@ -15,6 +15,20 @@ Không ghi bí mật, khoá API, nội dung `.env`.
 
 ---
 
+## Phiên 2026-12-13 (triển khai ADR-0010 cho harness P7)
+
+- Đã áp [ADR-0010](docs/adr/0010-p7-release-evaluation.md): `Recall@10 > 0.80` so trên giá trị chưa làm tròn; chấm chất lượng lượt cuối, đo vận hành và kiểm trích dẫn bãi bỏ ở mọi lượt. `EVAL_TRACE_RANKING=true` trên stack eval ghi thứ hạng trước Bước cấu trúc vào `traces.detail`, không đổi hợp đồng HTTP/SSE.
+- CLI yêu cầu model giám khảo tường minh và trần cho từng lần chạy; tách chi phí online khỏi chi phí giám khảo, kể cả phản hồi giám khảo hỏng. Trace chưa chốt sổ hoặc có `cost_unknown` không được tính là 0: CLI dừng trước lệnh trả phí kế tiếp. Kiểm chứng: `uv run ruff check` sạch; `uv run pytest -q` **385 passed** trên PostgreSQL thật cục bộ với DB thử riêng, không gọi provider thật.
+- **P7 chưa đóng**: chưa chạy provider thật, chưa xác nhận chất lượng giám khảo/ngưỡng trên full baseline, chưa hoàn tất ablation. Bước tiếp: chuẩn bị stack, quota và khoá giới hạn riêng; đối chiếu mẫu smoke tối đa 12 ca theo [README](backend/eval/README.md) và xin phép chạy có phí. Không push.
+
+## Phiên 2026-12-13 (commit harness P7, không đóng P7)
+
+- Đưa `backend/eval/` (schema, validator, 13 độ đo + `Answerability Rate`, judge độc lập, runner `retrieval`/`e2e`, CLI, `golden_set.jsonl` 108 ca / 120 lượt, README), `backend/config/ablations/{rrf-k-10,bm25-b-1.0}.toml` và `backend/tests/test_eval_{golden,scoring}.py` vào git. Trước đó toàn bộ P7 chỉ là tệp untracked trong worktree, nhánh `feat/p7-evaluation` không có commit nào.
+- Kiểm chứng: `uv run ruff check` sạch; `TEST_DATABASE_URL=postgresql://…/traffic_law_test_p7 uv run pytest -q` → **18 passed** cho hai tệp eval mới (cần PostgreSQL thật theo ADR-0009, không có DB thì fixture báo lỗi chứ không skip). Baseline `retrieval` và ablation dùng lại số của phiên chốt freeze (2026-12-12), không chạy lại trong phiên này.
+- **P7 chưa đóng**: ROADMAP P7-01..06 giữ `[ ]`. Còn thiếu ngưỡng số cho 11 độ đo (cần ADR), 5 độ đo cần sinh văn bản + `e2e_p95_ms`/`cost_per_question_usd` (cần `EVAL_JUDGE_MODEL`, ngân sách `--max-cost-usd`, provider thật), 5/6 trục ablation P7-05, và kênh `ranked_candidates` cho `e2e`.
+- Không đổi runtime: không sửa `src/traffic_law_chatbot/`, không thêm endpoint, không đổi hợp đồng HTTP/SSE; harness chỉ dùng ngoại tuyến qua CLI. `EVAL_JUDGE_MODEL` vẫn chưa có trong `.env.example` — chỉ xuất hiện trong `backend/eval/README.md`.
+- Nhánh `feat/p7-evaluation` đã fast-forward vào `master`; chưa push.
+
 ## Phiên 2026-12-12 (khép P8 trên stack cục bộ)
 
 - Dựng Compose/Nginx tại `deploy/` cùng image backend và embedding. Bootstrap chạy migration và nạp corpus trước API; corpus/model mount chỉ đọc. `deploy/README.md` là runbook, có smoke SSE dùng upstream giả cục bộ.

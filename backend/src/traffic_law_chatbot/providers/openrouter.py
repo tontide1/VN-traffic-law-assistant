@@ -329,12 +329,12 @@ class OpenRouterDecisionClient:
             key: {
                 "type": "score",
                 "instructions": f"Chấm điểm mức liên quan của ứng viên {key} với câu hỏi.",
-                "criteria": {
-                    "0": "Không liên quan.",
-                    "1": "Liên quan yếu, cùng chủ đề nhưng khác hành vi.",
-                    "2": "Liên quan một phần.",
-                    "3": "Trực tiếp trả lời đúng hành vi và loại phương tiện.",
-                },
+                "criteria": [
+                    "Không liên quan.",
+                    "Liên quan yếu, cùng chủ đề nhưng khác hành vi.",
+                    "Liên quan một phần.",
+                    "Trực tiếp trả lời đúng hành vi và loại phương tiện.",
+                ],
             }
             for key in keys
         }

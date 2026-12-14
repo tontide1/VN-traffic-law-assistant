@@ -1,0 +1,47 @@
+# Ablation P7: giảm hằng số RRF từ 60 xuống 10 để đo độ nhạy của cách trộn BM25 + vector.
+[retrieval]
+rrf_k = 10
+candidates = 20
+evidence_count = 10
+
+[bm25]
+k1 = 1.5
+b = 0.75
+w_bi = 0.5
+w_header = 1.0
+unaccent_penalty = 0.85
+unaccent_oov_ratio = 0.30
+ambiguous_expansion_weight = 0.5
+
+[embedding]
+timeout_seconds = 5.0
+
+[rerank]
+batch_size = 20
+circuit_breaker_seconds = 45
+timeout_seconds = 3.0
+
+[gate]
+fallback_timeout_seconds = 3.0
+
+[analyzer]
+timeout_seconds = 3.5
+
+[rewriter]
+timeout_seconds = 2.0
+max_tokens = 400
+
+[generator]
+reasoning_effort = "low"
+timeout_seconds = 8.0
+max_regenerations = 1
+
+[turn]
+deadline_seconds = 25.0
+history_turns = 6
+history_turn_max_chars = 2000
+history_max_chars = 6000
+question_payload_max_chars = 2000
+
+[budget]
+turn_cost_reserve_usd = 0.005

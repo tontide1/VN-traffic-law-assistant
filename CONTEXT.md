@@ -17,7 +17,7 @@ Tài liệu tham chiếu vận hành cho AI agent: trạng thái repo, bản đ�
 | Backend FastAPI + PG/pgvector + LangGraph | `backend/` (`traffic_law_chatbot`) | **P1–P6 đã kiểm chứng (M1–M3)**: migrations `0001–0006`, `/api/documents*`, RAG + `/api/chat` SSE, auth/phiên, quota, Budget Guard, lưu/replay hội thoại, feedback/báo lỗi trích dẫn, API quản trị `/api/admin/*` (phiên admin, tài khoản, traces/feedback/usage, khoá OpenRouter mã hoá, thống kê 30 ngày) và tích hợp thật P6 (dev-stack 5 service + E2E thật 37/37 qua `deploy/e2e/run_e2e.py`, không mock). Kiểm chứng lại 2026-12-09: backend **348 passed**, frontend **116 passed**. |
 | Dịch vụ embedding ONNX CPU | `embedding-service/` | Hoàn chỉnh (P2: FastAPI `/healthz` + `/v1/embeddings`, CLI `fetch-model`, ONNX CPU FP32 rev `dea33aa1`, `17` unit/API test + cổng `cosine >= 0.995` pass) |
 | Triển khai (compose, nginx) | `deploy/` | Đã có `docker-compose.dev.yml` (PG/pgvector `:5433`), `dev-stack.sh` và `e2e/run_e2e.py` (P6, stack dev + E2E thật); P8 có `docker-compose.yml` + `nginx.conf`, đã kiểm chứng smoke và backup/restore trên stack cục bộ cô lập ([runbook](deploy/README.md)); chưa kiểm staging/TLS |
-| Golden set 100 câu & eval harness | `backend/eval/` | **Chưa khởi tạo (P7)** |
+| Golden set & eval harness | `backend/eval/` | Harness theo [ADR-0010](docs/adr/0010-p7-release-evaluation.md), **P7 chưa đóng**: Golden Set **108 ca / 120 lượt** đã đóng băng (`legal_as_of = 2026-12-01`, nhãn khớp `corpus_v2` 0 lỗi 0 cảnh báo), 13 độ đo + `Answerability Rate` với ngưỡng phát hành ADR-0010, giám khảo LLM độc lập bắt buộc `EVAL_JUDGE_MODEL` (chặn `deepseek/*`, `typesafe/jev*`), CLI `validate`/`retrieval`/`e2e` ([README](backend/eval/README.md)). `e2e` đọc `traces.detail.eval_ranking` (bật `EVAL_TRACE_RANKING` trên stack đánh giá) để chấm Recall@10/MRR/nDCG, tách chi phí online khỏi tổng eval và dừng fail-closed khi thiếu chi phí. Baseline `retrieval` đã đo (`recall@10` 0.767, `mrr@10` 0.704, `ndcg@10` 0.664), không dùng nghiệm thu. Còn thiếu: `e2e` thật (smoke + full) và 5/6 trục ablation của P7-05 |
 
 ```text
 /
@@ -49,7 +49,7 @@ Tài liệu tham chiếu vận hành cho AI agent: trạng thái repo, bản đ�
 │   │   ├── pipeline/          # Xong P3: LangGraph state graph, analyzer, generator, CitationCheck (ADR-0003, ADR-0004)
 │   │   └── security/          # P4: Argon2id, phiên, rate limit, Origin, client IP hash; P5: AEAD SETTINGS_KEY (ADR-0008)
 │   ├── tests/                 # Test hợp đồng & ranh giới hệ thống (pytest); fixtures/openrouter/ (ADR-0009)
-│   └── eval/                  # (P7, chưa khởi tạo) Golden set 100 câu + harness 13 metrics
+│   └── eval/                  # P7 (chưa đóng): harness 13 độ đo + ngưỡng ADR-0010, Golden Set 108 ca, CLI validate/retrieval/e2e
 ├── embedding-service/         # Xong P2: pyproject.toml, src/embedding_service/, tests/ (FastAPI + ONNX Runtime CPU)
 └── deploy/                    # Đã có docker-compose.dev.yml + dev-stack.sh/e2e (P6); docker-compose.yml + nginx.conf + smoke-test.sh (P8)
 ```

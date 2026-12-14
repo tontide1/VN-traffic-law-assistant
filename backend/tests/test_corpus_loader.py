@@ -16,6 +16,7 @@ from traffic_law_chatbot.corpus.integrity import CorpusDataset, CorpusVersionMis
 from traffic_law_chatbot.corpus.loader import load_corpus
 from traffic_law_chatbot.db.pool import create_pool
 from traffic_law_chatbot.retrieval.search import verify_corpus_meta
+from traffic_law_chatbot.retrieval.structure import LegalStructureStep
 
 EXPECTED_COUNTS = {"documents": 50, "provisions": 32040, "chunks": 3190, "relations": 4947}
 
@@ -90,6 +91,41 @@ def test_lookup_tables_persist_adr0007_resolution(loaded_corpus: str) -> None:
         assert conn.execute("SELECT doc_id FROM doc_aliases WHERE alias = 'nd 158'").fetchall() == [
             ("58/VBHN-BXD@2026-07-02",)
         ]
+
+
+@pytest.mark.parametrize(
+    ("fine", "deduction"),
+    [
+        ("Điều7.Khoản7", "Điều7.Khoản13"),
+        ("Điều32.Khoản14.Điểme", "Điều32.Khoản21.Điểmb"),
+        ("Điều6.Khoản3.Điểma", None),  # Chỉ điểm h, i cùng khoản bị trừ điểm.
+    ],
+)
+def test_fine_evidence_follows_only_applicable_point_deductions(
+    loaded_corpus: str, fine: str, deduction: str | None
+) -> None:
+    doc = "168/2024/NĐ-CP:"
+    candidates = [doc + fine, *(doc + "Điều7.Khoản1.Điểm" + letter for letter in "abcdđghik")]
+
+    async def check() -> None:
+        async with create_pool(loaded_corpus) as pool:
+            outcome = await LegalStructureStep(pool).run(candidates)
+        expected = candidates if deduction is None else [doc + fine, doc + deduction, *candidates[1:-1]]
+        assert [chunk.chunk_id for chunk in outcome.chunks] == expected
+        assert [chunk.n for chunk in outcome.chunks] == list(range(1, 11))
+
+    asyncio.run(check())
+
+
+def test_existing_deduction_stays_unique_when_ranked_before_fine(loaded_corpus: str) -> None:
+    candidates = ["168/2024/NĐ-CP:Điều7.Khoản13", "168/2024/NĐ-CP:Điều7.Khoản7"]
+
+    async def check() -> None:
+        async with create_pool(loaded_corpus) as pool:
+            outcome = await LegalStructureStep(pool).run(candidates)
+        assert [chunk.chunk_id for chunk in outcome.chunks] == candidates
+
+    asyncio.run(check())
 
 
 def test_corpus_meta_guard_allows_empty_table_but_rejects_mismatch(loaded_corpus: str, corpus_dir: Path) -> None:
