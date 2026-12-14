@@ -14,6 +14,8 @@ LOGIN_IP_LIMIT = 20
 LOGIN_IP_WINDOW = timedelta(hours=1)
 REGISTER_IP_LIMIT = 10
 REGISTER_IP_WINDOW = timedelta(hours=1)
+PASSWORD_CHANGE_LIMIT = 5
+PASSWORD_CHANGE_WINDOW = timedelta(minutes=15)
 
 # Chặn bộ nhớ phình theo số định danh từng gặp; vượt ngưỡng thì dọn key cũ trước.
 MAX_RATE_LIMIT_KEYS = 50_000

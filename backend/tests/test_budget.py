@@ -85,8 +85,12 @@ async def _wait_until_lock_waits(pool: AsyncConnectionPool, expected: int, tasks
     async with pool.connection() as conn, conn.cursor() as cur:
         while True:
             for task in tasks:
-                if task.done() and (error := task.exception()) is not None:
-                    raise error
+                if task.done():
+                    if (error := task.exception()) is not None:
+                        raise error
+                    raise AssertionError("reserve hoàn tất khi dòng ngày còn bị khoá")
+            # `pg_stat_activity` đọc theo snapshot giao dịch; xoá mỗi vòng để thấy worker mới chờ khoá.
+            await cur.execute("SELECT pg_stat_clear_snapshot()")
             await cur.execute(
                 """
                 SELECT count(*) FROM pg_stat_activity
@@ -113,9 +117,7 @@ def test_concurrent_reserves_with_one_slot_grant_exactly_one(test_database_url: 
         async with pool.connection() as locker:
             await locker.execute("SELECT 1 FROM budget_days WHERE day = %s FOR UPDATE", (DAY,))
             tasks = [
-                asyncio.create_task(
-                    reserve(pool, trace_id=trace_id, day=DAY, amount_usd=AMOUNT, limit_usd=AMOUNT)
-                )
+                asyncio.create_task(reserve(pool, trace_id=trace_id, day=DAY, amount_usd=AMOUNT, limit_usd=AMOUNT))
                 for trace_id in (first, second)
             ]
             await _wait_until_lock_waits(pool, expected=2, tasks=tasks)

@@ -319,3 +319,43 @@ def test_change_password_revokes_other_sessions_and_keeps_current(client: TestCl
     assert client.get(ME).status_code == 401
     assert _login(client, password=PASSWORD_VALUE).status_code == 401
     assert _login(client, password="matkhaumoi123").status_code == 200
+
+
+def test_validation_error_does_not_echo_password_input(client: TestClient) -> None:
+    short_secret = "bim4t"
+    response = _register(client, password=short_secret)
+    assert response.status_code == 422
+    assert short_secret not in response.text
+    assert response.json()["detail"][0]["loc"][-1] == "password"
+
+    long_secret = "S3cret!" + "x" * 130
+    response = _register(client, password=long_secret)
+    assert response.status_code == 422
+    assert long_secret not in response.text
+
+    assert _register(client).status_code == 200
+    changed = client.post(PASSWORD, json={"old_password": PASSWORD_VALUE, "new_password": short_secret})
+    assert changed.status_code == 422
+    assert PASSWORD_VALUE not in changed.text
+    assert short_secret not in changed.text
+
+
+def test_change_password_rate_limit_blocks_bruteforce_then_recovers(
+    client: TestClient, fake_clock: FakeClock
+) -> None:
+    assert _register(client).status_code == 200
+    for _ in range(5):
+        response = client.post(PASSWORD, json={"old_password": "sai-mat-khau", "new_password": "matkhaumoi123"})
+        assert response.status_code == 401
+    blocked = client.post(PASSWORD, json={"old_password": "sai-mat-khau", "new_password": "matkhaumoi123"})
+    assert blocked.status_code == 429
+    assert blocked.json() == RATE_LIMITED_BODY
+    # Chặn trước khi verify: mật khẩu cũ đúng vẫn bị 429 trong cửa sổ.
+    correct_old = client.post(PASSWORD, json={"old_password": PASSWORD_VALUE, "new_password": "matkhaumoi123"})
+    assert correct_old.status_code == 429
+
+    fake_clock.advance(minutes=15, seconds=1)
+    changed = client.post(PASSWORD, json={"old_password": PASSWORD_VALUE, "new_password": "matkhaumoi123"})
+    assert changed.status_code == 204
+    client.cookies.clear()
+    assert _login(client, password="matkhaumoi123").status_code == 200

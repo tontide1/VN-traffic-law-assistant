@@ -37,4 +37,5 @@ API_TARGET=http://127.0.0.1:8001 bun run dev
 - [GLOSSARY.md](GLOSSARY.md) — Từ điển thuật ngữ miền.
 - [CONTEXT.md](CONTEXT.md) — Bản đồ monorepo, lưu ý `corpus_v2`, hợp đồng HTTP/SSE và lệnh chạy.
 - [ROADMAP.md](ROADMAP.md) — Lộ trình M0–M4 và checklist triển khai P0–P9.
+- [docs/runbooks/legal-corpus-operations.md](docs/runbooks/legal-corpus-operations.md) — Vận hành pháp lý: theo dõi vbpl.vn, phê duyệt và phát hành/rollback corpus.
 - [HANDOFF.md](HANDOFF.md) — Ghi chú bàn giao giữa các phiên làm việc lớn.

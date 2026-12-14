@@ -9,6 +9,8 @@ from contextlib import asynccontextmanager, suppress
 
 import httpx
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from psycopg_pool import AsyncConnectionPool
 
@@ -219,6 +221,12 @@ def create_app(
         version=__version__,
         lifespan=_lifespan,
     )
+
+    @app.exception_handler(RequestValidationError)
+    async def _validation_error_handler(_request: Request, exc: RequestValidationError) -> JSONResponse:
+        # Không phản chiếu `input` (có thể là mật khẩu/khoá) trong lỗi 422.
+        sanitized = [{key: value for key, value in error.items() if key != "input"} for error in exc.errors()]
+        return JSONResponse(status_code=422, content={"detail": jsonable_encoder(sanitized)})
     app.state.settings = resolved_settings
     app.state.pipeline = resolved_pipeline
     app.state.db_pool = pool
