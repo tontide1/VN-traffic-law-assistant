@@ -23,6 +23,8 @@ from traffic_law_chatbot.security.rate_limit import (
     LOGIN_IP_WINDOW,
     LOGIN_PAIR_LIMIT,
     LOGIN_PAIR_WINDOW,
+    PASSWORD_CHANGE_LIMIT,
+    PASSWORD_CHANGE_WINDOW,
     REGISTER_IP_LIMIT,
     REGISTER_IP_WINDOW,
     RateLimiter,
@@ -219,9 +221,17 @@ async def change_password(
     account: Annotated[Account, Depends(require_account)],
 ) -> Response:
     state = request.app.state
+    limiter: RateLimiter = state.rate_limiter
+    key = f"password-change:account:{account.id}"
+    # Chiếm chỗ trước khi verify để thử mật khẩu cũ song song không lọt cửa sổ.
+    reservation = limiter.reserve(key, PASSWORD_CHANGE_LIMIT, PASSWORD_CHANGE_WINDOW)
+    if reservation is None:
+        return _rate_limited()
     valid = await state.password_hasher.verify_async(account.password_hash, payload.old_password)
     if not valid:
         raise HTTPException(status_code=401, detail=WRONG_PASSWORD_DETAIL)
+    limiter.release(reservation)
+    limiter.reset(key)
     password_hash = await state.password_hasher.hash_async(payload.new_password)
     await state.account_repository.update_password(account.id, password_hash)
     await state.session_repository.revoke_all(account.id, except_session_id=request.state.session_id)
