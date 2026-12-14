@@ -15,6 +15,14 @@ Không ghi bí mật, khoá API, nội dung `.env`.
 
 ---
 
+## Phiên 2026-12-15 (P9: phát hành dữ liệu CI và nghiệm thu GitHub-hosted)
+
+- Đã tạo GitHub Release dữ liệu CI private `corpus-v2-af5044ed1c11` (tag trỏ `master` `1710068`, asset `corpus-v2-af5044ed1c11.tar.gz`, SHA-256 `85770af2a46ba09546c7db47eb256bb848f3f78050aa248828841b4869a5f874`, tải lại khớp SHA), push nhánh `feat/p9-hardening`, mở PR #9 vào `master` (chưa merge).
+- CI GitHub-hosted xanh cả hai job tại [run 49358437247](https://github.com/tontide1/VN-traffic-law-assistant/actions/runs/49358437247) trên `4820f3b`: frontend `bun install --frozen-lockfile` + 21 file/116 test + build Chat/Admin; backend tải asset bằng token chỉ đọc, `prepare_corpus.py` báo 86 tệp (bổ sung 82, giữ 5), `sha256sum -c MANIFEST.sha256` 86/86, `uv sync --frozen`, `uv run ruff check` sạch, **392 passed**. Lần chạy đầu lỗi bất thường ở `_wait_until_lock_waits` (`backend/tests/test_budget.py`); đã sửa tối thiểu (fail-fast khi task hoàn tất sớm, hạn chờ 5→15 s) ở commit `4820f3b` và chạy lại xanh.
+- Cập nhật `ROADMAP.md` (P9-03 `[x]`, bỏ ghi chú chờ cấp asset) và mục này. Không sửa P9-01/02/04; không đóng P7/M4, chưa chạy benchmark P7 hay provider trả phí.
+- Việc tiếp theo: điều phối viên review độc lập PR #9; nếu merge, xoá nhánh `feat/p9-hardening` nhưng giữ Release `corpus-v2-af5044ed1c11` (workflow backend phụ thuộc asset này). Lưu ý hạ tầng production (TLS/HSTS/CSP, `COOKIE_SECURE`, `SETTINGS_KEY`, `ALLOWED_ORIGINS`) vẫn thuộc phạm vi triển khai ngoài repo.
+- Trạng thái git: nhánh `feat/p9-hardening` các commit `25bdf16`…`4820f3b` cùng commit docs này; không còn thay đổi chưa commit.
+
 ## Phiên 2026-12-13 (triển khai ADR-0010 cho harness P7)
 
 - Đã áp [ADR-0010](docs/adr/0010-p7-release-evaluation.md): `Recall@10 > 0.80` so trên giá trị chưa làm tròn; chấm chất lượng lượt cuối, đo vận hành và kiểm trích dẫn bãi bỏ ở mọi lượt. `EVAL_TRACE_RANKING=true` trên stack eval ghi thứ hạng trước Bước cấu trúc vào `traces.detail`, không đổi hợp đồng HTTP/SSE.
