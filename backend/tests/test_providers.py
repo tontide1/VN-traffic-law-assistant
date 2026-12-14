@@ -188,6 +188,11 @@ def test_rerank_batch_maps_scores_in_candidate_order() -> None:
     body = json.loads(route.calls[0].request.content)
     assert len(body["questions"]) == 20
     assert list(body["questions"]) == [f"c{index:02d}" for index in range(1, 21)]
+    for question in body["questions"].values():
+        assert question["type"] == "score"
+        criteria = question["criteria"]
+        assert isinstance(criteria, list) and len(criteria) == 4
+        assert all(isinstance(label, str) and label for label in criteria)
     assert len(result.scores) == 20
     assert result.scores[0] == pytest.approx(2.59)
     assert result.usage.prompt_tokens == 11755

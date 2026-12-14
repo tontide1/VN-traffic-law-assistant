@@ -8,6 +8,7 @@ Bước này dùng cấu trúc và đồ thị quan hệ thay vì độ tương 
   Không có con trỏ cấp điều thì trả `chunks=()` + `metadata_only` (ticket 05 trả lời tất định).
 * **Ghim địa chỉ**: tối đa `MAX_PINNED_ARTICLE_CHUNKS` (4) chunk cấp Điều; stub bãi bỏ chỉ
   được kéo khi `LegalAddress` nêu đích danh, gán `bi_bai_bo` và whitelist.
+* **Trừ điểm**: tra ngược tham chiếu tới hành vi bị phạt, không suy số điểm từ tiêu đề Điều.
 * **Sửa đổi/bãi bỏ/hiệu lực tương lai**: gắn `ghi_chu` và chèn chunk sửa đổi hậu văn bản.
 """
 
@@ -81,6 +82,22 @@ SELECT level, kind, source_doc, source_id, target_doc, note
 FROM relations
 WHERE target_doc = ANY(%s)
 ORDER BY CASE level WHEN 'provision' THEN 0 ELSE 1 END, source_doc, source_id NULLS LAST, id
+"""
+
+# Một khoản có thể gom nhiều điểm vào một chunk, ở cả hai đầu của tham chiếu.
+_POINT_DEDUCTIONS_SQL = f"""
+SELECT DISTINCT ON (c.chunk_id) {_CHUNK_COLUMNS}
+FROM provisions target
+JOIN relations r ON r.target_id = target.id
+JOIN provisions source ON source.id = r.source_id
+JOIN chunks c ON c.provision_id IN (source.id, source.parent)
+JOIN documents d ON d.doc_id = c.doc_id
+WHERE (target.id = %s OR (target.parent = %s AND target.kind = 'item'))
+  AND target.status <> 'bi_bai_bo' AND source.status <> 'bi_bai_bo'
+  AND r.kind = 'tham_chieu' AND r.resolution = 'cung_van_ban'
+  AND source.doc_id = target.doc_id
+  AND source.text ~ 'bị trừ điểm giấy phép lái xe [0-9]+ điểm'
+ORDER BY c.chunk_id
 """
 
 _AMENDMENT_SQL = """
@@ -361,6 +378,7 @@ class LegalStructureStep:
         ordered = [row for row in ordered if not row.is_stub or row.chunk_id in stub_ids]
         pinned = set(pinned_ids)
 
+        ordered = await self._insert_point_deductions(cur, ordered, candidates, len(pinned))
         ordered = await self._insert_active_amendments(cur, ordered, pinned)
         ordered = ordered[: self._max_evidence]
         final_ids = [row.chunk_id for row in ordered]
@@ -385,6 +403,35 @@ class LegalStructureStep:
             return []
         await cur.execute(_LOAD_CHUNKS_SQL, (list(chunk_ids),))
         return [_ChunkRow(**row) for row in await cur.fetchall()]
+
+    async def _insert_point_deductions(
+        self, cur, rows: list[_ChunkRow], candidates: Sequence[str], pinned_count: int
+    ) -> list[_ChunkRow]:
+        # Chỉ mở rộng mức phạt xếp cao nhất theo rerank, không theo thứ tự ghim cấp Điều.
+        fines = {
+            row.chunk_id: row
+            for row in rows[: self._max_evidence]
+            if "phạt tiền" in row.header.lower() or "phạt tiền" in row.body.lower()
+        }
+        fine = next((fines[key] for key in candidates if key in fines), None)
+        if fine is None:
+            return rows
+
+        position = max(pinned_count, rows.index(fine) + 1)
+        if position >= self._max_evidence:
+            return rows
+        await cur.execute(_POINT_DEDUCTIONS_SQL, (fine.provision_id, fine.provision_id))
+        prefix = rows[:position]
+        seen = {row.chunk_id for row in prefix}
+        deductions = [
+            _ChunkRow(**row) for row in await cur.fetchall() if not row["is_stub"] and row["chunk_id"] not in seen
+        ]
+        if not deductions:
+            return rows
+
+        promoted = {row.chunk_id for row in deductions}
+        tail = [row for row in rows[position:] if row.chunk_id not in promoted]
+        return [*prefix, *deductions, *tail][: self._max_evidence]
 
     async def _insert_active_amendments(self, cur, rows: Sequence[_ChunkRow], pinned: set[str]) -> list[_ChunkRow]:
         """Chèn chunk sửa đổi hậu văn bản; đầy 10 ô thì đẩy chunk không-ghim cuối danh sách."""

@@ -32,6 +32,8 @@ Chi tiết:
 Quy tắc:
 - Mỗi câu khẳng định phải kèm [n] là số thứ tự đoạn trích đã dùng, ví dụ "... [1]".
 - Con số (mức phạt, số điểm, thời hạn, tốc độ, nồng độ cồn) phải chép đúng như đoạn trích.
+- Khi xác định số điểm bị trừ, đối chiếu đúng điểm, khoản của hành vi với điều khoản dẫn chiếu đến hành vi đó.
+  Nêu tiền phạt và số điểm trong hai câu riêng, đặt [n] của từng căn cứ ngay cuối câu tương ứng.
 - Không bịa điều khoản, mức phạt, thẩm quyền hoặc thủ tục không có trong đoạn trích.
 - Chỉ khi toàn bộ đoạn trích không liên quan đến câu hỏi, trả lời đúng một dòng: {SENTINEL}
 """
