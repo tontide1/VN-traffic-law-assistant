@@ -81,12 +81,14 @@ def test_reserve_grants_within_limit_and_refuses_when_full(test_database_url: st
 
 async def _wait_until_lock_waits(pool: AsyncConnectionPool, expected: int, tasks: list[asyncio.Task[bool]]) -> None:
     """Chờ đủ `expected` backend đang chờ khoá ở chính `UPDATE budget_days`, hoặc lỗi sớm."""
-    deadline = asyncio.get_running_loop().time() + 5
+    deadline = asyncio.get_running_loop().time() + 15
     async with pool.connection() as conn, conn.cursor() as cur:
         while True:
             for task in tasks:
-                if task.done() and (error := task.exception()) is not None:
-                    raise error
+                if task.done():
+                    if (error := task.exception()) is not None:
+                        raise error
+                    raise AssertionError("reserve hoàn tất khi dòng ngày còn bị khoá")
             await cur.execute(
                 """
                 SELECT count(*) FROM pg_stat_activity
@@ -113,9 +115,7 @@ def test_concurrent_reserves_with_one_slot_grant_exactly_one(test_database_url: 
         async with pool.connection() as locker:
             await locker.execute("SELECT 1 FROM budget_days WHERE day = %s FOR UPDATE", (DAY,))
             tasks = [
-                asyncio.create_task(
-                    reserve(pool, trace_id=trace_id, day=DAY, amount_usd=AMOUNT, limit_usd=AMOUNT)
-                )
+                asyncio.create_task(reserve(pool, trace_id=trace_id, day=DAY, amount_usd=AMOUNT, limit_usd=AMOUNT))
                 for trace_id in (first, second)
             ]
             await _wait_until_lock_waits(pool, expected=2, tasks=tasks)
