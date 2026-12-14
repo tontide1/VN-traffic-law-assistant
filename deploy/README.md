@@ -240,27 +240,45 @@ buffer, mọi frame sẽ bị giữ tới cuối response và gap xấp xỉ 0).
 
 ## Kiểm chứng tải/SSE/khả năng phục hồi (P9-02)
 
-`deploy/p9-stack-test.sh` dựng một project Docker **cô lập hoàn toàn** (`vn-tl-p9-load`, cổng
-`127.0.0.1:18088`, subnet/volume/tag image riêng), gồm PostgreSQL/pgvector thật,
-embedding-service ONNX thật, nginx thật và fixture `mock-openrouter` trong cùng mạng; sau đó
-chạy `deploy/p9-resilience-test.py` (tải đồng thời có giới hạn, ngắt SSE giữa chừng, mất
-embedding, mất Jev xếp hạng, lỗi cổng vào/fallback, khôi phục sau circuit breaker) rồi chạy
-`deploy/smoke-test.sh` với ngưỡng chống buffer SSE. Không gọi OpenRouter thật và không ghi đè
-image/deploy/.env của stack khác.
+`deploy/p9-stack-test.sh` dựng một project Docker **cô lập theo từng lần chạy**: định danh
+`RUN_ID` ngẫu nhiên tạo project `vn-tl-p9-<RUN_ID>`, thư mục riêng
+`.dev-stack/p9-load/runs/<RUN_ID>/`, cổng loopback còn trống, subnet không trùng mạng Docker
+hiện có và tag image `vn-tl-p9-<RUN_ID>-*` riêng. Script từ chối chạy nếu project, container/
+network/volume, thư mục chạy hoặc tag image đã tồn tại; tuyệt đối không đụng stack khác.
+Gồm PostgreSQL/pgvector thật, embedding-service ONNX thật, nginx thật và fixture
+`mock-openrouter` trong cùng mạng; sau đó chạy `deploy/p9-resilience-test.py` (tải đồng thời
+có giới hạn, ngắt SSE giữa chừng, mất embedding, mất Jev xếp hạng, lỗi cổng vào/fallback, khôi
+phục sau circuit breaker) rồi chạy `deploy/smoke-test.sh` với ngưỡng chống buffer SSE. Không
+gọi OpenRouter thật và không ghi đè image/deploy/.env của stack khác.
+
+Mọi lệnh `docker compose` chạy qua môi trường đã thanh lọc (`env -i`, chỉ giữ `PATH`, `HOME`
+và các biến kết nối Docker cần thiết), nên biến shell như `OPENROUTER_API_KEY`,
+`OPENROUTER_BASE_URL`, `POSTGRES_PASSWORD`, `SETTINGS_KEY`, `API_IMAGE`, `NGINX_PORT`...
+không thể đè lên env-file sinh riêng cho lần chạy. Trước khi build/up, script chạy
+`compose config --format json` và kiểm bằng máy rằng cấu hình hiệu lực chỉ trỏ OpenRouter về
+mock, dùng khoá giả, đúng project/cổng/subnet/image/mount read-only — không in config hoặc
+khoá. Có thể kiểm riêng bước này bằng `P9_PREFLIGHT_ONLY=1` (không build/up, tự dọn env tạm).
 
 ```bash
 CORPUS_DIR_HOST=/duong-dan/corpus_v2 \
 EMBEDDING_MODEL_HOST_DIR="$HOME/.cache/vn-traffic-law-assistant/vietnamese_embedding/onnx" \
 deploy/p9-stack-test.sh
-# Giữ stack để xem log: thêm P9_KEEP_STACK=1 (nhớ dọn bằng lệnh down -v in ở cuối)
+# Giữ stack để xem log: thêm P9_KEEP_STACK=1 (env tạm được giữ; lệnh down -v an toàn in ở cuối)
 ```
 
 Fixture đọc chế độ tiêm lỗi từ biến `MOCK_CONTROL_FILE` (mặc định `normal`): `fail_rerank`
 (lỗi câu hỏi `score`), `fail_gate` (lỗi câu hỏi `gate`), `fail_all`, `fail_completions`.
-`p9-resilience-test.py` ghi report JSON (mặc định `.dev-stack/p9-load/report.json`, gitignored)
-kèm số client/lượt, tỷ lệ thành công, p95, trace/đặt giữ đã chốt sổ và các ca degraded; đây là
-bằng chứng P9-02 cục bộ **không phải** kết quả Golden Set/ablation P7. Script tự dọn project
-và volume khi kết thúc (trừ khi đặt `P9_KEEP_STACK=1`).
+`p9-resilience-test.py` ghi report JSON (mặc định
+`.dev-stack/p9-load/runs/<RUN_ID>/report.json`, gitignored) kèm số client/lượt, tỷ lệ thành
+công, p95, trace/đặt giữ đã chốt sổ và các ca degraded; đây là bằng chứng P9-02 cục bộ
+**không phải** kết quả Golden Set/ablation P7.
+
+Khi không đặt `P9_KEEP_STACK=1`, trap `EXIT` chỉ dọn tài nguyên đã xác nhận thuộc project của
+lần chạy này (sau khi đã kiểm không tồn tại trước đó), dùng `compose down -v` **không** kèm
+`--remove-orphans`, xoá đúng tag image của lần chạy, rồi xoá env-file/override/control tạm;
+report/log không chứa bí mật được giữ lại trong thư mục chạy. Nếu build lỗi trước khi `up`,
+script không gọi `down` và không chạm project khác. Lần chạy nào cũng có `RUN_ID` mới; biến
+`P9_RUN_ID` chỉ dùng khi cần tái hiện/kiểm thử collision và cũng bị từ chối nếu đã tồn tại.
 
 ## Vòng đời, dữ liệu và log
 
