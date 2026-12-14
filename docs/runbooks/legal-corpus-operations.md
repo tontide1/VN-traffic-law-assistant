@@ -1,0 +1,150 @@
+# Vận hành pháp lý: theo dõi vbpl.vn và cập nhật `corpus_v2`
+
+Tài liệu này mô tả quy trình vận hành nội bộ để theo dõi thay đổi văn bản pháp luật và
+phát hành phiên bản corpus mới. Đây là quy trình kỹ thuật/vận hành, **không** phải văn bản
+cam kết pháp lý hay ý kiến luật sư; mọi thay đổi nội dung pháp lý phải được người chịu
+trách nhiệm nội dung phê duyệt trước khi phát hành.
+
+## 1. Tuyên bố miễn trừ trên giao diện (đã đối chiếu)
+
+| Vị trí | Nội dung | Đối chiếu với luồng thật |
+|---|---|---|
+| `frontend/src/App.tsx:232-233` | “Chatbot là một AI và có thể mắc sai sót.” / “Thông tin chỉ mang tính tham khảo, không thay thế tư vấn pháp lý.” | Hiển thị ở trạng thái chưa có lượt hỏi (màn hình Home). Đúng với việc câu trả lời do LLM sinh và có thể có lỗi/thiếu căn cứ. |
+| `frontend/src/components/Composer.tsx:48` | “Thông tin chỉ mang tính tham khảo, không thay thế tư vấn pháp lý.” | Hiển thị dưới ô hỏi trong hội thoại (`App.tsx:223` dùng `note` mặc định bật); màn hình Home tắt `note` (`App.tsx:230`) để dùng `home-note`. Không che luồng SSE/trả lời. |
+| `frontend/src/components/GuideModal.tsx:41` | “Thông tin chỉ mang tính tham khảo … không thay thế tư vấn pháp lý … Câu hỏi của bạn được lưu để cải thiện chất lượng trả lời; với tài khoản, câu hỏi gắn với email của bạn.” | Khớp hành vi backend: khách có `traces.question` + `client_ip_hash` để hạn mức/phản hồi; tài khoản có `traces.account_id`/hội thoại gắn tài khoản (email hiển thị ở quản trị); lịch sử khách chỉ ở `localStorage`, không đồng bộ sang tài khoản (`App.tsx:51,130`). Lời miễn trừ không hứa xoá câu hỏi khi xoá tài khoản; tính năng xoá kèm `purge_questions` ghi rõ câu hỏi thô bị xoá. |
+
+Kết luận rà soát P9-04: ba lời miễn trừ hiện tại đúng với luồng thật ở mức hợp đồng hiện
+tại; **không cần sửa mã frontend** trong P9. Khi thay đổi luồng lưu dữ liệu/hạn mức, phải rà
+soát lại ba vị trí trên trước khi phát hành.
+
+## 2. Vai trò và trách nhiệm
+
+- **Chủ sở hữu nội dung pháp lý (người chịu trách nhiệm nội dung):** xác nhận văn bản nguồn,
+  tình trạng hiệu lực/sửa đổi/bãi bỏ, ngày hiệu lực và phê duyệt nội dung corpus mới. Không
+  phải AI agent tự quyết.
+- **Kỹ sư vận hành:** chuẩn bị thư mục corpus mới, chạy kiểm toàn vẹn/manifest, triển khai
+  theo `deploy/README.md`, sao lưu và thực hiện rollback khi được duyệt.
+- **Kiểm duyệt kỹ thuật:** rà soát thay đổi `corpus_v2`, chạy kiểm chứng backend/frontend/smoke,
+  xác nhận không làm sai lệch hợp đồng HTTP/SSE.
+- **Người phê duyệt phát hành (chủ dự án):** phê duyệt cuối cùng và chịu trách nhiệm công bố
+  phiên bản. Không có phê duyệt bằng văn bản thì không nạp corpus mới lên môi trường phục vụ.
+- **Người xử lý sự cố:** nhận báo lỗi người dùng (`citation_reports`/`feedback`), đánh giá mức
+  độ, kích hoạt quy trình khẩn cấp và quyết định rollback cùng người phê duyệt phát hành.
+
+## 3. Nguồn chính thức và lịch theo dõi đề xuất
+
+- **Nguồn tra cứu:** cổng thông tin văn bản pháp luật `vbpl.vn` (bản hợp nhất và bản gốc),
+  cùng công báo/trang cơ quan ban hành khi cần đối chiếu. Luôn ghi lại URL, ngày truy cập,
+  số hiệu, ngày ban hành, ngày hiệu lực; không dựa vào bản tóm tắt không nguồn.
+- **Lịch theo dõi đề xuất** (điều chỉnh theo nguồn lực, nhưng phải có người làm và ghi biên bản):
+  - **Hằng tuần:** kiểm tra văn bản đang được chỉ mục (ưu tiên các văn bản về xử phạt giao
+    thông đường bộ, giấy phép lái xe, đăng ký xe, đào tạo/sát hạch, vận tải) trên vbpl.vn để
+    phát hiện văn bản sửa đổi/thay thế/bãi bỏ hoặc văn bản mới.
+  - **Hằng tháng:** rà soát toàn bộ danh mục văn bản trong `corpus_v2/dataset.json` và các
+    nguồn trong `provenance/sources.md`; đối chiếu `effectivity_future.toml` (hiệu lực tương lai).
+  - **Hằng quý:** rà soát khoảng trống độ phủ (phụ lục/QCVN, backlog chưa chunk) và các văn
+    bản gốc chỉ có metadata (`loaded=false`) để xếp ưu tiên. Không tự viết crawler hoặc tự
+    thêm văn bản chưa qua phê duyệt.
+  - **Sau mốc đóng băng `06/10/2026`:** rà soát định kỳ hiệu lực các văn bản nguồn (mục backlog
+    trong `ROADMAP.md`) tối thiểu mỗi quý hoặc khi có văn bản mới.
+
+## 4. Sự kiện kích hoạt khẩn
+
+Kích hoạt kiểm tra và xử lý ngay trong ngày làm việc (hoặc ngay lập tức nếu đang có sự cố
+phát hành) khi có một trong các dấu hiệu:
+
+1. vbpl.vn/công báo có văn bản sửa đổi, thay thế hoặc bãi bỏ một phần/toàn phần văn bản đang
+   được trích dẫn, hoặc văn bản mới về trật tự an toàn giao thông đường bộ có hiệu lực.
+2. Thay đổi mức phạt, hình thức xử lý, số điểm trừ giấy phép lái xe, thẩm quyền/thủ tục.
+3. Người dùng báo `het_hieu_luc`, `sai_so_hieu`, `sai_dieu_khoan`, `noi_dung_lech` hoặc khiếu
+   nại về câu trả lời; hoặc phát hiện câu trả lời trích dẫn văn bản đã bị bãi bỏ/sửa đổi.
+4. Văn bản trong `provenance/effectivity_future.toml` đến ngày hiệu lực; hoặc phát hiện sai
+   lệch giữa `documents.status`, `provisions.status`, `chunks.status` và nguồn.
+5. Hết hạn/hỏng nguồn dữ liệu CI (release asset corpus) khiến không thể tái lập kiểm chứng.
+
+Người nhận tín hiệu ghi nhận vào kênh xử lý nội bộ (kèm URL/ngày/trace_id/người báo), đánh
+dấu mức độ ảnh hưởng: câu trả lời sai về hiệu lực/mức phạt = khẩn; thiếu văn bản chưa tới hạn
+= theo lịch. Trong lúc chờ sửa, xem xét tạm dừng công bố hoặc cảnh báo người dùng nếu có rủi ro
+pháp lý đáng kể; quyết định này thuộc người phê duyệt phát hành.
+
+## 5. Ghi nguồn, ngày hiệu lực và đối chiếu sửa đổi/bãi bỏ
+
+Trước khi tạo corpus mới, người chịu trách nhiệm nội dung lập bản đối chiếu cho từng văn bản
+bị ảnh hưởng (dùng làm biên bản phê duyệt):
+
+- **Nhận diện:** `doc_id`, `so_hieu`, tên văn bản, loại văn bản, cơ quan ban hành.
+- **Nguồn:** URL vbpl.vn (bản gốc và bản hợp nhất nếu có), ngày truy cập, tệp nguồn lưu trong
+  `corpus_v2/sources/` (PDF/HTML) và dòng tương ứng trong `provenance/sources.md`.
+- **Hiệu lực:** ngày ban hành, ngày hiệu lực (ghi rõ ngày/tháng/năm; múi giờ `Asia/Ho_Chi_Minh`
+  khi so sánh), trạng thái theo đúng mã của corpus (`in-force`, `in-force-amended`, `repealed`,
+  `superseded`) và mã `hieu_luc` của chunk (`con_hieu_luc`, `bi_sua_doi`, `bi_bai_bo`). Không
+  trộn hai bộ mã (xem `CONTEXT.md` §2-§3).
+- **Sửa đổi/bãi bỏ:** đối chiếu điều/khoản/điểm bị sửa, văn bản sửa đổi, cạnh `via`, phạm vi
+  bãi bỏ (`repeal_spans`: stub/phrase/provision) và `amendment_links` (consolidated/active)
+  theo [ADR-0007](../adr/0007-legal-structure-and-effectivity-resolution.md). Nếu nguồn chưa
+  đủ rõ, **không đoán**: ghi chú điều kiện còn thiếu và chặn phát hành cho đến khi có xác nhận.
+- **Hiệu lực tương lai:** ghi vào `provenance/effectivity_future.toml` nếu văn bản đã ban hành
+  nhưng chưa có hiệu lực; đánh dấu để lịch theo dõi kiểm tra lại đúng ngày.
+- **Thay đổi metadata-only:** giữ đúng `documents.loaded` và `status_note`; văn bản không có
+  điều khoản trong kho vẫn phải trả cảnh báo hiệu lực như hiện tại.
+
+Mọi thay đổi phải cập nhật đồng bộ `documents`, `provisions`, `chunks`, `relations`, `data/`,
+`embeddings/` và `provenance/` theo quy trình ngoại tuyến hiện có; **không sửa tay cơ sở dữ liệu
+đang chạy** và không viết crawler tự động trong v1.
+
+## 6. Phê duyệt trước khi tạo phiên bản corpus
+
+Bản đối chiếu ở mục 5 phải được tối thiểu hai vai trò xác nhận: người chịu trách nhiệm nội
+dung pháp lý ký duyệt nội dung, kiểm duyệt kỹ thuật xác nhận kiểm chứng; người phê duyệt phát
+hành ghi quyết định công bố. Biên bản (ngoài git hoặc trong hệ thống ticket nội bộ) ghi:
+phạm vi thay đổi, URL/ngày nguồn, người duyệt, ngày duyệt, phiên bản corpus cũ/mới và phương
+án rollback. Không đưa ra cam kết pháp lý mới hoặc tuyên bố “đã được luật sư xác nhận” nếu
+chưa có văn bản được duyệt; giữ nguyên lời miễn trừ hiện tại trên giao diện.
+
+## 7. Tạo phiên bản corpus mới
+
+Thực hiện trên thư mục riêng, **không sửa trực tiếp** `corpus_v2` đang phục vụ:
+
+1. Sao chép/chỉnh sửa ngoại tuyến vào thư mục `corpus_vX/` trên host (chỉ đọc với mọi tiến
+   trình phục vụ). Cập nhật `dataset.json` (chỉ tăng `version` khi backend hỗ trợ; thay đổi
+   nội dung thuần giữ `version=2.0`, `sha256(MANIFEST)` sẽ đổi), `MANIFEST.sha256` và
+   `provenance/`; `README.md`/`SCHEMA.md`/`dataset.json` phải khớp thực tế.
+2. Kiểm toàn vẹn và số liệu: `cd corpus_vX && sha256sum -c MANIFEST.sha256` phải đủ 86/86
+   (hoặc số mục mới theo manifest); đối chiếu `dataset.json` (số văn bản/provision/chunk/vector)
+   và kiểm `corpus_vX/provenance/` không thiếu tệp.
+3. Tạo bản sao lưu DB theo `deploy/README.md` mục “Backup và restore” trước khi nạp.
+4. Nếu thay đổi được phép phát hành lên CI: cập nhật asset Release mới (tag/tên/digest) trong
+   `.github/workflows/ci.yml`; không đưa đường dẫn máy cá nhân hay URL ký riêng vào workflow.
+   Việc tạo/upload Release thuộc chủ dự án, không tự động trong PR.
+5. Áp dụng đúng mục “Nâng `corpus_vX`” trong `deploy/README.md`: đặt `CORPUS_DIR_HOST` mới
+   trong `deploy/.env`, dừng `api` trong cửa sổ bảo trì, `$DC up -d --wait` để bootstrap + api
+   recreate cùng mount (không `restart api` đơn lẻ), rồi kiểm `corpus_meta` khớp manifest mới.
+
+## 8. Kiểm tra trước phát hành
+
+- `cd corpus_vX && sha256sum -c MANIFEST.sha256` → toàn bộ mục `OK`.
+- `cd backend && uv run ruff check && uv run pytest` (PostgreSQL/pgvector thật, `TEST_DATABASE_URL`
+  riêng; không chạy `-m live` nếu chưa có phê duyệt chi phí).
+- `cd frontend && bun run test && bun run build`.
+- Kiểm hợp đồng sau nạp: `corpus_meta.dataset_version` và `manifest_sha256` khớp thư mục mới;
+  `docker inspect` mount `/srv/corpus_v2` trỏ đúng thư mục; `deploy/smoke-test.sh` qua nginx
+  PASS (health, `%2F`, Admin, SSE); đối chiếu mẫu câu hỏi pháp lý bị ảnh hưởng qua quản trị.
+- Không chạy Golden Set/ablation P7 hoặc gọi OpenRouter thật trong bước phát hành corpus nếu
+  chưa có ngân sách/phê duyệt riêng; nếu thay đổi làm lệch nhãn Golden Set `legal_as_of`, ghi
+  blocker và xử lý theo quy trình đánh giá riêng, không sửa ngưỡng P7 tuỳ ý.
+
+## 9. Rollback
+
+Rollback phải trả lại **đồng thời** DB và mount corpus cũ (API kiểm tra khớp cặp
+`dataset_version` + `sha256(MANIFEST)` lúc khởi động):
+
+1. `$DC stop api` (chấp nhận nginx trả 502/504 tạm thời trong cửa sổ bảo trì).
+2. Restore dump trước khi nạp vào DB chính: `pg_restore --clean --if-exists` theo lệnh trong
+   `deploy/README.md` mục “Backup và restore” (role/DB lấy từ biến trong container).
+3. Trả `CORPUS_DIR_HOST` về thư mục corpus cũ trong `deploy/.env`.
+4. `$DC up -d --wait` để bootstrap + api recreate đồng bộ; kiểm `$DC ps` (`api` healthy,
+   `bootstrap` `Exited (0)`), `corpus_meta` khớp manifest cũ, mount đúng thư mục và chạy lại
+   `deploy/smoke-test.sh`.
+5. Ghi biên bản sự cố/rollback (thời điểm, người thực hiện, lý do, phiên bản quay lại) và mở
+   lại đối chiếu nguồn ở mục 5 trước khi thử phát hành lại. Không rollback chỉ một trong hai
+   phía DB hoặc mount — API sẽ từ chối khởi động.
