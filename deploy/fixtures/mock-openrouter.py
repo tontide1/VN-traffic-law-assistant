@@ -9,11 +9,17 @@ Chỉ phục vụ đúng hai endpoint backend gọi qua `OPENROUTER_BASE_URL`:
   văn bản có `[1]` hợp lệ; khoảng trễ này tạo khoảng cách giữa frame SSE đầu và frame `done`,
   để `SMOKE_MIN_FRAME_GAP_MS` đo được chứng chỉ chống buffer qua nginx.
 
-Ranh giới của fixture: chỉ tạo độ trễ upstream; mọi frame SSE đều do API thật phát (fixture
-không tự dựng stream), token/key thật không cần và không được dùng. Chỉ dùng thư viện chuẩn,
-không gọi mạng ra ngoài. Chạy:
+Ranh giới của fixture: chỉ tạo độ trễ upstream và (tuỳ chọn) tiêm lỗi có kiểm soát để
+kiểm thử P9-02; mọi frame SSE đều do API thật phát (fixture không tự dựng stream), token/key
+thật không cần và không được dùng. Chỉ dùng thư viện chuẩn, không gọi mạng ra ngoài. Chạy:
 
     python3 deploy/fixtures/mock-openrouter.py    # MOCK_HOST/MOCK_PORT/MOCK_LLM_DELAY_MS
+
+`MOCK_CONTROL_FILE` (tuỳ chọn) trỏ tệp chứa chế độ đọc lại mỗi request:
+`normal` (mặc định), `fail_rerank` (lỗi `/alpha/decisions` khi mọi question là `score`),
+`fail_gate` (lỗi câu hỏi có khoá `gate`), `fail_all` (lỗi mọi endpoint), `fail_completions`
+(lỗi `/v1/chat/completions`). Khi có `response_format` JSON schema cho Cổng vào/rewriter,
+fixture trả JSON hợp lệ thay cho `ANSWER`.
 """
 
 from __future__ import annotations
@@ -23,10 +29,27 @@ import os
 import time
 from contextlib import suppress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 # Văn bản trả cho generator: một câu, kết thúc bằng [1], không chứa con số nào ngoài [1]
 # (bộ kiểm trích dẫn loại [n] khỏi con số pháp lý nên không sinh lỗi mềm "con số không khớp").
 ANSWER = "Kết luận: Nội dung này được quy định trong văn bản thuộc kho dữ liệu hiện hành [1]."
+
+
+def _control_mode() -> str:
+    path = os.environ.get("MOCK_CONTROL_FILE", "").strip()
+    if not path:
+        return "normal"
+    try:
+        return Path(path).read_text(encoding="utf-8").strip() or "normal"
+    except OSError:
+        return "normal"
+
+
+def _is_rerank(questions: dict[str, object]) -> bool:
+    return bool(questions) and all(
+        isinstance(question, dict) and question.get("type") == "score" for question in questions.values()
+    )
 
 
 def _answers_for_questions(questions: dict[str, object]) -> dict[str, object]:
@@ -65,7 +88,16 @@ class MockOpenRouterHandler(BaseHTTPRequestHandler):
         body = self.rfile.read(length)
         path = self.path.split("?", 1)[0]
         if path.endswith("/alpha/decisions"):
-            questions = json.loads(body).get("questions") or {}
+            payload = json.loads(body)
+            questions = payload.get("questions") or {}
+            mode = _control_mode()
+            if (
+                mode == "fail_all"
+                or (mode == "fail_rerank" and _is_rerank(questions))
+                or (mode == "fail_gate" and "gate" in questions)
+            ):
+                self._send_json(500, {"error": {"message": "mock failure injected"}})
+                return
             self._send_json(
                 200,
                 {
@@ -75,13 +107,36 @@ class MockOpenRouterHandler(BaseHTTPRequestHandler):
             )
             return
         if path.endswith("/v1/chat/completions"):
+            if _control_mode() in {"fail_all", "fail_completions"}:
+                self._send_json(500, {"error": {"message": "mock failure injected"}})
+                return
             time.sleep(self.llm_delay_ms / 1000)
+            payload = json.loads(body)
+            content = ANSWER
+            response_format = payload.get("response_format") or {}
+            schema = ((response_format.get("json_schema") or {}).get("schema") or {})
+            properties = schema.get("properties") if isinstance(schema, dict) else None
+            if isinstance(properties, dict) and "intent" in properties:
+                content = json.dumps({"intent": "phap_luat"}, ensure_ascii=False)
+            elif isinstance(properties, dict) and "queries" in properties:
+                messages = payload.get("messages") or []
+                last_user = next(
+                    (
+                        message.get("content")
+                        for message in reversed(messages)
+                        if isinstance(message, dict)
+                        and message.get("role") == "user"
+                        and isinstance(message.get("content"), str)
+                    ),
+                    "luật giao thông đường bộ",
+                )
+                content = json.dumps({"queries": [last_user]}, ensure_ascii=False)
             self._send_json(
                 200,
                 {
                     "choices": [
                         {
-                            "message": {"role": "assistant", "content": ANSWER},
+                            "message": {"role": "assistant", "content": content},
                             "finish_reason": "stop",
                         }
                     ],

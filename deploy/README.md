@@ -238,6 +238,30 @@ docker rm -f vn-tl-p8-mock
 `X-Accel-Buffering: no` đi qua nginx và frame đầu tới **trước** khi lượt kết thúc (nếu nginx
 buffer, mọi frame sẽ bị giữ tới cuối response và gap xấp xỉ 0).
 
+## Kiểm chứng tải/SSE/khả năng phục hồi (P9-02)
+
+`deploy/p9-stack-test.sh` dựng một project Docker **cô lập hoàn toàn** (`vn-tl-p9-load`, cổng
+`127.0.0.1:18088`, subnet/volume/tag image riêng), gồm PostgreSQL/pgvector thật,
+embedding-service ONNX thật, nginx thật và fixture `mock-openrouter` trong cùng mạng; sau đó
+chạy `deploy/p9-resilience-test.py` (tải đồng thời có giới hạn, ngắt SSE giữa chừng, mất
+embedding, mất Jev xếp hạng, lỗi cổng vào/fallback, khôi phục sau circuit breaker) rồi chạy
+`deploy/smoke-test.sh` với ngưỡng chống buffer SSE. Không gọi OpenRouter thật và không ghi đè
+image/deploy/.env của stack khác.
+
+```bash
+CORPUS_DIR_HOST=/duong-dan/corpus_v2 \
+EMBEDDING_MODEL_HOST_DIR="$HOME/.cache/vn-traffic-law-assistant/vietnamese_embedding/onnx" \
+deploy/p9-stack-test.sh
+# Giữ stack để xem log: thêm P9_KEEP_STACK=1 (nhớ dọn bằng lệnh down -v in ở cuối)
+```
+
+Fixture đọc chế độ tiêm lỗi từ biến `MOCK_CONTROL_FILE` (mặc định `normal`): `fail_rerank`
+(lỗi câu hỏi `score`), `fail_gate` (lỗi câu hỏi `gate`), `fail_all`, `fail_completions`.
+`p9-resilience-test.py` ghi report JSON (mặc định `.dev-stack/p9-load/report.json`, gitignored)
+kèm số client/lượt, tỷ lệ thành công, p95, trace/đặt giữ đã chốt sổ và các ca degraded; đây là
+bằng chứng P9-02 cục bộ **không phải** kết quả Golden Set/ablation P7. Script tự dọn project
+và volume khi kết thúc (trừ khi đặt `P9_KEEP_STACK=1`).
+
 ## Vòng đời, dữ liệu và log
 
 | Lệnh | Hành vi |
