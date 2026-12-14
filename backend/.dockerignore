@@ -1,0 +1,9 @@
+# Build context chỉ cần phần chạy thật; test và cache cục bộ không vào image.
+.venv
+__pycache__
+*.py[cod]
+.pytest_cache
+.ruff_cache
+.mypy_cache
+*.egg-info
+tests

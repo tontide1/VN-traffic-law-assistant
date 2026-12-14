@@ -12,9 +12,11 @@ Tài liệu tham chiếu: [AGENTS.md](AGENTS.md) · [ARCHITECTURE.md](ARCHITECTU
 |---|---|---|
 | **M0 — Nền tảng** | P0 | Kiến trúc, 9 ADR, `corpus_v2`, Frontend Chat + Admin pass test/build (đã đạt) |
 | **M1 — Walking skeleton** | Spikes + P1 + P2 + P3 | Một câu hỏi đi hết pipeline RAG thật qua `/api/chat` SSE + kiểm trích dẫn (đã đạt) |
-| **M2 — Sản phẩm dùng được** | P4 | Auth, hội thoại lưu/replay, hạn mức, Budget Guard nguyên tử, feedback & báo lỗi (đã kiểm chứng trên nhánh P4) |
+| **M2 — Sản phẩm dùng được** | P4 | Auth, hội thoại lưu/replay, hạn mức, Budget Guard nguyên tử, feedback & báo lỗi (đã đạt) |
 | **M3 — Vận hành được** | P5 + P6 | Admin SPA chạy backend thật, E2E sạch không mock (đã kiểm chứng P6) |
-| **M4 — Phát hành** | P7 + P8 + P9 | Đạt ngưỡng Golden Set 100 câu (13 metrics + 0-tolerance bãi bỏ), Docker Compose + gia cố |
+| **M4 — Phát hành** | P7 + P8 + P9 | Đạt ngưỡng Golden Set 100 câu (13 metrics + cổng nhị phân `Trích provision đã bãi bỏ = 0`), Docker Compose + gia cố (chưa đạt) |
+
+> **Rà soát docs 2026-12-09**: đối chiếu checklist với code/artefact/git tại `master` (`2c07a9e`, đã merge PR #6) và chạy lại kiểm chứng — backend `ruff` sạch + **348 passed**, frontend **116 passed**, embedding-service **17 passed** (+1 deselected `model_gate`), `corpus_v2` **86/86**. Kết quả tại mốc đó: P4-02 đóng tick (xem mục P4); P7–P9 và 2 backlog khi đó chưa có artefact.
 
 ---
 
@@ -96,10 +98,10 @@ Chạy nhanh trước hoặc song song P1 để khoá rủi ro ngoại vi trư�
 
 > **Đã kiểm chứng (2026-12-09, T05 khép P4/M2)**: `cd backend && uv run ruff check && uv run pytest -q` với `TEST_DATABASE_URL` trỏ PostgreSQL thật → **276 passed**; `cd frontend && bun run test && bun run build` → **116 passed**, build Chat và Admin sạch; `cd corpus_v2 && sha256sum -c MANIFEST.sha256` → **86/86**. Test backend dùng provider giả lập.
 >
-> P4-02 hoàn thành endpoint auth và thu hồi phiên khi đổi mật khẩu. Khoá tài khoản từ admin và thu hồi phiên đi kèm vẫn thuộc P5-02; P4 kiểm `locked` khi tra phiên.
+> P4-02 gồm cả hai nửa: endpoint auth và thu hồi phiên khi đổi mật khẩu thuộc P4 (`api/auth.py` gọi `revoke_all` trừ phiên hiện tại); khoá tài khoản từ admin (P5-02) đặt `locked=true` và phiên hiện hữu bị chặn tức thì ở lớp phân giải phiên (`api/deps.py`: tài khoản `locked` → 403 ở mỗi request, không xoá dòng session) — phủ bởi `test_change_password_revokes_other_sessions_and_keeps_current` (P4) và `test_lock_blocks_login_and_existing_session_then_unlock_restores` (P5), cộng E2E quản trị P6. Dấu `[~]` trước đây chỉ vì hai nửa nằm ở hai phase; rà soát 2026-12-09 đóng tick.
 
 - [x] P4-01 Argon2id + giới hạn tần suất theo IP/email và giới hạn đồng thời; session server-side SHA-256 trong cookie `HttpOnly; SameSite=Lax; Secure`.
-- [~] P4-02 Endpoint `/api/auth/{me,login,register,logout,password}`; đổi mật khẩu / khoá tài khoản thu hồi phiên tức thì.
+- [x] P4-02 Endpoint `/api/auth/{me,login,register,logout,password}`; đổi mật khẩu / khoá tài khoản thu hồi phiên tức thì.
 - [x] P4-03 Hạn mức đếm từ `traces`: guest theo `client_ip_hash`/giờ và tài khoản/ngày (`429 vuot_han_muc`); trần đồng thời toàn cục và 3 lượt/principal (`429 he_thong_ban`).
 - [x] P4-04 `Budget Guard`: đặt giữ một lần mỗi lượt theo ngày `Asia/Ho_Chi_Minh` trước lệnh gọi model; quyết toán kể cả lỗi/hủy, dùng `max(chi phí đã ghi, khoản đặt giữ)` khi chưa biết đủ chi phí; dọn đặt giữ mồ côi ([ADR-0008](docs/adr/0008-auth-security-and-budget-reservation.md)).
 - [x] P4-05 Hội thoại: kiểm quyền sở hữu trước khi gắn `conversation_id`; user lấy 6 lượt trước từ PostgreSQL thay vì `history` client, guest bỏ id; lưu `payload.events` để replay và tìm không dấu (`unaccent` + `đ`→`d` + `pg_trgm`).
@@ -112,7 +114,7 @@ Chạy nhanh trước hoặc song song P1 để khoá rủi ro ngoại vi trư�
 
 **Xong khi**: Admin SPA chạy đầy đủ với backend thật; test phân quyền `super_admin`, mã hoá `SETTINGS_KEY`, CSRF admin và thống kê 30 ngày pass.
 
-> **Đã kiểm chứng (2026-12-09, P5-06 khép P5)**: `cd backend && uv run ruff check && uv run pytest -q` với `TEST_DATABASE_URL` trỏ PostgreSQL thật (`traffic_law_test_p5_api`) → **340 passed**; `cd frontend && bun run test && bun run build` → **116 passed**, build Chat và Admin sạch, không sửa file frontend nào; `cd corpus_v2 && sha256sum -c MANIFEST.sha256` → **86/86**. Năm router `/api/admin/*` đã wire trong `create_app()`; khoá OpenRouter từ DB được phân giải ở lifespan trước khi dựng client. Provider được giả lập trong test, chưa chạy E2E thật (P6).
+> **Đã kiểm chứng (2026-12-09, P5-06 khép P5)**: `cd backend && uv run ruff check && uv run pytest -q` với `TEST_DATABASE_URL` trỏ PostgreSQL thật (`traffic_law_test_p5_api`) → **340 passed**; `cd frontend && bun run test && bun run build` → **116 passed**, build Chat và Admin sạch, không sửa file frontend nào; `cd corpus_v2 && sha256sum -c MANIFEST.sha256` → **86/86**. Năm router `/api/admin/*` đã wire trong `create_app()`; khoá OpenRouter từ DB được phân giải ở lifespan trước khi dựng client. Provider được giả lập trong test, chưa chạy E2E thật tại thời điểm này (nay đã khép ở P6, xem mục P6).
 
 - [x] P5-01 Phiên quản trị riêng (`path=/api/admin`, TTL 8 giờ), trả `403` khi hạ quyền/mất quyền; kiểm `X-Requested-With: XMLHttpRequest` + `Origin`/`Referer` cho mọi lệnh ghi.
 - [x] P5-02 Quản lý tài khoản: list, lock, đặt mật khẩu tạm, đổi role (hỗ trợ cả `is_admin` và `role`), xoá + `purge_questions=true` (xoá câu hỏi trong traces); bảo vệ `super_admin` cuối cùng + CLI/env bootstrap.
@@ -154,10 +156,12 @@ Chạy nhanh trước hoặc song song P1 để khoá rủi ro ngoại vi trư�
 
 **Xong khi**: `docker compose up` trên máy sạch dựng được toàn bộ hệ thống và smoke test pass.
 
-- [ ] P8-01 `deploy/docker-compose.yml` cho `web-chat`, `web-admin`, `api`, `embedding-service`, `postgres` (`pgvector`), `nginx`.
-- [ ] P8-02 `deploy/nginx.conf` mount từ compose: `proxy_buffering off`, `X-Accel-Buffering: no`, `proxy_pass http://api:8000;` (giữ `%2F`), timeout SSE phù hợp, ghi `X-Real-IP` tin cậy.
-- [ ] P8-03 Health check, thứ tự phụ thuộc, restart policy, volume DB, quy trình backup/restore và cập nhật `corpus_vX`.
-- [ ] P8-04 Smoke test `docker compose up` trên môi trường sạch.
+- [x] P8-01 `deploy/docker-compose.yml` cho `web-chat`, `web-admin`, `api`, `embedding-service`, `postgres` (`pgvector`), `nginx`.
+- [x] P8-02 `deploy/nginx.conf` mount từ Compose: `proxy_buffering off`, `X-Accel-Buffering: no`, proxy đến `api:8000` không kèm URI (giữ `%2F`), timeout SSE và `X-Real-IP` tin cậy. Nginx phân giải lại tên service qua DNS Docker để phục hồi khi container đổi IP.
+- [x] P8-03 Health check, thứ tự phụ thuộc, restart policy, volume DB, quy trình backup/restore và cập nhật `corpus_vX`.
+- [x] P8-04 Smoke test `docker compose up` trên môi trường sạch.
+
+> **Đã kiểm chứng độc lập (2026-12-12, stack cục bộ cô lập)**: `docker compose config --quiet`, `nginx -t`, `up -d --build --wait` → 6 service healthy, bootstrap thoát mã 0. `deploy/smoke-test.sh` với upstream giả cục bộ và `SMOKE_MIN_FRAME_GAP_MS=1500` → **11/11**, giữ `%2F`, Admin 308, SSE không buffer. Cả ba upstream tự phục hồi sau recreate đổi IP mà không reload Nginx. Backup/restore khớp với user/DB khác mặc định; nâng/rollback corpus thử nghiệm đổi đúng mount và đối chiếu khớp `corpus_meta`. Chưa kiểm TLS/domain, staging hay provider thật trong P8.
 
 ---
 
