@@ -119,3 +119,11 @@ _Tránh dùng_: Permission flag, group
 **Admin Session** (*Phiên quản trị*):
 Phiên xác thực tách biệt, giới hạn thời gian, chỉ có hiệu lực cho các thao tác quản trị và độc lập với phiên đăng nhập chat thông thường.
 _Tránh dùng_: User session, login token
+
+**MCP Tool Call** (*Lượt gọi công cụ MCP*):
+Một yêu cầu tra cứu pháp lý do trợ lý AI bên ngoài gửi qua giao thức MCP, chỉ trả về **Bằng chứng** hoặc **Điều khoản** có cấu trúc (không chạy **Cổng vào** bằng mô hình hay **Kiểm trích dẫn**) và chịu **Hạn mức sử dụng** tách biệt với **Lượt hỏi**.
+_Tránh dùng_: MCP turn, remote chat
+
+**OAuth Connection** (*Kết nối OAuth MCP*):
+Uỷ quyền truy cập gắn một tài khoản người dùng với một trợ lý AI bên ngoài qua OAuth 2.1, dùng chung vòng đời thu hồi tức thì với tài khoản khi đổi mật khẩu hoặc bị khoá.
+_Tránh dùng_: API session, cookie login
