@@ -109,7 +109,7 @@ Giới hạn số lượt yêu cầu theo từng client (theo giờ/IP cho khác
 _Tránh dùng_: Budget Guard
 
 **Budget Guard** (*Giới hạn ngân sách*):
-Trần chi tiêu tiền mềm theo ngày được kiểm tra và đặt giữ nguyên tử trước mỗi lượt gọi model dựa trên tổng chi phí đã ghi và đang đặt giữ trên sổ chi tiêu chung; chạm trần sẽ trả **Từ chối trả lời** do hết ngân sách đối với **Lượt hỏi** chat hoặc bỏ qua bước xếp lại (vào **Chế độ vận hành hạn chế**) đối với **Lượt gọi công cụ MCP**.
+Trần chi tiêu tiền mềm theo ngày được kiểm tra và đặt giữ nguyên tử một lần mỗi lượt trước khi phát sinh chi phí model ngoài, dựa trên tổng chi phí đã ghi và đang đặt giữ trên sổ chi tiêu chung; chạm trần sẽ trả **Từ chối trả lời** do hết ngân sách đối với **Lượt hỏi** chat hoặc bỏ qua bước xếp lại (vào **Chế độ vận hành hạn chế**) đối với **Lượt gọi công cụ MCP**.
 _Tránh dùng_: Usage Quota, rate limit
 
 **Role** (*Vai trò*):
