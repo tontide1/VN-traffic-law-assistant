@@ -14,7 +14,7 @@ SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 ORIGIN_MISMATCH_CODE = "origin_khong_hop_le"
 
 
-def _origin(value: str) -> str | None:
+def normalize_origin(value: str) -> str | None:
     parts = urlsplit(value)
     if not parts.scheme or not parts.netloc:
         return None
@@ -31,7 +31,7 @@ def enforce_origin(request: Request, settings: Settings) -> None:
         if request.cookies.get(SESSION_COOKIE_NAME) or request.cookies.get(ADMIN_COOKIE_NAME):
             raise HTTPException(status_code=403, detail=ORIGIN_MISMATCH_CODE)
         return
-    origin = _origin(source)
-    allowed = {_origin(item) for item in settings.allowed_origins_list}
+    origin = normalize_origin(source)
+    allowed = {normalize_origin(item) for item in settings.allowed_origins_list}
     if origin is None or origin not in allowed:
         raise HTTPException(status_code=403, detail=ORIGIN_MISMATCH_CODE)

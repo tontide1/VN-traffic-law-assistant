@@ -13,6 +13,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from psycopg_pool import AsyncConnectionPool
+from starlette.routing import Route
 
 from traffic_law_chatbot import __version__
 from traffic_law_chatbot.api.admin_accounts import router as admin_accounts_router
@@ -25,6 +26,7 @@ from traffic_law_chatbot.api.chat import router as chat_router
 from traffic_law_chatbot.api.conversations import router as conversations_router
 from traffic_law_chatbot.api.documents import router as documents_router
 from traffic_law_chatbot.api.feedback import router as feedback_router
+from traffic_law_chatbot.api.mcp_transport import MCP_PATH, McpBoundary, McpRuntime
 from traffic_law_chatbot.api.turn_lease import PrincipalLimits
 from traffic_law_chatbot.config import PipelineConfig, Settings, load_pipeline_config
 from traffic_law_chatbot.db.accounts import AccountRepository, normalize_email
@@ -98,6 +100,16 @@ async def _bootstrap_super_admin(app: FastAPI) -> bool:
 
 
 @asynccontextmanager
+async def _mcp_lifespan(app: FastAPI) -> AsyncIterator[None]:
+    runtime: McpRuntime | None = app.state.mcp_runtime
+    if runtime is None:
+        yield
+        return
+    async with runtime.lifespan():
+        yield
+
+
+@asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     pool: AsyncConnectionPool = app.state.db_pool
     await pool.open()
@@ -161,7 +173,9 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
             _orphan_cleanup_loop(app),
             name="budget-orphan-cleanup",
         )
-        yield
+        # MCP dừng sạch trước khi dọn trace nền và đóng pool DB.
+        async with _mcp_lifespan(app):
+            yield
     finally:
         cleanup_task = app.state.orphan_cleanup_task
         app.state.orphan_cleanup_task = None
@@ -254,6 +268,13 @@ def create_app(
     app.state.chat_semaphore = asyncio.Semaphore(resolved_settings.max_concurrent_chats)
     app.state.chat_principal_limits = PrincipalLimits()
     app.state.orphan_cleanup_task = None
+    app.state.mcp_runtime = (
+        McpRuntime(resolved_settings) if resolved_settings.mcp_auth_mode != "disabled" else None
+    )
+    if app.state.mcp_runtime is not None:
+        app.router.routes.append(
+            Route(MCP_PATH, endpoint=McpBoundary(app.state.mcp_runtime), include_in_schema=False)
+        )
 
     app.include_router(documents_router, prefix="/api")
     app.include_router(chat_router, prefix="/api")
