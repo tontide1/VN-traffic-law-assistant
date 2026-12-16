@@ -9,11 +9,13 @@ from starlette.requests import Request
 
 from traffic_law_chatbot.mcp.envelope import READ_ONLY_TOOL_ANNOTATIONS, tool_description
 from traffic_law_chatbot.mcp.execution import (
+    McpCallProgress,
     McpInputError,
     McpToolExecutor,
     McpToolOutcome,
     request_from_context,
 )
+from traffic_law_chatbot.mcp.rerank import McpSearchReranker, rerank_enabled
 from traffic_law_chatbot.retrieval.legal_search import LegalSearchOutcome, LegalSearchService
 
 TOOL_NAME = "search_traffic_law"
@@ -73,6 +75,19 @@ async def _search_normalized(ctx: Context, query: str, limit: int) -> McpToolOut
 
 async def _search(request: Request, query: str, limit: int) -> McpToolOutcome:
     state = request.app.state
+    progress = getattr(request.state, "mcp_progress", None)
+    if not isinstance(progress, McpCallProgress):
+        progress = McpCallProgress()
+        request.state.mcp_progress = progress
+    reranker = McpSearchReranker(
+        pool=state.db_pool,
+        settings=state.settings,
+        pipeline=state.pipeline,
+        decision_client=state.decision_client,
+        clock=state.clock,
+        progress=progress,
+        enabled=rerank_enabled(state.pipeline, state.settings, state.decision_client),
+    )
     service = LegalSearchService(
         pool=state.db_pool,
         clock=state.clock,
@@ -81,13 +96,18 @@ async def _search(request: Request, query: str, limit: int) -> McpToolOutcome:
         vector_store=state.vector_store,
         alias_map=state.doc_aliases or {},
         pipeline=state.pipeline,
+        reranker=reranker,
     )
     outcome = await service.search(query, limit=limit)
     warnings: list[str] = []
     if outcome.degraded_reasons:
-        warnings.append(
-            "Kết quả hạn chế: " + ", ".join(outcome.degraded_reasons) + " — chỉ có kết quả từ nhánh BM25 trong RAM."
-        )
+        codes = ", ".join(outcome.degraded_reasons)
+        if outcome.evidence:
+            warnings.append(
+                f"Kết quả hạn chế: {codes} — một phần kết quả có thể thiếu; đã giữ kết quả khả dụng."
+            )
+        else:
+            warnings.append(f"Kết quả hạn chế: {codes} — không có kết quả từ các nhánh khả dụng.")
     if outcome.missing_amendment_addresses:
         warnings.append(
             "Bằng chứng chưa đủ: thiếu sửa đổi bắt buộc do limit quá nhỏ; đọc tiếp: "
@@ -105,9 +125,9 @@ async def _search(request: Request, query: str, limit: int) -> McpToolOutcome:
         payload=payload,
         content=_format_content(outcome, limit=limit),
         warnings=tuple(warnings),
-        rerank_used=False,
+        rerank_used=outcome.rerank_used,
         degraded=outcome.degraded,
-        cost_usd=0.0,
+        cost_usd=outcome.cost_usd,
     )
 
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
+from typing import Protocol
 
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
@@ -111,12 +112,32 @@ class SearchEvidence:
 
 
 @dataclass(frozen=True, slots=True)
+class SearchRerankOutcome:
+    candidates: tuple[str, ...]
+    degraded_reasons: tuple[str, ...] = ()
+    rerank_used: bool = False
+    cost_usd: float = 0.0
+
+
+class SearchReranker(Protocol):
+    async def rerank(
+        self,
+        question: str,
+        candidates: Sequence[str],
+        *,
+        initial_degraded_reasons: Sequence[str] = (),
+    ) -> SearchRerankOutcome: ...
+
+
+@dataclass(frozen=True, slots=True)
 class LegalSearchOutcome:
     evidence: tuple[SearchEvidence, ...]
     incomplete_amendments: bool = False
     missing_amendment_addresses: tuple[str, ...] = ()
     degraded: bool = False
     degraded_reasons: tuple[str, ...] = ()
+    rerank_used: bool = False
+    cost_usd: float = 0.0
 
 
 class LegalSearchService:
@@ -132,6 +153,7 @@ class LegalSearchService:
         vector_store: VectorStore,
         alias_map: AliasMap,
         pipeline: PipelineConfig,
+        reranker: SearchReranker | None = None,
     ) -> None:
         self._pool = pool
         self._clock = clock
@@ -140,6 +162,7 @@ class LegalSearchService:
         self._vector_store = vector_store
         self._alias_map = alias_map
         self._pipeline = pipeline
+        self._reranker = reranker
 
     async def search(self, query: str, *, limit: int) -> LegalSearchOutcome:
         today = self._today()
@@ -152,9 +175,25 @@ class LegalSearchService:
             rrf_k=self._pipeline.retrieval.rrf_k,
             candidates=self._pipeline.retrieval.candidates,
         )
-        # T05 chưa bật Jev rerank: giữ nguyên thứ tự RRF; trần ứng viên vào Bước cấu trúc
-        # bằng với trần chat để luật cắt/đẩy chunk sửa đổi hoạt động nhất quán.
-        candidates = retrieval.candidates[: self._pipeline.retrieval.evidence_count]
+        reasons = list(retrieval.degraded_reasons)
+        ordered = retrieval.candidates
+        rerank_used = False
+        cost_usd = 0.0
+        if self._reranker is not None:
+            reranked = await self._reranker.rerank(
+                query,
+                retrieval.candidates,
+                initial_degraded_reasons=retrieval.degraded_reasons,
+            )
+            ordered = reranked.candidates
+            for reason in reranked.degraded_reasons:
+                if reason not in reasons:
+                    reasons.append(reason)
+            rerank_used = reranked.rerank_used
+            cost_usd = reranked.cost_usd
+        # Trần ứng viên vào Bước cấu trúc bằng với trần chat để luật cắt/đẩy chunk sửa đổi
+        # hoạt động nhất quán; thứ tự đã qua Jev rerank khi được phép.
+        candidates = ordered[: self._pipeline.retrieval.evidence_count]
         structure = LegalStructureStep(
             self._pool,
             today=today,
@@ -168,8 +207,10 @@ class LegalSearchService:
             evidence=evidence,
             incomplete_amendments=bool(missing),
             missing_amendment_addresses=missing,
-            degraded=retrieval.degraded,
-            degraded_reasons=retrieval.degraded_reasons,
+            degraded=bool(reasons),
+            degraded_reasons=tuple(reasons),
+            rerank_used=rerank_used,
+            cost_usd=cost_usd,
         )
 
     def _today(self) -> date:

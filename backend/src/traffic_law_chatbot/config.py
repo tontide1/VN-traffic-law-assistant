@@ -98,9 +98,12 @@ class TurnConfig(_Section):
 
 class BudgetConfig(_Section):
     turn_cost_reserve_usd: float = Field(default=0.005, gt=0, le=1)
+    mcp_rerank_reserve_usd: float = Field(default=0.005, gt=0, le=1)
 
 
 class McpConfig(_Section):
+    allow_rerank: bool = False
+    default_rerank: bool = False
     call_deadline_seconds: float = Field(default=15.0, gt=0, le=60)
     slot_timeout_seconds: float = Field(default=0.5, gt=0, le=10)
     db_timeout_seconds: float = Field(default=2.0, gt=0, le=30)
@@ -225,6 +228,7 @@ class Settings(BaseSettings):
 
     app_timezone: str = "Asia/Ho_Chi_Minh"
     daily_budget_usd: float = 5.00
+    mcp_daily_budget_usd: float = Field(default=1.00, gt=0, le=10_000)
     guest_hourly_quota: int = 15
     user_daily_quota: int = 100
     max_concurrent_chats: int = 20

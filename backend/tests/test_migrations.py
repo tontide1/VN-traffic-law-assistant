@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from datetime import date
+from decimal import Decimal
+
 import psycopg
 import pytest
 from alembic import command
@@ -59,7 +62,7 @@ def test_migrations_round_trip(migration_database_url: str) -> None:
         assert _tables(conn) >= EXPECTED_TABLES
         assert {"vector", "unaccent", "pg_trgm"} <= _extension_names(conn)
         version = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
-        assert version == "0007"
+        assert version == "0008"
         embedding_type = conn.execute(
             """
             SELECT format_type(atttypid, atttypmod)
@@ -110,6 +113,37 @@ def test_migrations_round_trip(migration_database_url: str) -> None:
             ).fetchall()
         ]
         assert any("REFERENCES accounts(id) ON DELETE SET NULL" in item for item in mcp_fks)
+        # 0008: khoản đặt giữ dùng chung sổ có đúng một chủ (trace chat hoặc mcp_call).
+        reservation_columns = {
+            row[0]: row[1]
+            for row in conn.execute(
+                "SELECT attname, attnotnull FROM pg_attribute "
+                "WHERE attrelid = 'budget_reservations'::regclass AND attnum > 0"
+            ).fetchall()
+        }
+        assert reservation_columns["trace_id"] is False
+        assert reservation_columns["mcp_call_id"] is False
+        reservation_uniques = _unique_constraints(conn, "budget_reservations")
+        assert reservation_uniques["budget_reservations_trace_id_key"] == "UNIQUE (trace_id)"
+        assert reservation_uniques["budget_reservations_mcp_call_id_key"] == "UNIQUE (mcp_call_id)"
+        reservation_checks = [
+            row[0]
+            for row in conn.execute(
+                "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+                "WHERE conrelid = 'budget_reservations'::regclass AND contype = 'c'"
+            ).fetchall()
+        ]
+        assert any(
+            "trace_id IS NOT NULL" in item and "mcp_call_id IS NOT NULL" in item for item in reservation_checks
+        )
+        reservation_fks = [
+            row[0]
+            for row in conn.execute(
+                "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+                "WHERE conrelid = 'budget_reservations'::regclass AND contype = 'f'"
+            ).fetchall()
+        ]
+        assert any("REFERENCES mcp_calls(id)" in item for item in reservation_fks)
         # 0005: tìm kiếm câu trả lời + quyết toán chi phí thật (idempotent sau dọn mồ côi).
         turn_columns = {
             row[0]
@@ -202,6 +236,139 @@ def test_mcp_calls_write_constraints_reject_invalid_principal_and_status(migrati
                 "VALUES ('account', 999999, 'list_documents', 'running')"
             )
         conn.rollback()
+
+
+def _clear_budget_history(conn: Connection) -> None:
+    conn.execute(
+        "TRUNCATE budget_reservations, budget_days, mcp_calls, traces, turns RESTART IDENTITY CASCADE"
+    )
+    conn.commit()
+
+
+def test_budget_mcp_owner_migration_round_trip_preserves_chat_and_blocks_losing_mcp_history(
+    migration_database_url: str,
+) -> None:
+    config = alembic_config(migration_database_url)
+    command.upgrade(config, "head")
+    with psycopg.connect(migration_database_url) as conn:
+        _clear_budget_history(conn)
+    command.downgrade(config, "0007")
+
+    # Dữ liệu chat cũ (trước 0008) phải đi qua upgrade → downgrade → upgrade nguyên vẹn.
+    with psycopg.connect(migration_database_url) as conn:
+        trace_id = int(
+            conn.execute("INSERT INTO traces (question, status) VALUES ('cũ', 'answer') RETURNING id").fetchone()[0]
+        )
+        conn.execute("INSERT INTO budget_days (day) VALUES ('2026-12-06')")
+        conn.execute(
+            "INSERT INTO budget_reservations (trace_id, day, amount_usd) VALUES (%s, '2026-12-06', 0.005)",
+            (trace_id,),
+        )
+        conn.commit()
+
+    command.upgrade(config, "head")
+    command.downgrade(config, "0007")
+    with psycopg.connect(migration_database_url) as conn:
+        legacy = conn.execute(
+            "SELECT trace_id, day, amount_usd FROM budget_reservations WHERE trace_id = %s", (trace_id,)
+        ).fetchone()
+        assert legacy == (trace_id, date(2026, 12, 6), Decimal("0.005000"))
+        columns = {
+            row[0]
+            for row in conn.execute(
+                "SELECT attname FROM pg_attribute WHERE attrelid = 'budget_reservations'::regclass AND attnum > 0"
+            ).fetchall()
+        }
+        assert "mcp_call_id" not in columns
+    command.upgrade(config, "head")
+
+    # Có khoản giữ/lịch sử MCP thì downgrade phải chặn, không âm thầm xoá lịch sử chi tiêu.
+    with psycopg.connect(migration_database_url) as conn:
+        mcp_call_id = int(
+            conn.execute(
+                "INSERT INTO mcp_calls (principal_kind, tool_name, status) "
+                "VALUES ('ip', 'search_traffic_law', 'ok') RETURNING id"
+            ).fetchone()[0]
+        )
+        conn.execute(
+            "INSERT INTO budget_reservations (mcp_call_id, day, amount_usd) "
+            "VALUES (%s, '2026-12-06', 0.005)",
+            (mcp_call_id,),
+        )
+        conn.commit()
+    with pytest.raises(Exception, match="không xoá lịch sử"):
+        command.downgrade(config, "0007")
+    with psycopg.connect(migration_database_url) as conn:
+        assert conn.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0008"
+        assert conn.execute(
+            "SELECT count(*) FROM budget_reservations WHERE mcp_call_id = %s", (mcp_call_id,)
+        ).fetchone()[0] == 1
+        # Bỏ khoản giữ MCP nhưng vẫn còn bản ghi mcp_calls: downgrade 0007 cũng phải chặn.
+        conn.execute("DELETE FROM budget_reservations WHERE mcp_call_id = %s", (mcp_call_id,))
+        conn.commit()
+    with pytest.raises(Exception, match="không xoá lịch sử"):
+        command.downgrade(config, "0006")
+    try:
+        with psycopg.connect(migration_database_url) as conn:
+            _clear_budget_history(conn)
+    finally:
+        command.upgrade(config, "head")
+
+
+def test_budget_reservations_require_exactly_one_owner(migration_database_url: str) -> None:
+    command.upgrade(alembic_config(migration_database_url), "head")
+    with psycopg.connect(migration_database_url) as conn:
+        _clear_budget_history(conn)
+        trace_id = int(
+            conn.execute("INSERT INTO traces (question, status) VALUES ('câu hỏi', 'error') RETURNING id").fetchone()[0]
+        )
+        mcp_call_id = int(
+            conn.execute(
+                "INSERT INTO mcp_calls (principal_kind, tool_name, status) "
+                "VALUES ('ip', 'search_traffic_law', 'running') RETURNING id"
+            ).fetchone()[0]
+        )
+        conn.execute("INSERT INTO budget_days (day) VALUES ('2026-12-06')")
+        with pytest.raises(psycopg.errors.CheckViolation):
+            conn.execute(
+                "INSERT INTO budget_reservations (trace_id, mcp_call_id, day, amount_usd) "
+                "VALUES (%s, %s, '2026-12-06', 0.005)",
+                (trace_id, mcp_call_id),
+            )
+        conn.rollback()
+        with pytest.raises(psycopg.errors.CheckViolation):
+            conn.execute(
+                "INSERT INTO budget_reservations (trace_id, mcp_call_id, day, amount_usd) "
+                "VALUES (NULL, NULL, '2026-12-06', 0.005)"
+            )
+        conn.rollback()
+        trace_id = int(
+            conn.execute("INSERT INTO traces (question, status) VALUES ('câu hỏi', 'error') RETURNING id").fetchone()[0]
+        )
+        mcp_call_id = int(
+            conn.execute(
+                "INSERT INTO mcp_calls (principal_kind, tool_name, status) "
+                "VALUES ('ip', 'search_traffic_law', 'running') RETURNING id"
+            ).fetchone()[0]
+        )
+        conn.execute("INSERT INTO budget_days (day) VALUES ('2026-12-06') ON CONFLICT DO NOTHING")
+        conn.execute(
+            "INSERT INTO budget_reservations (mcp_call_id, day, amount_usd) "
+            "VALUES (%s, '2026-12-06', 0.005)",
+            (mcp_call_id,),
+        )
+        conn.commit()
+        with pytest.raises(psycopg.errors.UniqueViolation):
+            conn.execute(
+                "INSERT INTO budget_reservations (mcp_call_id, day, amount_usd) "
+                "VALUES (%s, '2026-12-06', 0.005)",
+                (mcp_call_id,),
+            )
+        conn.rollback()
+        with pytest.raises(psycopg.errors.ForeignKeyViolation):
+            conn.execute("DELETE FROM mcp_calls WHERE id = %s", (mcp_call_id,))
+        conn.rollback()
+        _clear_budget_history(conn)
 
 
 def test_missing_test_database_url_is_a_hard_error(monkeypatch: pytest.MonkeyPatch) -> None:

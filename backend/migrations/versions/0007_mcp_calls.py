@@ -39,4 +39,14 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.execute(
+        """
+        DO $$
+        BEGIN
+            IF EXISTS (SELECT 1 FROM mcp_calls) THEN
+                RAISE EXCEPTION 'Không thể downgrade 0007: bảng mcp_calls còn lịch sử; không xoá lịch sử Lượt gọi MCP';
+            END IF;
+        END $$;
+        """
+    )
     op.execute("DROP TABLE IF EXISTS mcp_calls")

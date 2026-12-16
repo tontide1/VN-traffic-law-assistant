@@ -58,6 +58,16 @@ class McpInputError(ValueError):
     """Tham số công cụ sai: trả `invalid_input` và không tiêu hạn mức/ghi `mcp_calls`."""
 
 
+@dataclass
+class McpCallProgress:
+    """Tiến độ của một lượt gọi để chốt sổ kể cả khi công cụ bị huỷ/timeout giữa chừng."""
+
+    call_id: int | None = None
+    rerank_used: bool = False
+    degraded: bool = False
+    cost_usd: float = 0.0
+
+
 @dataclass(frozen=True, slots=True)
 class McpToolOutcome:
     payload: dict[str, object]
@@ -292,6 +302,8 @@ class McpToolExecutor:
         request = request_from_context(ctx)
         started = time.monotonic()
         deadline = started + self._pipeline.mcp.call_deadline_seconds
+        progress = McpCallProgress()
+        request.state.mcp_progress = progress
         try:
             guard()
         except McpInputError as exc:
@@ -315,6 +327,7 @@ class McpToolExecutor:
                 error_code = admission.error_code
                 return error_result(tool=tool_name, code=admission.error_code, message=admission.message)
             call_id = admission.call_id
+            progress.call_id = call_id
             try:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
@@ -360,9 +373,9 @@ class McpToolExecutor:
                             call_id,
                             status=status,
                             error_code=error_code,
-                            rerank_used=fields.rerank_used if fields else False,
-                            degraded=fields.degraded if fields else False,
-                            cost_usd=fields.cost_usd if fields else 0.0,
+                            rerank_used=fields.rerank_used if fields else progress.rerank_used,
+                            degraded=fields.degraded if fields else progress.degraded,
+                            cost_usd=fields.cost_usd if fields else progress.cost_usd,
                             latency_ms=latency_ms,
                         )
                     )
