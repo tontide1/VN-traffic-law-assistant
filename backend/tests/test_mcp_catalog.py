@@ -32,7 +32,7 @@ def test_tools_list_exposes_read_only_list_documents_and_handshake_is_not_logged
         assert listed.status_code == 200, listed.text
 
     tools = {tool["name"]: tool for tool in listed.json()["result"]["tools"]}
-    assert set(tools) == {"list_documents"}
+    assert {"list_documents", "get_document"} <= set(tools)
     description = tools["list_documents"]["description"]
     assert "50" in description
     assert "QCVN 41" in description

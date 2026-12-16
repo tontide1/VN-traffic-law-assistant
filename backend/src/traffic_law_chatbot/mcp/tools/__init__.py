@@ -6,7 +6,9 @@ from mcp.server import MCPServer
 
 from traffic_law_chatbot.mcp.execution import McpToolExecutor
 from traffic_law_chatbot.mcp.tools.catalog import register_catalog_tools
+from traffic_law_chatbot.mcp.tools.document import register_document_tools
 
 
 def register_tools(server: MCPServer, executor: McpToolExecutor) -> None:
     register_catalog_tools(server, executor)
+    register_document_tools(server, executor)

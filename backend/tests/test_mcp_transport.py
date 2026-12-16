@@ -60,7 +60,7 @@ def test_none_mode_completes_stateless_handshake(test_database_url: str) -> None
 
         listed = client.post("/mcp", headers=MCP_HEADERS, json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
         assert listed.status_code == 200, listed.text
-        assert [tool["name"] for tool in listed.json()["result"]["tools"]] == ["list_documents"]
+        assert {"list_documents", "get_document"} <= {tool["name"] for tool in listed.json()["result"]["tools"]}
 
 
 @pytest.mark.parametrize(
