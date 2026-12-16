@@ -217,6 +217,8 @@ class LegalStructureStep:
         max_evidence: int = MAX_EVIDENCE_COUNT,
         max_pinned: int = MAX_PINNED_ARTICLE_CHUNKS,
         today: date | None = None,
+        allow_pinned_stubs: bool = True,
+        enforce_amendment_adjacency: bool = False,
     ) -> None:
         if max_evidence > MAX_EVIDENCE_COUNT:
             raise ValueError(f"max_evidence vượt trần hợp đồng {MAX_EVIDENCE_COUNT}")
@@ -224,6 +226,10 @@ class LegalStructureStep:
         self._max_evidence = max_evidence
         self._max_pinned = min(max_pinned, MAX_PINNED_ARTICLE_CHUNKS)
         self._today = today
+        # Chính sách chat giữ stub ghim đích danh (bi_bai_bo); search luôn chặn stub.
+        self._allow_pinned_stubs = allow_pinned_stubs
+        # Search cắt theo limit nên phải kéo sửa đổi đã là ứng viên về ngay sau chunk bị sửa.
+        self._enforce_amendment_adjacency = enforce_amendment_adjacency
 
     async def run(
         self,
@@ -360,6 +366,8 @@ class LegalStructureStep:
                 for row in pin_rows:
                     if row.chunk_id in pinned_ids:
                         continue
+                    if row.is_stub and not self._allow_pinned_stubs:
+                        continue
                     pinned_ids.append(row.chunk_id)
                     if row.is_stub:
                         stub_ids.append(row.chunk_id)
@@ -380,6 +388,9 @@ class LegalStructureStep:
 
         ordered = await self._insert_point_deductions(cur, ordered, candidates, len(pinned))
         ordered = await self._insert_active_amendments(cur, ordered, pinned)
+        if not self._allow_pinned_stubs:
+            # Search kiểm lại sau khi kéo liên kết để chặn stub lọt qua sửa đổi hậu văn bản.
+            ordered = [row for row in ordered if not row.is_stub]
         ordered = ordered[: self._max_evidence]
         final_ids = [row.chunk_id for row in ordered]
         ghi_chu, link_kinds = await self._notes(cur, final_ids, stub_ids)
@@ -444,21 +455,34 @@ class LegalStructureStep:
             link["resolved_chunk_id"] for link in links if link["link_kind"] == "active" and link["resolved_chunk_id"]
         ]
         missing = [chunk_id for chunk_id in dict.fromkeys(extra_ids) if chunk_id not in chunk_ids]
-        if not missing:
+        if not missing and not self._enforce_amendment_adjacency:
             return list(rows)
+        rows_by_id = {row.chunk_id: row for row in rows}
         extra_rows = {row.chunk_id: row for row in await self._load_rows(cur, missing)}
+        rows_by_id.update(extra_rows)
         result = list(rows)
         for link in links:
             if link["link_kind"] != "active" or not link["resolved_chunk_id"]:
                 continue
-            extra = extra_rows.get(link["resolved_chunk_id"])
-            if extra is None or any(row.chunk_id == extra.chunk_id for row in result):
+            extra = rows_by_id.get(link["resolved_chunk_id"])
+            if extra is None or extra.chunk_id == link["chunk_id"]:
                 continue
-            position = next(
-                (index + 1 for index, row in enumerate(result) if row.chunk_id == link["chunk_id"]),
-                len(result),
-            )
-            if len(result) >= self._max_evidence:
+            if extra.is_stub and not self._allow_pinned_stubs:
+                continue
+            amended_at = next((index for index, row in enumerate(result) if row.chunk_id == link["chunk_id"]), None)
+            if amended_at is None:
+                continue
+            if amended_at + 1 < len(result) and result[amended_at + 1].chunk_id == extra.chunk_id:
+                continue
+            existing_at = next((index for index, row in enumerate(result) if row.chunk_id == extra.chunk_id), None)
+            if existing_at is not None:
+                if not self._enforce_amendment_adjacency:
+                    continue
+                # Chunk sửa đổi đã nằm trong ứng viên nhưng xa chunk bị sửa: kéo về ngay sau nó.
+                result.pop(existing_at)
+                if existing_at < amended_at:
+                    amended_at -= 1
+            elif len(result) >= self._max_evidence:
                 # Không đẩy chính chunk bị sửa: amendment phải bám vào nó.
                 evict_at = next(
                     (
@@ -471,8 +495,9 @@ class LegalStructureStep:
                 if evict_at is None:
                     continue
                 result.pop(evict_at)
-                position = min(position, len(result))
-            result.insert(position, extra)
+                if evict_at < amended_at:
+                    amended_at -= 1
+            result.insert(amended_at + 1, extra)
         return result
 
     async def _notes(
