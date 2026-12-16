@@ -22,6 +22,7 @@ EXPECTED_TABLES = {
     "documents",
     "feedback",
     "future_effectivity",
+    "mcp_calls",
     "provisions",
     "relations",
     "repeal_spans",
@@ -58,7 +59,7 @@ def test_migrations_round_trip(migration_database_url: str) -> None:
         assert _tables(conn) >= EXPECTED_TABLES
         assert {"vector", "unaccent", "pg_trgm"} <= _extension_names(conn)
         version = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
-        assert version == "0006"
+        assert version == "0007"
         embedding_type = conn.execute(
             """
             SELECT format_type(atttypid, atttypmod)
@@ -72,6 +73,43 @@ def test_migrations_round_trip(migration_database_url: str) -> None:
         assert "gin_trgm_ops" in indexes["traces_question_trgm_idx"]
         assert "gin_trgm_ops" in indexes["turns_question_trgm_idx"]
         assert "gin_trgm_ops" in indexes["turns_answer_trgm_idx"]
+        # 0007: nhật ký Lượt gọi MCP tách khỏi traces (ADR-0011).
+        mcp_columns = {
+            row[0]
+            for row in conn.execute(
+                "SELECT attname FROM pg_attribute WHERE attrelid = 'mcp_calls'::regclass AND attnum > 0"
+            ).fetchall()
+        }
+        assert mcp_columns >= {
+            "id",
+            "created_at",
+            "principal_kind",
+            "account_id",
+            "client_ip_hash",
+            "tool_name",
+            "rerank_used",
+            "degraded",
+            "cost_usd",
+            "latency_ms",
+            "status",
+            "error_code",
+        }
+        assert conn.execute(
+            """
+            SELECT format_type(atttypid, atttypmod) FROM pg_attribute
+            WHERE attrelid = 'mcp_calls'::regclass AND attname = 'cost_usd'
+            """
+        ).fetchone()[0] == "numeric(12,6)"
+        assert "(account_id, created_at)" in indexes["mcp_calls_account_created_idx"]
+        assert "(client_ip_hash, created_at)" in indexes["mcp_calls_ip_created_idx"]
+        mcp_fks = [
+            row[0]
+            for row in conn.execute(
+                "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+                "WHERE conrelid = 'mcp_calls'::regclass AND contype = 'f'"
+            ).fetchall()
+        ]
+        assert any("REFERENCES accounts(id) ON DELETE SET NULL" in item for item in mcp_fks)
         # 0005: tìm kiếm câu trả lời + quyết toán chi phí thật (idempotent sau dọn mồ côi).
         turn_columns = {
             row[0]
@@ -140,6 +178,28 @@ def test_write_constraints_reject_invalid_status(migration_database_url: str) ->
                         'bi_bai_bo', %s::vector)
                 """,
                 ("[" + ",".join(["0"] * 1024) + "]",),
+            )
+        conn.rollback()
+
+
+def test_mcp_calls_write_constraints_reject_invalid_principal_and_status(migration_database_url: str) -> None:
+    command.upgrade(alembic_config(migration_database_url), "head")
+    with psycopg.connect(migration_database_url) as conn:
+        with pytest.raises(psycopg.errors.CheckViolation):
+            conn.execute(
+                "INSERT INTO mcp_calls (principal_kind, tool_name, status) "
+                "VALUES ('oauth', 'list_documents', 'running')"
+            )
+        conn.rollback()
+        with pytest.raises(psycopg.errors.CheckViolation):
+            conn.execute(
+                "INSERT INTO mcp_calls (principal_kind, tool_name, status) VALUES ('ip', 'list_documents', 'unknown')"
+            )
+        conn.rollback()
+        with pytest.raises(psycopg.errors.ForeignKeyViolation):
+            conn.execute(
+                "INSERT INTO mcp_calls (principal_kind, account_id, tool_name, status) "
+                "VALUES ('account', 999999, 'list_documents', 'running')"
             )
         conn.rollback()
 

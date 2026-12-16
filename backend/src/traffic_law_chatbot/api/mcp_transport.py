@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import hmac
 import ipaddress
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
+from typing import Any
 from urllib.parse import urlsplit
 
 from mcp.server import MCPServer
@@ -17,6 +19,9 @@ from starlette.types import Receive, Scope, Send
 
 from traffic_law_chatbot import __version__
 from traffic_law_chatbot.config import Settings
+from traffic_law_chatbot.mcp.envelope import SCOPE_DESCRIPTION
+from traffic_law_chatbot.mcp.execution import McpToolExecutor
+from traffic_law_chatbot.mcp.tools import register_tools
 from traffic_law_chatbot.security.origin import normalize_origin
 
 MCP_PATH = "/mcp"
@@ -38,9 +43,15 @@ ParsedHost = tuple[str, str | None]
 class McpRuntime:
     """Dựng MCP server và quản lý session manager stateless theo lifespan của FastAPI."""
 
-    def __init__(self, settings: Settings) -> None:
+    def __init__(self, settings: Settings, *, executor: McpToolExecutor | None = None) -> None:
         self.settings = settings
-        self.server = MCPServer(name="traffic-law-chatbot", version=__version__)
+        self.server = MCPServer(
+            name="traffic-law-chatbot",
+            version=__version__,
+            instructions=SCOPE_DESCRIPTION,
+        )
+        if executor is not None:
+            register_tools(self.server, executor)
         self.session_manager: StreamableHTTPSessionManager | None = None
 
     @asynccontextmanager
@@ -227,6 +238,60 @@ def _authenticate(request: Request, settings: Settings) -> JSONResponse | None:
     return None
 
 
+async def _handle_with_disconnect_cancellation(
+    manager: StreamableHTTPSessionManager,
+    scope: Scope,
+    receive: Receive,
+    send: Send,
+) -> None:
+    """Hủy xử lý tool khi client ngắt kết nối giữa chừng (Streamable HTTP stateless)."""
+    messages: asyncio.Queue[Any] = asyncio.Queue()
+    disconnected = asyncio.Event()
+
+    async def pump_receive() -> None:
+        try:
+            while True:
+                message = await receive()
+                await messages.put(message)
+                if message["type"] == "http.disconnect":
+                    disconnected.set()
+                    return
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            disconnected.set()
+            with suppress(Exception):
+                await messages.put({"type": "http.disconnect"})
+
+    async def queued_receive() -> Any:
+        return await messages.get()
+
+    manager_task = asyncio.create_task(manager.handle_request(scope, queued_receive, send))
+    pump_task = asyncio.create_task(pump_receive())
+
+    async def cancel_on_disconnect() -> None:
+        await disconnected.wait()
+        if not manager_task.done():
+            manager_task.cancel()
+
+    watcher_task = asyncio.create_task(cancel_on_disconnect())
+    try:
+        await manager_task
+    except asyncio.CancelledError:
+        if not disconnected.is_set():
+            raise
+    except Exception:
+        if not disconnected.is_set():
+            raise
+    finally:
+        if not manager_task.done():
+            manager_task.cancel()
+        for task in (watcher_task, pump_task):
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(manager_task, watcher_task, pump_task, return_exceptions=True)
+
+
 class McpBoundary:
     """ASGI endpoint `/mcp`: kiểm biên HTTP rồi giao cho SDK xử lý JSON-RPC."""
 
@@ -252,4 +317,4 @@ class McpBoundary:
         if manager is None:
             await Response(status_code=503)(scope, receive, send)
             return
-        await manager.handle_request(scope, receive, send)
+        await _handle_with_disconnect_cancellation(manager, scope, receive, send)

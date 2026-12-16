@@ -1,0 +1,12 @@
+"""Đăng ký các module công cụ MCP Chặng 1 trên cùng một `MCPServer`."""
+
+from __future__ import annotations
+
+from mcp.server import MCPServer
+
+from traffic_law_chatbot.mcp.execution import McpToolExecutor
+from traffic_law_chatbot.mcp.tools.catalog import register_catalog_tools
+
+
+def register_tools(server: MCPServer, executor: McpToolExecutor) -> None:
+    register_catalog_tools(server, executor)

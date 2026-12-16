@@ -100,6 +100,12 @@ class BudgetConfig(_Section):
     turn_cost_reserve_usd: float = Field(default=0.005, gt=0, le=1)
 
 
+class McpConfig(_Section):
+    call_deadline_seconds: float = Field(default=15.0, gt=0, le=60)
+    slot_timeout_seconds: float = Field(default=0.5, gt=0, le=10)
+    db_timeout_seconds: float = Field(default=2.0, gt=0, le=30)
+
+
 class PipelineConfig(_Section):
     retrieval: RetrievalConfig = RetrievalConfig()
     bm25: Bm25Config = Bm25Config()
@@ -111,6 +117,7 @@ class PipelineConfig(_Section):
     generator: GeneratorConfig = GeneratorConfig()
     turn: TurnConfig = TurnConfig()
     budget: BudgetConfig = BudgetConfig()
+    mcp: McpConfig = McpConfig()
 
 
 def validate_pipeline_contract(config: PipelineConfig) -> None:
@@ -148,6 +155,10 @@ def validate_pipeline_contract(config: PipelineConfig) -> None:
             raise PipelineContractError(f"turn.{field_name} phải > 0")
     if config.turn.history_max_chars < config.turn.history_turn_max_chars:
         raise PipelineContractError("turn.history_max_chars phải >= turn.history_turn_max_chars")
+    if config.mcp.slot_timeout_seconds > config.mcp.call_deadline_seconds:
+        raise PipelineContractError("mcp.slot_timeout_seconds phải <= mcp.call_deadline_seconds")
+    if config.mcp.db_timeout_seconds > config.mcp.call_deadline_seconds:
+        raise PipelineContractError("mcp.db_timeout_seconds phải <= mcp.call_deadline_seconds")
 
 
 def load_pipeline_config(path: Path | str | None = None) -> PipelineConfig:
@@ -208,6 +219,9 @@ class Settings(BaseSettings):
     mcp_auth_mode: str = "disabled"
     mcp_static_token: SecretStr = SecretStr("")
     mcp_allowed_hosts: str = ""
+    mcp_ip_hourly_quota: int = Field(default=60, ge=1, le=10_000)
+    mcp_account_daily_quota: int = Field(default=120, ge=1, le=100_000)
+    max_concurrent_mcp: int = Field(default=10, ge=1, le=1_000)
 
     app_timezone: str = "Asia/Ho_Chi_Minh"
     daily_budget_usd: float = 5.00

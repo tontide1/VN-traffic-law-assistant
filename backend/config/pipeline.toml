@@ -44,3 +44,8 @@ question_payload_max_chars = 2000
 
 [budget]
 turn_cost_reserve_usd = 0.005
+
+[mcp]
+call_deadline_seconds = 15.0
+slot_timeout_seconds = 0.5
+db_timeout_seconds = 2.0

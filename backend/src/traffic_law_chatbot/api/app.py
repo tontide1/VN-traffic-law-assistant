@@ -35,10 +35,12 @@ from traffic_law_chatbot.db.app_settings import resolve_effective_settings
 from traffic_law_chatbot.db.budget import BUDGET_CLEANUP_INTERVAL_SECONDS, release_orphans
 from traffic_law_chatbot.db.conversations import ConversationRepository
 from traffic_law_chatbot.db.documents import DocumentRepository
+from traffic_law_chatbot.db.mcp_calls import McpCallRepository
 from traffic_law_chatbot.db.pool import DEFAULT_MAX_SIZE, create_pool
 from traffic_law_chatbot.db.sessions import SessionRepository
 from traffic_law_chatbot.db.traces import TraceRepository
 from traffic_law_chatbot.db.vector import PgVectorStore, VectorStore
+from traffic_law_chatbot.mcp.execution import McpAdmission, McpLimits, McpToolExecutor
 from traffic_law_chatbot.pipeline.graph import drain_background_tasks, load_doc_aliases
 from traffic_law_chatbot.pipeline.legal_address import AliasMap
 from traffic_law_chatbot.providers.embedding import HttpEmbeddingClient
@@ -69,6 +71,16 @@ async def _release_orphan_reservations(app: FastAPI) -> int:
     return released
 
 
+async def _release_orphan_mcp_calls(app: FastAPI) -> int:
+    """Dọn Lượt gọi MCP còn `running` quá `2 * mcp.call_deadline_seconds` theo đồng hồ app."""
+    state = app.state
+    older_than_seconds = max(1, int(2 * state.pipeline.mcp.call_deadline_seconds))
+    released = await state.mcp_admission.cleanup_orphans(older_than_seconds=older_than_seconds)
+    if released:
+        LOGGER.info("đã dọn %s Lượt gọi MCP mồ côi", released)
+    return released
+
+
 async def _orphan_cleanup_loop(app: FastAPI) -> None:
     """Mỗi vòng bọc `try/except` + log để lỗi DB không làm chết task dọn dẹp."""
     while True:
@@ -79,6 +91,12 @@ async def _orphan_cleanup_loop(app: FastAPI) -> None:
             raise
         except Exception:
             LOGGER.exception("dọn khoản đặt giữ ngân sách mồ côi thất bại")
+        try:
+            await _release_orphan_mcp_calls(app)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            LOGGER.exception("dọn Lượt gọi MCP mồ côi thất bại")
 
 
 async def _bootstrap_super_admin(app: FastAPI) -> bool:
@@ -169,6 +187,10 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
             await _release_orphan_reservations(app)
         except Exception:
             LOGGER.exception("dọn khoản đặt giữ ngân sách mồ côi lúc khởi động thất bại")
+        try:
+            await _release_orphan_mcp_calls(app)
+        except Exception:
+            LOGGER.exception("dọn Lượt gọi MCP mồ côi lúc khởi động thất bại")
         app.state.orphan_cleanup_task = asyncio.create_task(
             _orphan_cleanup_loop(app),
             name="budget-orphan-cleanup",
@@ -268,8 +290,24 @@ def create_app(
     app.state.chat_semaphore = asyncio.Semaphore(resolved_settings.max_concurrent_chats)
     app.state.chat_principal_limits = PrincipalLimits()
     app.state.orphan_cleanup_task = None
+    app.state.mcp_call_repository = McpCallRepository(pool)
+    app.state.mcp_limits = McpLimits(max_global=resolved_settings.max_concurrent_mcp)
+    app.state.mcp_admission = McpAdmission(
+        settings=resolved_settings,
+        pipeline=resolved_pipeline,
+        call_repository=app.state.mcp_call_repository,
+        limits=app.state.mcp_limits,
+        clock=resolved_clock,
+    )
+    app.state.mcp_executor = McpToolExecutor(
+        settings=resolved_settings,
+        pipeline=resolved_pipeline,
+        admission=app.state.mcp_admission,
+    )
     app.state.mcp_runtime = (
-        McpRuntime(resolved_settings) if resolved_settings.mcp_auth_mode != "disabled" else None
+        McpRuntime(resolved_settings, executor=app.state.mcp_executor)
+        if resolved_settings.mcp_auth_mode != "disabled"
+        else None
     )
     if app.state.mcp_runtime is not None:
         app.router.routes.append(
