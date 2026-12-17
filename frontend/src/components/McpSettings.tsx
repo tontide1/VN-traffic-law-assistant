@@ -11,8 +11,9 @@ import {
   type OAuthConnection,
 } from "../lib/mcpOAuth";
 
-export function McpSettings() {
+export function McpSettings({ connectionsRefreshKey = 0 }: { connectionsRefreshKey?: number }) {
   const [prefs, setPrefs] = useState<McpPreferences | null>(null);
+  const [prefsLoaded, setPrefsLoaded] = useState(false);
   const [oauthOff, setOauthOff] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [connections, setConnections] = useState<OAuthConnection[] | null>(null);
@@ -25,23 +26,36 @@ export function McpSettings() {
 
   useEffect(() => {
     let live = true;
-    (async () => {
-      try {
-        const loadedPrefs = await fetchMcpPreferences();
+    fetchMcpPreferences()
+      .then((loadedPrefs) => {
         if (!live) return;
         setPrefs(loadedPrefs);
-      } catch (err) {
+        setPrefsLoaded(true);
+      })
+      .catch((err) => {
         if (!live) return;
         if (err instanceof ApiError && err.status === 404) {
           setOauthOff(true);
           return;
         }
         setLoadError(apiErrorMessage(err, "Không tải được cài đặt MCP."));
-        return;
-      }
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!prefsLoaded) return;
+    let live = true;
+    setConnections(null);
+    setConnectionsError(null);
+    (async () => {
       try {
         const list = await fetchOAuthConnections();
-        if (live) setConnections(list);
+        if (!live) return;
+        setConnections(list);
+        setConnectionsOff(false);
       } catch (err) {
         if (!live) return;
         if (err instanceof ApiError && err.status === 404) setConnectionsOff(true);
@@ -51,7 +65,7 @@ export function McpSettings() {
     return () => {
       live = false;
     };
-  }, []);
+  }, [prefsLoaded, connectionsRefreshKey]);
 
   const toggleRerank = async (next: boolean) => {
     if (saving || !prefs) return;
