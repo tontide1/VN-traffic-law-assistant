@@ -218,6 +218,64 @@ def test_register_limits_clients_per_ip_and_prunes_unused_after_ttl(
         assert set(client_ids[1:]).isdisjoint(remaining_ids)
 
 
+def test_register_concurrent_requests_respect_ip_cap_with_one_slot_left(
+    test_database_url: str,
+    fake_clock: FakeClock,
+) -> None:
+    settings = oauth_settings(test_database_url)
+    ip_hash = client_ip_hash("203.0.113.9", settings)
+    with psycopg.connect(test_database_url) as conn:
+        for index in range(MAX_OAUTH_CLIENTS_PER_IP - 1):
+            conn.execute(
+                """
+                INSERT INTO oauth_clients (
+                    client_id, client_name, redirect_uris, token_endpoint_auth_method,
+                    client_ip_hash, created_at
+                )
+                VALUES (%s, %s, %s, 'none', %s, %s)
+                """,
+                (
+                    f"existing-{index}",
+                    f"existing-{index}",
+                    ["https://client.example/existing"],
+                    ip_hash,
+                    fake_clock.now(),
+                ),
+            )
+        conn.commit()
+
+    # Cửa sổ rate limit mới tinh: cả hai request cùng lọt limiter, chỉ còn đúng 1 suất quota theo IP.
+    app = make_oauth_app(test_database_url, clock=fake_clock)
+
+    async def run() -> list[httpx.Response]:
+        async with app.router.lifespan_context(app):
+            transport = httpx.ASGITransport(app=app, client=("203.0.113.9", 50000))
+            async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1:8000") as client:
+
+                async def register(index: int) -> httpx.Response:
+                    return await client.post(
+                        "/oauth/register",
+                        json={
+                            **VALID_REGISTRATION,
+                            "client_name": f"race-{index}",
+                            "redirect_uris": [f"https://client.example/race{index}"],
+                        },
+                    )
+
+                return list(await asyncio.gather(*(register(index) for index in range(2))))
+
+    responses = asyncio.run(run())
+    assert sorted(response.status_code for response in responses) == [201, 429]
+    limited = next(response for response in responses if response.status_code == 429)
+    assert limited.json()["error"] == "rate_limited"
+    rows = oauth_client_rows(test_database_url)
+    assert len(rows) == MAX_OAUTH_CLIENTS_PER_IP
+    assert [row["client_name"] for row in rows if row["client_name"].startswith("race-")] in (
+        ["race-0"],
+        ["race-1"],
+    )
+
+
 def test_register_rejects_oversized_content_length(test_database_url: str) -> None:
     app = make_oauth_app(test_database_url)
     with TestClient(app) as client:
