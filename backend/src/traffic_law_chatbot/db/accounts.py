@@ -10,7 +10,7 @@ from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 
 ADMIN_ROLES = frozenset({"admin", "super_admin"})
-_ACCOUNT_COLUMNS = "id, email, password_hash, display_name, role, locked, created_at"
+_ACCOUNT_COLUMNS = "id, email, password_hash, display_name, role, locked, mcp_rerank_enabled, created_at"
 
 
 class EmailExists(Exception):
@@ -29,6 +29,7 @@ class Account:
     display_name: str | None
     role: str
     locked: bool
+    mcp_rerank_enabled: bool
     created_at: datetime
 
     @property
@@ -90,3 +91,23 @@ class AccountRepository:
                 "UPDATE accounts SET password_hash = %s, updated_at = now() WHERE id = %s",
                 (password_hash, account_id),
             )
+
+    async def get_mcp_rerank_enabled(self, account_id: int) -> bool:
+        async with self._pool.connection() as conn, conn.cursor() as cur:
+            await cur.execute("SELECT mcp_rerank_enabled FROM accounts WHERE id = %s", (account_id,))
+            row = await cur.fetchone()
+        return bool(row[0]) if row is not None else False
+
+    async def update_mcp_rerank_enabled(self, account_id: int, enabled: bool) -> bool | None:
+        async with self._pool.connection() as conn, conn.cursor() as cur:
+            await cur.execute(
+                """
+                UPDATE accounts
+                SET mcp_rerank_enabled = %s, updated_at = now()
+                WHERE id = %s
+                RETURNING mcp_rerank_enabled
+                """,
+                (enabled, account_id),
+            )
+            row = await cur.fetchone()
+        return bool(row[0]) if row is not None else None

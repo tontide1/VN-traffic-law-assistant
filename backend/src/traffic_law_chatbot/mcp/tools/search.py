@@ -14,6 +14,7 @@ from traffic_law_chatbot.mcp.execution import (
     McpToolExecutor,
     McpToolOutcome,
     request_from_context,
+    resolve_mcp_principal,
 )
 from traffic_law_chatbot.mcp.rerank import McpSearchReranker, rerank_enabled
 from traffic_law_chatbot.retrieval.legal_search import LegalSearchOutcome, LegalSearchService
@@ -79,6 +80,14 @@ async def _search(request: Request, query: str, limit: int) -> McpToolOutcome:
     if not isinstance(progress, McpCallProgress):
         progress = McpCallProgress()
         request.state.mcp_progress = progress
+    account_rerank_enabled: bool | None = None
+    if state.settings.mcp_auth_mode == "oauth":
+        principal = resolve_mcp_principal(request, state.settings)
+        account_rerank_enabled = (
+            await state.account_repository.get_mcp_rerank_enabled(principal.account_id)
+            if principal.account_id is not None
+            else False
+        )
     reranker = McpSearchReranker(
         pool=state.db_pool,
         settings=state.settings,
@@ -86,7 +95,12 @@ async def _search(request: Request, query: str, limit: int) -> McpToolOutcome:
         decision_client=state.decision_client,
         clock=state.clock,
         progress=progress,
-        enabled=rerank_enabled(state.pipeline, state.settings, state.decision_client),
+        enabled=rerank_enabled(
+            state.pipeline,
+            state.settings,
+            state.decision_client,
+            account_rerank_enabled=account_rerank_enabled,
+        ),
     )
     service = LegalSearchService(
         pool=state.db_pool,

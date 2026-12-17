@@ -67,7 +67,7 @@ def test_migrations_round_trip(migration_database_url: str) -> None:
         assert _tables(conn) >= EXPECTED_TABLES
         assert {"vector", "unaccent", "pg_trgm"} <= _extension_names(conn)
         version = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
-        assert version == "0011"
+        assert version == "0012"
         embedding_type = conn.execute(
             """
             SELECT format_type(atttypid, atttypmod)
@@ -271,6 +271,16 @@ def test_migrations_round_trip(migration_database_url: str) -> None:
         assert "oauth_grants_account_idx" in indexes
         assert "oauth_codes_grant_idx" in indexes
         assert "oauth_consent_requests_account_idx" in indexes
+        # 0012: tuỳ chọn Jev rerank MCP theo từng tài khoản, mặc định tắt.
+        account_flag = conn.execute(
+            """
+            SELECT a.attnotnull, pg_get_expr(d.adbin, d.adrelid)
+            FROM pg_attribute AS a
+            LEFT JOIN pg_attrdef AS d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+            WHERE a.attrelid = 'accounts'::regclass AND a.attname = 'mcp_rerank_enabled'
+            """
+        ).fetchone()
+        assert account_flag == (True, "false")
         # 0005: tìm kiếm câu trả lời + quyết toán chi phí thật (idempotent sau dọn mồ côi).
         turn_columns = {
             row[0]
@@ -573,7 +583,7 @@ def test_budget_mcp_owner_migration_round_trip_preserves_chat_and_blocks_losing_
     with pytest.raises(Exception, match="không xoá lịch sử"):
         command.downgrade(config, "0007")
     with psycopg.connect(migration_database_url) as conn:
-        assert conn.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0011"
+        assert conn.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0012"
         assert conn.execute(
             "SELECT count(*) FROM budget_reservations WHERE mcp_call_id = %s", (mcp_call_id,)
         ).fetchone()[0] == 1

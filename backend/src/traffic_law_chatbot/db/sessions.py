@@ -52,7 +52,8 @@ class SessionRepository:
             await cur.execute(
                 """
                 SELECT s.id AS session_id,
-                       a.id, a.email, a.password_hash, a.display_name, a.role, a.locked, a.created_at
+                       a.id, a.email, a.password_hash, a.display_name, a.role, a.locked,
+                       a.mcp_rerank_enabled, a.created_at
                 FROM sessions AS s
                 JOIN accounts AS a ON a.id = s.account_id
                 WHERE s.token_hash = %s
