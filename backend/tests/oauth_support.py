@@ -7,7 +7,7 @@ import hashlib
 import secrets
 from dataclasses import dataclass
 from typing import Any
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 import httpx
 import psycopg
@@ -25,6 +25,12 @@ OAUTH_RESOURCE = f"{OAUTH_ISSUER}/mcp"
 OAUTH_RESOURCE_METADATA_URL = f"{OAUTH_ISSUER}/.well-known/oauth-protected-resource"
 OAUTH_TEST_ORIGIN = OAUTH_ISSUER
 DEFAULT_CLIENT_REDIRECT_URI = "https://client.example/callback"
+OAUTH_FORM_HEADERS = {"Accept": "application/json", "Content-Type": "application/x-www-form-urlencoded"}
+OAUTH_MCP_HEADERS = {
+    "Accept": "application/json, text/event-stream",
+    "Content-Type": "application/json",
+    "Host": "127.0.0.1:8000",
+}
 
 
 def oauth_settings(database_url: str, **overrides: Any) -> Settings:
@@ -33,6 +39,7 @@ def oauth_settings(database_url: str, **overrides: Any) -> Settings:
         "mcp_auth_mode": "oauth",
         "cookie_secure": True,
         "mcp_oauth_issuer": OAUTH_ISSUER,
+        "mcp_allowed_hosts": "127.0.0.1,mcp.example.test",
         "allowed_origins": f"{OAUTH_ISSUER},http://localhost:5173,http://127.0.0.1:5173",
         "settings_key": "oauth-test-settings-key",
         "bootstrap_super_admin_email": "",
@@ -42,16 +49,28 @@ def oauth_settings(database_url: str, **overrides: Any) -> Settings:
     return Settings(_env_file=None, **values)
 
 
-def make_oauth_app(database_url: str, *, clock: Any = None, **overrides: Any) -> FastAPI:
+def make_oauth_app(
+    database_url: str,
+    *,
+    clock: Any = None,
+    pipeline: Any = None,
+    embedding_client: Any = None,
+    decision_client: Any = None,
+    llm_client: Any = None,
+    **overrides: Any,
+) -> FastAPI:
     return create_app(
         settings=oauth_settings(database_url, **overrides),
+        pipeline=pipeline,
         clock=clock,
-        embedding_client=FakeEmbeddingClient(error=AssertionError("OAuth không được gọi embedding")),
-        decision_client=FakeDecisionClient(
+        embedding_client=embedding_client
+        or FakeEmbeddingClient(error=AssertionError("OAuth không được gọi embedding")),
+        decision_client=decision_client
+        or FakeDecisionClient(
             gate_error=AssertionError("OAuth không được gọi Jev gate"),
             rerank_error=AssertionError("OAuth không được gọi Jev rerank"),
         ),
-        llm_client=FakeLLMClient(error=AssertionError("OAuth không được gọi LLM")),
+        llm_client=llm_client or FakeLLMClient(error=AssertionError("OAuth không được gọi LLM")),
     )
 
 
@@ -78,6 +97,11 @@ def oauth_consent_rows(database_url: str) -> list[dict[str, Any]]:
 def oauth_grant_rows(database_url: str) -> list[dict[str, Any]]:
     with psycopg.connect(database_url, row_factory=dict_row) as conn:
         return list(conn.execute("SELECT * FROM oauth_grants ORDER BY id").fetchall())
+
+
+def oauth_token_rows(database_url: str) -> list[dict[str, Any]]:
+    with psycopg.connect(database_url, row_factory=dict_row) as conn:
+        return list(conn.execute("SELECT * FROM oauth_tokens ORDER BY id").fetchall())
 
 
 def oauth_code_rows(database_url: str) -> list[dict[str, Any]]:
@@ -254,3 +278,109 @@ def issue_authorization_code(
         redirect_url=redirect_url,
         scope=str(consent_payload["scope"]),
     )
+
+
+@dataclass(frozen=True, slots=True)
+class OAuthTokenPair:
+    access_token: str
+    refresh_token: str
+    expires_in: int
+    scope: str
+
+
+def post_token_form(client: TestClient, params: dict[str, str]) -> httpx.Response:
+    return client.post(
+        "/oauth/token",
+        content=urlencode(params).encode("utf-8"),
+        headers=OAUTH_FORM_HEADERS,
+    )
+
+
+def parse_token_pair(response: httpx.Response) -> OAuthTokenPair:
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    return OAuthTokenPair(
+        access_token=str(payload["access_token"]),
+        refresh_token=str(payload["refresh_token"]),
+        expires_in=int(payload["expires_in"]),
+        scope=str(payload["scope"]),
+    )
+
+
+def exchange_authorization_code(
+    client: TestClient,
+    flow: AuthorizationCodeFlow,
+    *,
+    client_id: str,
+    redirect_uri: str | None = None,
+    code_verifier: str | None = None,
+    resource: str = OAUTH_RESOURCE,
+    scope: str | None = None,
+) -> OAuthTokenPair:
+    params = {
+        "grant_type": "authorization_code",
+        "code": flow.code,
+        "redirect_uri": redirect_uri or flow.redirect_uri,
+        "client_id": client_id,
+        "code_verifier": code_verifier or flow.code_verifier,
+        "resource": resource,
+    }
+    if scope is not None:
+        params["scope"] = scope
+    return parse_token_pair(post_token_form(client, params))
+
+
+def refresh_oauth_token(
+    client: TestClient,
+    refresh_token: str,
+    *,
+    client_id: str,
+    resource: str = OAUTH_RESOURCE,
+    scope: str | None = None,
+) -> OAuthTokenPair:
+    params = {
+        "grant_type": "refresh_token",
+        "refresh_token": refresh_token,
+        "client_id": client_id,
+        "resource": resource,
+    }
+    if scope is not None:
+        params["scope"] = scope
+    return parse_token_pair(post_token_form(client, params))
+
+
+def issue_oauth_tokens(
+    client: TestClient,
+    *,
+    client_id: str,
+    redirect_uri: str = DEFAULT_CLIENT_REDIRECT_URI,
+    state: str = "state-1",
+    scope: str | None = None,
+) -> OAuthTokenPair:
+    flow = issue_authorization_code(
+        client,
+        client_id=client_id,
+        redirect_uri=redirect_uri,
+        state=state,
+        scope=scope,
+    )
+    return exchange_authorization_code(client, flow, client_id=client_id)
+
+
+def oauth_mcp_headers(access_token: str | None, *, extra: dict[str, str] | None = None) -> dict[str, str]:
+    headers = dict(OAUTH_MCP_HEADERS)
+    if access_token is not None:
+        headers["Authorization"] = f"Bearer {access_token}"
+    if extra:
+        headers.update(extra)
+    return headers
+
+
+def oauth_mcp_post(
+    client: httpx.Client,
+    access_token: str | None,
+    body: dict[str, Any],
+    *,
+    extra_headers: dict[str, str] | None = None,
+) -> httpx.Response:
+    return client.post("/mcp", headers=oauth_mcp_headers(access_token, extra=extra_headers), json=body)

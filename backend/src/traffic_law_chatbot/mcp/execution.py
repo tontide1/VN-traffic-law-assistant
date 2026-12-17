@@ -16,6 +16,7 @@ from starlette.requests import Request
 from traffic_law_chatbot.config import PipelineConfig, Settings
 from traffic_law_chatbot.db.mcp_calls import McpCallRepository
 from traffic_law_chatbot.mcp.envelope import build_tool_result, error_result
+from traffic_law_chatbot.oauth.tokens import OAuthAccessContext
 from traffic_law_chatbot.security.client_ip import client_ip_hash, resolve_client_ip
 from traffic_law_chatbot.security.clock import Clock
 
@@ -146,7 +147,12 @@ def resolve_mcp_principal(request: Request, settings: Settings) -> McpPrincipal:
             account_id=None,
             client_ip_hash=ip_hash,
         )
-    raise RuntimeError(f"chế độ xác thực MCP chưa hỗ trợ ở Chặng 1: {settings.mcp_auth_mode}")
+    if settings.mcp_auth_mode == "oauth":
+        access = getattr(request.state, "mcp_oauth_access", None)
+        if not isinstance(access, OAuthAccessContext):
+            raise RuntimeError("yêu cầu MCP thiếu ngữ cảnh xác thực OAuth")
+        return McpPrincipal.for_account(account_id=access.account_id, client_ip_hash=ip_hash)
+    raise RuntimeError(f"chế độ xác thực MCP chưa hỗ trợ: {settings.mcp_auth_mode}")
 
 
 def request_from_context(ctx: Context) -> Request:

@@ -55,10 +55,12 @@ from traffic_law_chatbot.oauth.metadata import (
     OAUTH_GRANT_TYPES,
     OAUTH_REGISTRATION_PATH,
     OAUTH_RESPONSE_TYPES,
+    OAUTH_TOKEN_PATH,
     PROTECTED_RESOURCE_METADATA_PATH,
     authorization_server_metadata,
     issuer_url,
     protected_resource_metadata,
+    resource_url,
 )
 from traffic_law_chatbot.oauth.registration import (
     MAX_OAUTH_CLIENTS_PER_IP,
@@ -68,6 +70,14 @@ from traffic_law_chatbot.oauth.registration import (
     OAUTH_UNUSED_CLIENT_TTL,
     OAuthRegistrationError,
     validate_registration_payload,
+)
+from traffic_law_chatbot.oauth.tokens import (
+    MAX_OAUTH_TOKEN_BODY_BYTES,
+    MAX_OAUTH_TOKEN_PARAM_CHARS,
+    OAUTH_TOKEN_GRANT_TYPES,
+    OAuthTokenError,
+    OAuthTokenPair,
+    parse_token_form,
 )
 from traffic_law_chatbot.security.rate_limit import RateLimiter
 
@@ -117,7 +127,11 @@ async def _require_decision_account(request: Request) -> Account:
 
 
 def _oauth_headers() -> dict[str, str]:
-    return {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
+    return {
+        "Cache-Control": "no-store",
+        "Pragma": "no-cache",
+        "Referrer-Policy": "no-referrer",
+    }
 
 
 def _error(status_code: int, error: str, description: str) -> JSONResponse:
@@ -365,3 +379,77 @@ async def authorize_decision(
         code=code,
     )
     return JSONResponse(content={"redirect_url": redirect_url}, headers=_oauth_headers())
+
+
+def _token_payload(pair: OAuthTokenPair) -> dict[str, object]:
+    return {
+        "access_token": pair.access_token,
+        "token_type": pair.token_type,
+        "expires_in": pair.expires_in,
+        "refresh_token": pair.refresh_token,
+        "scope": pair.scope,
+    }
+
+
+def _require_token_param(params: dict[str, str], name: str) -> str:
+    value = params.get(name, "")
+    if not value or len(value) > MAX_OAUTH_TOKEN_PARAM_CHARS:
+        raise OAuthTokenError("invalid_request", f"Thiếu hoặc sai tham số {name}")
+    return value
+
+
+@router.post(OAUTH_TOKEN_PATH, include_in_schema=False)
+async def token_endpoint(request: Request) -> JSONResponse:
+    state = request.app.state
+    settings = state.settings
+    content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    if content_type != "application/x-www-form-urlencoded":
+        return _error(400, "invalid_request", "Token endpoint chỉ nhận application/x-www-form-urlencoded")
+    try:
+        body = await _read_limited_body(request, MAX_OAUTH_TOKEN_BODY_BYTES)
+    except _BodyTooLarge:
+        return _error(413, "invalid_request", "Kích thước yêu cầu token vượt hạn mức")
+    except OAuthRegistrationError as exc:
+        return _error(400, "invalid_request", str(exc))
+    try:
+        params = parse_token_form(body)
+        grant_type = _require_token_param(params, "grant_type")
+        if grant_type not in OAUTH_TOKEN_GRANT_TYPES:
+            return _error(400, "unsupported_grant_type", "grant_type không được hỗ trợ")
+        client_id = _require_token_param(params, "client_id")
+        resource = params.get("resource", "")
+        if len(resource) > MAX_OAUTH_TOKEN_PARAM_CHARS:
+            raise OAuthTokenError("invalid_target", "resource quá dài")
+        scope = params.get("scope")
+        if scope is not None and len(scope) > MAX_OAUTH_TOKEN_PARAM_CHARS:
+            raise OAuthTokenError("invalid_scope", "scope quá dài")
+        repository = state.oauth_token_repository
+        now = state.clock.now()
+        expected_resource = resource_url(settings)
+        if grant_type == "authorization_code":
+            code = _require_token_param(params, "code")
+            redirect_uri = _require_token_param(params, "redirect_uri")
+            code_verifier = _require_token_param(params, "code_verifier")
+            pair = await repository.exchange_authorization_code(
+                code=code,
+                client_id=client_id,
+                redirect_uri=redirect_uri,
+                code_verifier=code_verifier,
+                resource=resource,
+                scope=scope,
+                now=now,
+                expected_resource=expected_resource,
+            )
+        else:
+            refresh_token = _require_token_param(params, "refresh_token")
+            pair = await repository.rotate_refresh_token(
+                refresh_token=refresh_token,
+                client_id=client_id,
+                resource=resource,
+                scope=scope,
+                now=now,
+                expected_resource=expected_resource,
+            )
+    except OAuthTokenError as exc:
+        return _error(400, exc.error, exc.description)
+    return JSONResponse(content=_token_payload(pair), headers=_oauth_headers())
