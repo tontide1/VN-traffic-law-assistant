@@ -27,6 +27,9 @@ EXPECTED_TABLES = {
     "future_effectivity",
     "mcp_calls",
     "oauth_clients",
+    "oauth_codes",
+    "oauth_consent_requests",
+    "oauth_grants",
     "provisions",
     "relations",
     "repeal_spans",
@@ -63,7 +66,7 @@ def test_migrations_round_trip(migration_database_url: str) -> None:
         assert _tables(conn) >= EXPECTED_TABLES
         assert {"vector", "unaccent", "pg_trgm"} <= _extension_names(conn)
         version = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
-        assert version == "0009"
+        assert version == "0010"
         embedding_type = conn.execute(
             """
             SELECT format_type(atttypid, atttypmod)
@@ -169,6 +172,75 @@ def test_migrations_round_trip(migration_database_url: str) -> None:
         ).fetchone()[0] == "text[]"
         assert "oauth_clients_ip_created_idx" in indexes
         assert "last_used_at IS NULL" in indexes["oauth_clients_unused_idx"]
+        # 0010: consent, grant 30 ngày và authorization code cho luồng uỷ quyền OAuth.
+        grant_columns = {
+            row[0]
+            for row in conn.execute(
+                "SELECT attname FROM pg_attribute WHERE attrelid = 'oauth_grants'::regclass AND attnum > 0"
+            ).fetchall()
+        }
+        assert grant_columns >= {
+            "id",
+            "account_id",
+            "client_id",
+            "resource",
+            "scope",
+            "created_at",
+            "expires_at",
+            "revoked_at",
+            "last_used_at",
+        }
+        consent_columns = {
+            row[0]
+            for row in conn.execute(
+                "SELECT attname FROM pg_attribute "
+                "WHERE attrelid = 'oauth_consent_requests'::regclass AND attnum > 0"
+            ).fetchall()
+        }
+        assert consent_columns >= {
+            "request_id_hash",
+            "client_id",
+            "redirect_uri",
+            "resource",
+            "scope",
+            "code_challenge",
+            "state",
+            "csrf_nonce_hash",
+            "account_id",
+            "session_id",
+            "expires_at",
+            "used_at",
+        }
+        code_columns = {
+            row[0]
+            for row in conn.execute(
+                "SELECT attname FROM pg_attribute WHERE attrelid = 'oauth_codes'::regclass AND attnum > 0"
+            ).fetchall()
+        }
+        assert code_columns >= {
+            "code_hash",
+            "grant_id",
+            "client_id",
+            "account_id",
+            "redirect_uri",
+            "resource",
+            "scope",
+            "code_challenge",
+            "code_challenge_method",
+            "expires_at",
+            "used_at",
+        }
+        code_pks = [
+            row[0]
+            for row in conn.execute(
+                "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+                "WHERE conrelid = 'oauth_codes'::regclass AND contype = 'p'"
+            ).fetchall()
+        ]
+        assert code_pks == ["PRIMARY KEY (code_hash)"]
+        assert "oauth_grants_account_idx" in indexes
+        assert "oauth_codes_grant_idx" in indexes
+        assert "oauth_consent_requests_account_idx" in indexes
         # 0005: tìm kiếm câu trả lời + quyết toán chi phí thật (idempotent sau dọn mồ côi).
         turn_columns = {
             row[0]
@@ -290,6 +362,73 @@ def test_oauth_clients_write_constraints_reject_unsupported_auth_method_and_empt
         conn.rollback()
 
 
+def test_oauth_consent_grants_codes_enforce_pkce_and_cascade_with_account(
+    migration_database_url: str,
+) -> None:
+    command.upgrade(alembic_config(migration_database_url), "head")
+    with psycopg.connect(migration_database_url) as conn:
+        account_id = int(
+            conn.execute(
+                "INSERT INTO accounts (email, password_hash) VALUES ('oauth-migration@example.com', 'x') RETURNING id"
+            ).fetchone()[0]
+        )
+        conn.execute(
+            "INSERT INTO oauth_clients (client_id, client_name, redirect_uris, client_ip_hash) "
+            "VALUES ('migration-client', 'probe', ARRAY['https://client.example/cb'], 'v1:probe')"
+        )
+        grant_id = int(
+            conn.execute(
+                "INSERT INTO oauth_grants (account_id, client_id, resource, scope, expires_at) "
+                "VALUES (%s, 'migration-client', 'https://mcp.example.test/mcp', 'mcp:read', "
+                "now() + interval '30 days') RETURNING id",
+                (account_id,),
+            ).fetchone()[0]
+        )
+        conn.execute(
+            "INSERT INTO oauth_consent_requests (request_id_hash, client_id, redirect_uri, resource, scope, "
+            "code_challenge, account_id, expires_at) VALUES ('req-1', 'migration-client', "
+            "'https://client.example/cb', 'https://mcp.example.test/mcp', 'mcp:read', 'challenge', %s, "
+            "now() + interval '10 minutes')",
+            (account_id,),
+        )
+        conn.commit()
+
+        with pytest.raises(psycopg.errors.UniqueViolation), conn.transaction():
+            conn.execute(
+                "INSERT INTO oauth_consent_requests (request_id_hash, client_id, redirect_uri, resource, scope, "
+                "code_challenge, expires_at) VALUES ('req-1', 'migration-client', 'https://client.example/cb', "
+                "'https://mcp.example.test/mcp', 'mcp:read', 'challenge', now() + interval '10 minutes')"
+            )
+        with pytest.raises(psycopg.errors.CheckViolation), conn.transaction():
+            conn.execute(
+                "INSERT INTO oauth_codes (code_hash, grant_id, client_id, account_id, redirect_uri, resource, "
+                "scope, code_challenge, code_challenge_method, expires_at) VALUES ('code-plain', %s, "
+                "'migration-client', %s, 'https://client.example/cb', 'https://mcp.example.test/mcp', 'mcp:read', "
+                "'challenge', 'plain', now() + interval '5 minutes')",
+                (grant_id, account_id),
+            )
+        with pytest.raises(psycopg.errors.ForeignKeyViolation), conn.transaction():
+            conn.execute(
+                "INSERT INTO oauth_grants (account_id, client_id, resource, scope, expires_at) "
+                "VALUES (%s, 'missing-client', 'https://mcp.example.test/mcp', 'mcp:read', now() + interval '30 days')",
+                (account_id,),
+            )
+        conn.execute(
+            "INSERT INTO oauth_codes (code_hash, grant_id, client_id, account_id, redirect_uri, resource, scope, "
+            "code_challenge, expires_at) VALUES ('code-1', %s, 'migration-client', %s, 'https://client.example/cb', "
+            "'https://mcp.example.test/mcp', 'mcp:read', 'challenge', now() + interval '5 minutes')",
+            (grant_id, account_id),
+        )
+        conn.commit()
+        conn.execute("DELETE FROM accounts WHERE id = %s", (account_id,))
+        conn.commit()
+        assert conn.execute("SELECT count(*) FROM oauth_grants").fetchone()[0] == 0
+        assert conn.execute("SELECT count(*) FROM oauth_codes").fetchone()[0] == 0
+        assert conn.execute("SELECT count(*) FROM oauth_consent_requests").fetchone()[0] == 0
+        conn.execute("DELETE FROM oauth_clients WHERE client_id = 'migration-client'")
+        conn.commit()
+
+
 def _clear_budget_history(conn: Connection) -> None:
     conn.execute(
         "TRUNCATE budget_reservations, budget_days, mcp_calls, traces, turns RESTART IDENTITY CASCADE"
@@ -351,7 +490,7 @@ def test_budget_mcp_owner_migration_round_trip_preserves_chat_and_blocks_losing_
     with pytest.raises(Exception, match="không xoá lịch sử"):
         command.downgrade(config, "0007")
     with psycopg.connect(migration_database_url) as conn:
-        assert conn.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0009"
+        assert conn.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0010"
         assert conn.execute(
             "SELECT count(*) FROM budget_reservations WHERE mcp_call_id = %s", (mcp_call_id,)
         ).fetchone()[0] == 1

@@ -58,6 +58,10 @@ def enforce_origin(request: Request) -> None:
     origin_security.enforce_origin(request, request.app.state.settings)
 
 
+def enforce_origin_if_present(request: Request) -> None:
+    origin_security.enforce_origin_if_present(request, request.app.state.settings)
+
+
 def get_client_ip(request: Request) -> str:
     return resolve_client_ip(request, request.app.state.settings)
 

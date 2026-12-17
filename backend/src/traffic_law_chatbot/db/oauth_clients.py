@@ -75,6 +75,22 @@ class OAuthClientRepository:
             raise RuntimeError("không nhận được client OAuth vừa tạo")
         return _client_from_row(row)
 
+    async def get(self, client_id: str) -> OAuthClient | None:
+        async with self._pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+            await cur.execute(
+                f"SELECT {_CLIENT_COLUMNS} FROM oauth_clients WHERE client_id = %s",
+                (client_id,),
+            )
+            row = await cur.fetchone()
+        return _client_from_row(row) if row else None
+
+    async def touch_last_used(self, client_id: str, used_at: datetime) -> None:
+        async with self._pool.connection() as conn, conn.cursor() as cur:
+            await cur.execute(
+                "UPDATE oauth_clients SET last_used_at = %s WHERE client_id = %s",
+                (used_at, client_id),
+            )
+
     async def count_for_ip(self, client_ip_hash: str) -> int:
         async with self._pool.connection() as conn, conn.cursor() as cur:
             await cur.execute(
