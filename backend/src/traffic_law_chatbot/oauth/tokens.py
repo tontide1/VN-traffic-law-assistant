@@ -12,7 +12,11 @@ from urllib.parse import parse_qsl
 OAUTH_ACCESS_TTL = timedelta(hours=1)
 MAX_OAUTH_TOKEN_BODY_BYTES = 8 * 1024
 MAX_OAUTH_TOKEN_PARAM_CHARS = 2048
-MAX_OAUTH_PKCE_VERIFIER_CHARS = 512
+MIN_OAUTH_PKCE_VERIFIER_CHARS = 43
+MAX_OAUTH_PKCE_VERIFIER_CHARS = 128
+OAUTH_PKCE_VERIFIER_ALPHABET = frozenset(
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
+)
 OAUTH_TOKEN_GRANT_TYPES = frozenset({"authorization_code", "refresh_token"})
 
 
@@ -81,6 +85,8 @@ def pkce_s256(verifier: str) -> str:
 
 
 def verify_pkce(verifier: str, challenge: str) -> bool:
-    if not verifier or len(verifier) > MAX_OAUTH_PKCE_VERIFIER_CHARS:
+    if not MIN_OAUTH_PKCE_VERIFIER_CHARS <= len(verifier) <= MAX_OAUTH_PKCE_VERIFIER_CHARS:
+        return False
+    if any(char not in OAUTH_PKCE_VERIFIER_ALPHABET for char in verifier):
         return False
     return hmac.compare_digest(pkce_s256(verifier), challenge)

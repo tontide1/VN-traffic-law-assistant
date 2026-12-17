@@ -8,6 +8,7 @@ from typing import Any
 
 import httpx
 import psycopg
+import pytest
 from fastapi.testclient import TestClient
 
 from tests.fakes import FakeDecisionClient, FakeEmbeddingClient
@@ -131,7 +132,7 @@ def test_code_exchange_rejects_bad_verifier_client_callback_resource_scope_expir
         login_oauth_account(client, email="oauth-bad-code@example.com")
 
         wrong_cases: list[tuple[dict[str, str], str]] = [
-            ({"code_verifier": "sai-verifier"}, "invalid_grant"),
+            ({"code_verifier": "a" * 43}, "invalid_grant"),
             ({"redirect_uri": "https://client.example/callback/khac"}, "invalid_grant"),
             ({"client_id": other_client_id}, "invalid_grant"),
             ({"client_id": "unknown-client"}, "invalid_client"),
@@ -189,6 +190,55 @@ def test_code_exchange_rejects_bad_verifier_client_callback_resource_scope_expir
         assert reused.status_code == 400
         assert reused.json()["error"] == "invalid_grant"
         assert len(oauth_token_rows(test_database_url)) == 1
+
+
+@pytest.mark.parametrize(
+    ("code_verifier", "accepted"),
+    [
+        ("A" * 43, True),
+        ("-._~" * 32, True),
+        ("a" * 42, False),
+        ("a" * 129, False),
+        ("a" * 42 + "!", False),
+        ("é" * 43, False),
+    ],
+)
+def test_code_exchange_enforces_rfc7636_verifier_grammar(
+    test_database_url: str,
+    fake_clock: FakeClock,
+    code_verifier: str,
+    accepted: bool,
+) -> None:
+    app = make_oauth_app(test_database_url, clock=fake_clock)
+    with oauth_http_client(app) as client:
+        client_id = register_oauth_client(client)
+        login_oauth_account(client, email="oauth-verifier@example.com")
+        flow = issue_authorization_code(
+            client,
+            client_id=client_id,
+            state="state-verifier",
+            code_verifier=code_verifier,
+        )
+        response = post_token_form(
+            client,
+            {
+                "grant_type": "authorization_code",
+                "code": flow.code,
+                "redirect_uri": DEFAULT_CLIENT_REDIRECT_URI,
+                "client_id": client_id,
+                "code_verifier": code_verifier,
+                "resource": OAUTH_RESOURCE,
+            },
+        )
+        if accepted:
+            assert response.status_code == 200, response.text
+            parse_token_pair(response)
+            assert oauth_code_rows(test_database_url)[-1]["used_at"] == fake_clock.now()
+        else:
+            assert response.status_code == 400, response.text
+            assert response.json()["error"] == "invalid_grant"
+            assert oauth_token_rows(test_database_url) == []
+            assert oauth_code_rows(test_database_url)[-1]["used_at"] is None
 
 
 def test_refresh_rotates_without_verifier_keeps_history_and_replay_revokes_grant(

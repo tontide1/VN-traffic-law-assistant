@@ -21,7 +21,10 @@ MAX_OAUTH_CONSENT_BODY_BYTES = 8 * 1024
 MAX_OAUTH_REQUEST_ID_CHARS = 512
 MAX_OAUTH_NONCE_CHARS = 512
 MAX_OAUTH_STATE_CHARS = 512
-MAX_OAUTH_CODE_CHALLENGE_CHARS = 512
+OAUTH_PKCE_S256_CHALLENGE_CHARS = 43
+OAUTH_PKCE_BASE64URL_ALPHABET = frozenset(
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+)
 CONSENT_DECISIONS = frozenset({"allow", "deny"})
 CONSENT_DECISION_FIELDS = frozenset({"request_id", "csrf_nonce", "decision"})
 RESERVED_CALLBACK_PARAMS = frozenset({"code", "error", "error_description", "state", "iss"})
@@ -103,10 +106,8 @@ def validate_authorize_params(params: dict[str, str], *, settings: Settings) -> 
         raise OAuthAuthorizeError("invalid_target", "resource không khớp máy chủ tài nguyên MCP")
     scope = _validate_scope(params.get("scope"))
     code_challenge = params.get("code_challenge", "")
-    if (
-        not code_challenge
-        or len(code_challenge) > MAX_OAUTH_CODE_CHALLENGE_CHARS
-        or any(char.isspace() or ord(char) < 0x20 or ord(char) == 0x7F for char in code_challenge)
+    if len(code_challenge) != OAUTH_PKCE_S256_CHALLENGE_CHARS or any(
+        char not in OAUTH_PKCE_BASE64URL_ALPHABET for char in code_challenge
     ):
         raise OAuthAuthorizeError("invalid_request", "Thiếu hoặc sai code_challenge PKCE")
     if params.get("code_challenge_method") != "S256":

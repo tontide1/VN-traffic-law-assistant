@@ -156,8 +156,9 @@ def register_oauth_client(
     return response.json()["client_id"]
 
 
-def pkce_pair() -> tuple[str, str]:
-    verifier = secrets.token_urlsafe(48)
+def pkce_pair(verifier: str | None = None) -> tuple[str, str]:
+    if verifier is None:
+        verifier = secrets.token_urlsafe(48)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("utf-8")).digest()).decode("ascii")
     return verifier, challenge.rstrip("=")
 
@@ -243,9 +244,10 @@ def issue_authorization_code(
     state: str = "state-1",
     scope: str | None = MCP_OAUTH_SCOPE,
     origin: str = OAUTH_TEST_ORIGIN,
+    code_verifier: str | None = None,
 ) -> AuthorizationCodeFlow:
     """Đi trọn luồng ASGI thật: authorize → login cookie → consent → đổi lấy code PKCE (T10 dùng lại)."""
-    code_verifier, code_challenge = pkce_pair()
+    code_verifier, code_challenge = pkce_pair(code_verifier)
     params = authorize_params(
         client_id=client_id,
         redirect_uri=redirect_uri,

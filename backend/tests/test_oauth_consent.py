@@ -271,6 +271,10 @@ def test_authorize_rejects_unsupported_scope_with_redirect_error(
         ({"resource": None}, "invalid_target"),
         ({"code_challenge_method": "plain"}, "invalid_request"),
         ({"code_challenge": None}, "invalid_request"),
+        ({"code_challenge": "A" * 42}, "invalid_request"),
+        ({"code_challenge": "A" * 44}, "invalid_request"),
+        ({"code_challenge": "A" * 42 + "="}, "invalid_request"),
+        ({"code_challenge": "A" * 42 + "+"}, "invalid_request"),
         ({"response_type": "token"}, "unsupported_response_type"),
     ],
 )
