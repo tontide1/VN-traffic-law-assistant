@@ -172,6 +172,23 @@ def test_search_drops_stub_pulled_by_amendment_link_and_keeps_real_amendment(stu
     assert payload["missing_amendment_addresses"] == []
 
 
+def test_search_keeps_amendment_pair_at_limit_boundary(stub_link_database: str) -> None:
+    with psycopg.connect(stub_link_database) as conn:
+        conn.execute(
+            """
+            INSERT INTO chunks (chunk_id, provision_id, doc_id, kind, header, body, text, n_tokens, status, embedding)
+            VALUES (%s, %s, %s, 'clause', 'Điều 5', 'Giáo trình', 'Giáo trình', 2, 'con_hieu_luc', %s::vector)
+            """,
+            (f"{DOC_AMENDED}:Điều5", f"{DOC_AMENDED}:Điều5", DOC_AMENDED, vector_literal(value=0.1)),
+        )
+    app = make_mcp_app(stub_link_database, auth_mode="none", embedding_client=FakeEmbeddingClient())
+    with sync_mcp_client(app) as client:
+        result = call_tool_sync(client, TOOL, {"query": "Giáo trình Bộ Công an", "limit": 2})
+
+    assert [entry["chunk_id"] for entry in _evidence(result)] == [AMENDED_CHUNK, AMENDMENT_CHUNK]
+    assert structured(result)["incomplete_amendments"] is False
+
+
 def test_search_never_returns_pinned_stub(stub_link_database: str) -> None:
     app = make_mcp_app(stub_link_database, auth_mode="none", embedding_client=FakeEmbeddingClient())
     with sync_mcp_client(app) as client:

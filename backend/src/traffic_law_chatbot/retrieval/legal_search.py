@@ -197,12 +197,12 @@ class LegalSearchService:
         structure = LegalStructureStep(
             self._pool,
             today=today,
+            max_evidence=limit,
             allow_pinned_stubs=False,
             enforce_amendment_adjacency=True,
         )
         outcome = await structure.run(candidates, addresses)
-        chunks = outcome.chunks[:limit]
-        evidence, missing = await self._enrich(chunks, today=today)
+        evidence, missing = await self._enrich(outcome.chunks, today=today)
         return LegalSearchOutcome(
             evidence=evidence,
             incomplete_amendments=bool(missing),
