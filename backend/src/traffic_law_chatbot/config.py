@@ -9,6 +9,7 @@ from __future__ import annotations
 import tomllib
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -28,9 +29,39 @@ HISTORY_TURNS = 6
 MAX_SUBQUERIES = 3
 ADMIN_SESSION_TTL_HOURS = 8
 USER_SESSION_TTL_DAYS = 30
-MCP_AUTH_MODES = frozenset({"disabled", "none", "static_token"})
+MCP_AUTH_MODES = frozenset({"disabled", "none", "static_token", "oauth"})
 MIN_MCP_STATIC_TOKEN_CHARS = 32
 MIN_MCP_STATIC_TOKEN_DISTINCT_CHARS = 8
+
+
+def normalize_oauth_issuer(value: str) -> str:
+    """Chuẩn hoá `MCP_OAUTH_ISSUER` về origin HTTPS: không path/query/fragment/userinfo."""
+    raw = value.strip()
+    if not raw:
+        raise ValueError("MCP_OAUTH_ISSUER không được để trống")
+    if any(char.isspace() for char in raw) or any(char in raw for char in "?#\\"):
+        raise ValueError("MCP_OAUTH_ISSUER phải là origin HTTPS chuẩn, không chứa query/fragment/khoảng trắng")
+    try:
+        parts = urlsplit(raw)
+        port = parts.port
+    except ValueError as exc:
+        raise ValueError("MCP_OAUTH_ISSUER không phải URL hợp lệ") from exc
+    if parts.scheme.lower() != "https":
+        raise ValueError("MCP_OAUTH_ISSUER phải dùng scheme https")
+    if parts.username is not None or parts.password is not None:
+        raise ValueError("MCP_OAUTH_ISSUER không được chứa userinfo")
+    if parts.path not in ("", "/"):
+        raise ValueError("MCP_OAUTH_ISSUER phải là origin HTTPS, không chứa đường dẫn")
+    hostname = (parts.hostname or "").lower()
+    if not hostname or hostname.startswith(".") or hostname.endswith(".") or ".." in hostname:
+        raise ValueError("MCP_OAUTH_ISSUER thiếu hoặc sai host")
+    host_part = f"[{hostname}]" if ":" in hostname else hostname
+    if port is not None and not 0 < port <= 65535:
+        raise ValueError("MCP_OAUTH_ISSUER có cổng không hợp lệ")
+    netloc = host_part if port in (None, 443) else f"{host_part}:{port}"
+    if parts.netloc.endswith(":"):
+        raise ValueError("MCP_OAUTH_ISSUER có cổng không hợp lệ")
+    return f"https://{netloc}"
 
 ReasoningEffort = Literal["none", "minimal", "low", "medium", "high"]
 
@@ -221,6 +252,8 @@ class Settings(BaseSettings):
 
     mcp_auth_mode: str = "disabled"
     mcp_static_token: SecretStr = SecretStr("")
+    mcp_oauth_issuer: str = ""
+    mcp_oauth_allow_loopback_redirects: bool = False
     mcp_allowed_hosts: str = ""
     mcp_ip_hourly_quota: int = Field(default=60, ge=1, le=10_000)
     mcp_account_daily_quota: int = Field(default=120, ge=1, le=100_000)
@@ -240,20 +273,30 @@ class Settings(BaseSettings):
             return value.strip().lower()
         return value
 
+    @field_validator("mcp_oauth_issuer", mode="after")
+    @classmethod
+    def _normalize_mcp_oauth_issuer(cls, value: str) -> str:
+        if not value.strip():
+            return ""
+        return normalize_oauth_issuer(value)
+
     @model_validator(mode="after")
     def _validate_mcp_auth(self) -> Settings:
         mode = self.mcp_auth_mode
-        if mode == "oauth":
-            raise ValueError(
-                "MCP_AUTH_MODE=oauth chưa được triển khai ở Chặng 1; không bật production trước khi có OAuth"
-            )
         if mode == "oauth_or_static":
             raise ValueError("MCP_AUTH_MODE=oauth_or_static bị từ chối: không pha đường xác thực tĩnh với OAuth")
         if mode not in MCP_AUTH_MODES:
             raise ValueError(f"MCP_AUTH_MODE không hợp lệ: {mode!r}")
-        if self.cookie_secure and mode != "disabled":
+        if mode == "oauth":
+            if not self.cookie_secure:
+                raise ValueError("MCP_AUTH_MODE=oauth yêu cầu COOKIE_SECURE=true để phiên luôn được gửi qua HTTPS")
+            if not self.mcp_oauth_issuer:
+                raise ValueError("MCP_AUTH_MODE=oauth yêu cầu MCP_OAUTH_ISSUER là origin HTTPS chuẩn")
+            if self.mcp_static_token.get_secret_value():
+                raise ValueError("MCP_AUTH_MODE=oauth không được pha với MCP_STATIC_TOKEN")
+        elif mode != "disabled" and self.cookie_secure:
             raise ValueError(
-                f"MCP_AUTH_MODE={mode} không được phép khi COOKIE_SECURE=true (production chỉ bật oauth sau Chặng 2)"
+                f"MCP_AUTH_MODE={mode} không được phép khi COOKIE_SECURE=true (production chỉ bật oauth)"
             )
         if mode == "static_token":
             token = self.mcp_static_token.get_secret_value()

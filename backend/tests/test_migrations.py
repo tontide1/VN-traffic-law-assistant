@@ -26,6 +26,7 @@ EXPECTED_TABLES = {
     "feedback",
     "future_effectivity",
     "mcp_calls",
+    "oauth_clients",
     "provisions",
     "relations",
     "repeal_spans",
@@ -62,7 +63,7 @@ def test_migrations_round_trip(migration_database_url: str) -> None:
         assert _tables(conn) >= EXPECTED_TABLES
         assert {"vector", "unaccent", "pg_trgm"} <= _extension_names(conn)
         version = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
-        assert version == "0008"
+        assert version == "0009"
         embedding_type = conn.execute(
             """
             SELECT format_type(atttypid, atttypmod)
@@ -144,6 +145,30 @@ def test_migrations_round_trip(migration_database_url: str) -> None:
             ).fetchall()
         ]
         assert any("REFERENCES mcp_calls(id)" in item for item in reservation_fks)
+        # 0009: client OAuth đăng ký động (DCR) cho Remote MCP Server.
+        oauth_columns = {
+            row[0]
+            for row in conn.execute(
+                "SELECT attname FROM pg_attribute WHERE attrelid = 'oauth_clients'::regclass AND attnum > 0"
+            ).fetchall()
+        }
+        assert oauth_columns >= {
+            "client_id",
+            "client_name",
+            "redirect_uris",
+            "token_endpoint_auth_method",
+            "created_at",
+            "client_ip_hash",
+            "last_used_at",
+        }
+        assert conn.execute(
+            """
+            SELECT format_type(atttypid, atttypmod) FROM pg_attribute
+            WHERE attrelid = 'oauth_clients'::regclass AND attname = 'redirect_uris'
+            """
+        ).fetchone()[0] == "text[]"
+        assert "oauth_clients_ip_created_idx" in indexes
+        assert "last_used_at IS NULL" in indexes["oauth_clients_unused_idx"]
         # 0005: tìm kiếm câu trả lời + quyết toán chi phí thật (idempotent sau dọn mồ côi).
         turn_columns = {
             row[0]
@@ -238,6 +263,33 @@ def test_mcp_calls_write_constraints_reject_invalid_principal_and_status(migrati
         conn.rollback()
 
 
+def test_oauth_clients_write_constraints_reject_unsupported_auth_method_and_empty_redirect_uris(
+    migration_database_url: str,
+) -> None:
+    command.upgrade(alembic_config(migration_database_url), "head")
+    with psycopg.connect(migration_database_url) as conn:
+        with pytest.raises(psycopg.errors.CheckViolation):
+            conn.execute(
+                "INSERT INTO oauth_clients (client_id, client_name, redirect_uris, "
+                "token_endpoint_auth_method, client_ip_hash) "
+                "VALUES ('probe-1', 'probe', ARRAY['https://client.example/cb'], 'client_secret_basic', 'v1:probe')"
+            )
+        conn.rollback()
+        with pytest.raises(psycopg.errors.CheckViolation):
+            conn.execute(
+                "INSERT INTO oauth_clients (client_id, client_name, redirect_uris, client_ip_hash) "
+                "VALUES ('probe-2', 'probe', ARRAY[]::text[], 'v1:probe')"
+            )
+        conn.rollback()
+        inserted = conn.execute(
+            "INSERT INTO oauth_clients (client_id, client_name, redirect_uris, client_ip_hash) "
+            "VALUES ('probe-3', 'probe', ARRAY['https://client.example/cb'], 'v1:probe') "
+            "RETURNING token_endpoint_auth_method"
+        ).fetchone()
+        assert inserted == ("none",)
+        conn.rollback()
+
+
 def _clear_budget_history(conn: Connection) -> None:
     conn.execute(
         "TRUNCATE budget_reservations, budget_days, mcp_calls, traces, turns RESTART IDENTITY CASCADE"
@@ -299,7 +351,7 @@ def test_budget_mcp_owner_migration_round_trip_preserves_chat_and_blocks_losing_
     with pytest.raises(Exception, match="không xoá lịch sử"):
         command.downgrade(config, "0007")
     with psycopg.connect(migration_database_url) as conn:
-        assert conn.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0008"
+        assert conn.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0009"
         assert conn.execute(
             "SELECT count(*) FROM budget_reservations WHERE mcp_call_id = %s", (mcp_call_id,)
         ).fetchone()[0] == 1

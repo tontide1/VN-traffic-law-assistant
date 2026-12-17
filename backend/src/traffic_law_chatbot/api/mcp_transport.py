@@ -22,6 +22,7 @@ from traffic_law_chatbot.config import Settings
 from traffic_law_chatbot.mcp.envelope import SCOPE_DESCRIPTION
 from traffic_law_chatbot.mcp.execution import McpToolExecutor
 from traffic_law_chatbot.mcp.tools import register_tools
+from traffic_law_chatbot.oauth.metadata import oauth_www_authenticate_header
 from traffic_law_chatbot.security.origin import normalize_origin
 
 MCP_PATH = "/mcp"
@@ -225,6 +226,13 @@ def _bearer_token(request: Request) -> str | None:
 
 
 def _authenticate(request: Request, settings: Settings) -> JSONResponse | None:
+    if settings.mcp_auth_mode == "oauth":
+        # Chặng 2 T08 chưa xác minh access token nào: đóng hoàn toàn, chỉ công bố discovery.
+        return JSONResponse(
+            status_code=401,
+            content={"detail": "mcp_chua_xac_thuc"},
+            headers={"WWW-Authenticate": oauth_www_authenticate_header(settings)},
+        )
     if settings.mcp_auth_mode != "static_token":
         return None
     provided = _bearer_token(request)

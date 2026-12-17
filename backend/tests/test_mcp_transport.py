@@ -30,6 +30,7 @@ INITIALIZE_BODY = {
     },
 }
 INITIALIZED_NOTIFICATION = {"jsonrpc": "2.0", "method": "notifications/initialized"}
+STATIC_TOKEN = "mcp-test-token-0123456789abcdefghijklmnopqrstuvwxyz"
 
 
 def _make_app(database_url: str, **overrides: object) -> FastAPI:
@@ -78,6 +79,14 @@ def test_none_mode_completes_stateless_handshake(test_database_url: str) -> None
     "overrides",
     [
         {"mcp_auth_mode": "oauth"},
+        {"mcp_auth_mode": "oauth", "cookie_secure": False, "mcp_oauth_issuer": "https://mcp.example.test"},
+        {"mcp_auth_mode": "oauth", "cookie_secure": True},
+        {
+            "mcp_auth_mode": "oauth",
+            "cookie_secure": True,
+            "mcp_oauth_issuer": "https://mcp.example.test",
+            "mcp_static_token": STATIC_TOKEN,
+        },
         {"mcp_auth_mode": "oauth_or_static"},
         {"mcp_auth_mode": "none", "cookie_secure": True},
         {"mcp_auth_mode": "static_token", "mcp_static_token": "short", "cookie_secure": False},
@@ -201,9 +210,6 @@ def test_oversized_stream_is_rejected_without_draining_the_upload(test_database_
             assert reads <= 3
 
     asyncio.run(run())
-
-
-STATIC_TOKEN = "mcp-test-token-0123456789abcdefghijklmnopqrstuvwxyz"
 
 
 def test_static_token_requires_bearer_and_ignores_session_cookie(test_database_url: str) -> None:

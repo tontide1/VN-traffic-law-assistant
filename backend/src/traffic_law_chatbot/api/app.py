@@ -27,6 +27,7 @@ from traffic_law_chatbot.api.conversations import router as conversations_router
 from traffic_law_chatbot.api.documents import router as documents_router
 from traffic_law_chatbot.api.feedback import router as feedback_router
 from traffic_law_chatbot.api.mcp_transport import MCP_PATH, McpBoundary, McpRuntime
+from traffic_law_chatbot.api.oauth import router as oauth_router
 from traffic_law_chatbot.api.turn_lease import PrincipalLimits
 from traffic_law_chatbot.config import PipelineConfig, Settings, load_pipeline_config
 from traffic_law_chatbot.db.accounts import AccountRepository, normalize_email
@@ -36,6 +37,7 @@ from traffic_law_chatbot.db.budget import BUDGET_CLEANUP_INTERVAL_SECONDS, relea
 from traffic_law_chatbot.db.conversations import ConversationRepository
 from traffic_law_chatbot.db.documents import DocumentRepository
 from traffic_law_chatbot.db.mcp_calls import McpCallRepository
+from traffic_law_chatbot.db.oauth_clients import OAuthClientRepository
 from traffic_law_chatbot.db.pool import DEFAULT_MAX_SIZE, create_pool
 from traffic_law_chatbot.db.sessions import SessionRepository
 from traffic_law_chatbot.db.traces import TraceRepository
@@ -291,6 +293,7 @@ def create_app(
     app.state.chat_principal_limits = PrincipalLimits()
     app.state.orphan_cleanup_task = None
     app.state.mcp_call_repository = McpCallRepository(pool)
+    app.state.oauth_client_repository = OAuthClientRepository(pool)
     app.state.mcp_limits = McpLimits(max_global=resolved_settings.max_concurrent_mcp)
     app.state.mcp_admission = McpAdmission(
         settings=resolved_settings,
@@ -313,6 +316,8 @@ def create_app(
         app.router.routes.append(
             Route(MCP_PATH, endpoint=McpBoundary(app.state.mcp_runtime), include_in_schema=False)
         )
+    if resolved_settings.mcp_auth_mode == "oauth":
+        app.include_router(oauth_router)
 
     app.include_router(documents_router, prefix="/api")
     app.include_router(chat_router, prefix="/api")
