@@ -34,6 +34,13 @@ def oauth_www_authenticate_header(settings: Settings) -> str:
     return f'Bearer resource_metadata="{protected_resource_metadata_url(settings)}"'
 
 
+def oauth_insufficient_scope_header(settings: Settings) -> str:
+    return (
+        f'Bearer error="insufficient_scope", scope="{MCP_OAUTH_SCOPE}", '
+        f'resource_metadata="{protected_resource_metadata_url(settings)}"'
+    )
+
+
 def protected_resource_metadata(settings: Settings) -> dict[str, object]:
     issuer = issuer_url(settings)
     return {

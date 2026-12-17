@@ -45,12 +45,19 @@ def has_effective_openrouter_key(decision_client: DecisionClient | None, setting
     return bool(settings.openrouter_api_key.get_secret_value().strip())
 
 
-def rerank_enabled(pipeline: PipelineConfig, settings: Settings, decision_client: DecisionClient | None) -> bool:
-    return (
-        pipeline.mcp.allow_rerank
-        and has_effective_openrouter_key(decision_client, settings)
-        and pipeline.mcp.default_rerank
-    )
+def rerank_enabled(
+    pipeline: PipelineConfig,
+    settings: Settings,
+    decision_client: DecisionClient | None,
+    *,
+    account_rerank_enabled: bool | None = None,
+) -> bool:
+    if not (pipeline.mcp.allow_rerank and has_effective_openrouter_key(decision_client, settings)):
+        return False
+    if settings.mcp_auth_mode == "oauth":
+        # OAuth không kế thừa default_rerank; T12 sẽ truyền cờ bật riêng của tài khoản.
+        return account_rerank_enabled is True
+    return pipeline.mcp.default_rerank
 
 
 def rerank_circuit_open(decision_client: DecisionClient | None) -> bool:

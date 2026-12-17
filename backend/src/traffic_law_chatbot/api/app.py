@@ -40,6 +40,7 @@ from traffic_law_chatbot.db.documents import DocumentRepository
 from traffic_law_chatbot.db.mcp_calls import McpCallRepository
 from traffic_law_chatbot.db.oauth_clients import OAuthClientRepository
 from traffic_law_chatbot.db.oauth_consent import OAuthConsentRepository
+from traffic_law_chatbot.db.oauth_tokens import OAuthTokenRepository
 from traffic_law_chatbot.db.pool import DEFAULT_MAX_SIZE, create_pool
 from traffic_law_chatbot.db.sessions import SessionRepository
 from traffic_law_chatbot.db.traces import TraceRepository
@@ -298,6 +299,7 @@ def create_app(
     app.state.mcp_call_repository = McpCallRepository(pool)
     app.state.oauth_client_repository = OAuthClientRepository(pool)
     app.state.oauth_consent_repository = OAuthConsentRepository(pool)
+    app.state.oauth_token_repository = OAuthTokenRepository(pool)
     app.state.mcp_limits = McpLimits(max_global=resolved_settings.max_concurrent_mcp)
     app.state.mcp_admission = McpAdmission(
         settings=resolved_settings,
@@ -318,7 +320,16 @@ def create_app(
     )
     if app.state.mcp_runtime is not None:
         app.router.routes.append(
-            Route(MCP_PATH, endpoint=McpBoundary(app.state.mcp_runtime), include_in_schema=False)
+            Route(
+                MCP_PATH,
+                endpoint=McpBoundary(
+                    app.state.mcp_runtime,
+                    settings=resolved_settings,
+                    oauth_tokens=app.state.oauth_token_repository,
+                    clock=resolved_clock,
+                ),
+                include_in_schema=False,
+            )
         )
     if resolved_settings.mcp_auth_mode == "oauth":
         app.include_router(oauth_router)
