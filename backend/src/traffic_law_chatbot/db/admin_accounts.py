@@ -8,7 +8,7 @@ không bị đua điều kiện giữa hai request song song.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from psycopg import AsyncCursor
@@ -16,6 +16,7 @@ from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 
 from traffic_law_chatbot.db.accounts import ADMIN_ROLES, normalize_email
+from traffic_law_chatbot.db.oauth_grants import revoke_account_oauth_artifacts
 
 _COLUMNS = "id, email, role, locked, created_at"
 _ADVISORY_LOCK_NAME = "traffic_law_admin_accounts"
@@ -69,7 +70,15 @@ class AdminAccountRepository:
             row = await cur.fetchone()
         return AdminAccount(**row) if row else None
 
-    async def set_locked(self, *, actor_id: int, actor_role: str, target_id: int, locked: bool) -> None:
+    async def set_locked(
+        self,
+        *,
+        actor_id: int,
+        actor_role: str,
+        target_id: int,
+        locked: bool,
+        now: datetime | None = None,
+    ) -> None:
         async with self._pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
             await self._lock_accounts(cur)
             target = await self._fetch_for_update(cur, target_id)
@@ -85,6 +94,12 @@ class AdminAccountRepository:
                 "UPDATE accounts SET locked = %s, updated_at = now() WHERE id = %s",
                 (locked, target_id),
             )
+            if locked:
+                await revoke_account_oauth_artifacts(
+                    cur,
+                    account_id=target_id,
+                    now=now or datetime.now(UTC),
+                )
 
     async def set_role(
         self,
@@ -123,6 +138,7 @@ class AdminAccountRepository:
         *,
         actor_role: str,
         except_session_id: int | None = None,
+        now: datetime | None = None,
     ) -> None:
         """Đặt mật khẩu tạm và thu hồi mọi phiên của tài khoản trong cùng transaction."""
         async with self._pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
@@ -149,6 +165,11 @@ class AdminAccountRepository:
                     """,
                     (target_id, except_session_id),
                 )
+            await revoke_account_oauth_artifacts(
+                cur,
+                account_id=target_id,
+                now=now or datetime.now(UTC),
+            )
 
     async def delete(self, *, actor_id: int, actor_role: str, target_id: int, purge_questions: bool) -> None:
         async with self._pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:

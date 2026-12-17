@@ -99,6 +99,7 @@ async def set_locked(
             actor_role=actor.role,
             target_id=account_id,
             locked=payload.locked,
+            now=request.app.state.clock.now(),
         )
     except AdminAccountNotFound as exc:
         raise _not_found() from exc
@@ -128,6 +129,7 @@ async def set_password(
             password_hash,
             actor_role=actor.role,
             except_session_id=except_session_id,
+            now=request.app.state.clock.now(),
         )
     except AdminAccountNotFound as exc:
         raise _not_found() from exc
