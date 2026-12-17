@@ -3,6 +3,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { changePassword, login, register, updateProfile, type Account } from "../lib/account";
 import { formatDate } from "../lib/format";
 import { ApiError } from "../lib/sse";
+import { McpSettings } from "./McpSettings";
 
 const input = "h-10 px-3 rounded-xl bg-surface-2 border-[1.5px] border-line-3 text-[14px] text-ink outline-none focus:border-brand-400";
 const primary = "h-10 px-5 rounded-xl bg-brand-700 text-white text-[14px] font-semibold disabled:opacity-60";
@@ -13,8 +14,8 @@ function Shell({ title, onClose, children }: { title: string; onClose: () => voi
   return (
     <div className="fixed inset-0 z-40 bg-[#2E3E58]/30 flex items-center justify-center p-3" onClick={onClose} role="presentation">
       <div role="dialog" aria-modal aria-labelledby="account-title" onClick={(e) => e.stopPropagation()}
-        className="w-[400px] max-w-full bg-surface rounded-xl flex flex-col overflow-hidden">
-        <div className="px-5 pt-5 pb-3 flex items-start justify-between">
+        className="w-[400px] max-w-full max-h-[92dvh] bg-surface rounded-xl flex flex-col overflow-hidden">
+        <div className="px-5 pt-5 pb-3 shrink-0 flex items-start justify-between">
           <h2 id="account-title" className="text-[19px] font-extrabold text-ink">{title}</h2>
           <button type="button" onClick={onClose} aria-label="Đóng" className="w-8 h-8 rounded-lg flex items-center justify-center text-ink-faint"><X className="w-4 h-4" /></button>
         </div>
@@ -152,17 +153,22 @@ export function SettingsModal({ account, onClose, onLogout }: { account: Account
 
   return (
     <Shell title="Cài đặt" onClose={onClose}>
-      <form onSubmit={submit} className="px-5 pb-4 flex flex-col gap-3 text-[14px]">
-        <p className="text-ink-mute">Đăng nhập với <b className="text-ink">{account.email}</b></p>
-        <h3 className="font-bold text-ink">Đổi mật khẩu</h3>
-        <label className="flex flex-col gap-1 text-ink-soft font-semibold">Mật khẩu hiện tại
-          <input className={input} type="password" autoComplete="current-password" required value={oldPw} onChange={(e) => setOldPw(e.target.value)} /></label>
-        <label className="flex flex-col gap-1 text-ink-soft font-semibold">Mật khẩu mới (ít nhất 8 ký tự)
-          <input className={input} type="password" autoComplete="new-password" required minLength={8} maxLength={128} value={newPw} onChange={(e) => setNewPw(e.target.value)} /></label>
-        {note && <p role="status" className={`text-[13px] ${note.ok ? "text-ok" : "text-err"}`}>{note.text}</p>}
-        <button type="submit" disabled={busy} className={primary}>Lưu mật khẩu mới</button>
-      </form>
-      <div className="px-5 py-4 border-t border-line flex justify-end">
+      <div className="px-5 pb-4 flex flex-col gap-4 text-[14px] overflow-y-auto min-h-0">
+        <form onSubmit={submit} className="flex flex-col gap-3">
+          <p className="text-ink-mute">Đăng nhập với <b className="text-ink">{account.email}</b></p>
+          <h3 className="font-bold text-ink">Đổi mật khẩu</h3>
+          <label className="flex flex-col gap-1 text-ink-soft font-semibold">Mật khẩu hiện tại
+            <input className={input} type="password" autoComplete="current-password" required value={oldPw} onChange={(e) => setOldPw(e.target.value)} /></label>
+          <label className="flex flex-col gap-1 text-ink-soft font-semibold">Mật khẩu mới (ít nhất 8 ký tự)
+            <input className={input} type="password" autoComplete="new-password" required minLength={8} maxLength={128} value={newPw} onChange={(e) => setNewPw(e.target.value)} /></label>
+          {note && <p role="status" className={`text-[13px] ${note.ok ? "text-ok" : "text-err"}`}>{note.text}</p>}
+          <button type="submit" disabled={busy} className={primary}>Lưu mật khẩu mới</button>
+        </form>
+        <div className="border-t border-line pt-4">
+          <McpSettings />
+        </div>
+      </div>
+      <div className="px-5 py-4 border-t border-line flex justify-end shrink-0">
         <button type="button" onClick={onLogout} className="h-10 px-5 rounded-xl border-[1.5px] border-line-3 hover:border-brand-400 text-ink text-[14px] font-semibold transition-colors">Đăng xuất</button>
       </div>
     </Shell>

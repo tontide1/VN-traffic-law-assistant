@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AuthModal, ProfileModal, SettingsModal } from "./components/AccountModal";
 import { Composer } from "./components/Composer";
+import { ConsentPage } from "./components/ConsentPage";
 import { DocumentsView } from "./components/DocumentsView";
 import { GuideModal } from "./components/GuideModal";
 import { Home } from "./components/Home";
@@ -25,6 +26,12 @@ const initialSidebar = () => { try { return localStorage.getItem(SIDEBAR_KEY) !=
 const restore = () => loadHistory().map((c) => ({ ...c, turns: c.turns.map((t) => abortTurn(t, "mat_ket_noi")) }));
 
 export function App() {
+  const path = window.location.pathname;
+  if (path === "/mcp-consent" || path === "/mcp-consent/") return <ConsentPage />;
+  return <ChatApp />;
+}
+
+function ChatApp() {
   const [convs, setConvs] = useState<Conversation[]>(restore);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
