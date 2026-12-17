@@ -28,14 +28,23 @@ export function ConsentPage() {
   const [reloadToken, setReloadToken] = useState(0);
   const [submitting, setSubmitting] = useState<ConsentDecision | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [needsReload, setNeedsReload] = useState(false);
   const submittingRef = useRef(false);
+  const consentRequestRef = useRef<{ key: string; promise: Promise<ConsentInfo> } | null>(null);
 
   useEffect(() => {
     if (!requestId) return;
+    // StrictMode chạy effect hai lượt: dùng chung một promise cho mỗi cặp request_id + lượt tải
+    // để không xoay csrf_nonce hai lần; không lưu cache toàn cục.
+    const key = `${reloadToken}|${requestId}`;
+    const existing = consentRequestRef.current;
+    const promise = existing?.key === key ? existing.promise : fetchConsent(requestId);
+    consentRequestRef.current = { key, promise };
     let live = true;
     setLoading(true);
     setError(null);
-    fetchConsent(requestId)
+    setNeedsReload(false);
+    promise
       .then((info) => {
         if (!live) return;
         setConsent(info);
@@ -43,8 +52,8 @@ export function ConsentPage() {
       })
       .catch((err) => {
         if (!live) return;
+        setConsent(null);
         if (err instanceof ApiError && err.status === 401) {
-          setConsent(null);
           setNeedsLogin(true);
           setLoginOpen(true);
         } else {
@@ -59,8 +68,15 @@ export function ConsentPage() {
     };
   }, [requestId, reloadToken]);
 
+  const reloadConsent = () => {
+    setNeedsReload(false);
+    setLoading(true);
+    setError(null);
+    setReloadToken((n) => n + 1);
+  };
+
   const decide = async (decision: ConsentDecision) => {
-    if (!requestId || !consent || submittingRef.current) return;
+    if (!requestId || !consent || needsReload || submittingRef.current) return;
     submittingRef.current = true;
     setSubmitting(decision);
     setError(null);
@@ -72,6 +88,8 @@ export function ConsentPage() {
       submittingRef.current = false;
       setSubmitting(null);
       setError(apiErrorMessage(err, "Không gửi được quyết định. Yêu cầu có thể đã hết hạn, hãy thử lại từ ứng dụng."));
+      // 403 thường do nonce đã bị lượt tải khác xoay: khoá nút quyết định để không gửi lại nonce cũ.
+      if (err instanceof ApiError && err.status === 403) setNeedsReload(true);
     }
   };
 
@@ -141,24 +159,37 @@ export function ConsentPage() {
               trong phần Cài đặt của tài khoản.
             </p>
             {error && <p role="alert" className="text-[13px] text-err">{error}</p>}
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => void decide("deny")}
-                disabled={submitting !== null}
-                className={secondary}
-              >
-                Từ chối
-              </button>
-              <button
-                type="button"
-                onClick={() => void decide("allow")}
-                disabled={submitting !== null}
-                className={primary}
-              >
-                Cho phép
-              </button>
-            </div>
+            {needsReload ? (
+              <div className="flex flex-col gap-2 pt-1">
+                <p className="text-[13px] text-ink-mute">
+                  Yêu cầu có thể đã được làm mới. Tải lại để xem lại thông tin trước khi quyết định.
+                </p>
+                <div className="flex items-center justify-end">
+                  <button type="button" onClick={reloadConsent} className={primary}>
+                    Tải lại yêu cầu
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => void decide("deny")}
+                  disabled={submitting !== null}
+                  className={secondary}
+                >
+                  Từ chối
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void decide("allow")}
+                  disabled={submitting !== null}
+                  className={primary}
+                >
+                  Cho phép
+                </button>
+              </div>
+            )}
           </>
         )}
       </ConsentShell>

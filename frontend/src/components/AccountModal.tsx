@@ -135,6 +135,7 @@ export function SettingsModal({ account, onClose, onLogout }: { account: Account
   const [newPw, setNewPw] = useState("");
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [connectionsRefreshKey, setConnectionsRefreshKey] = useState(0);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -144,6 +145,8 @@ export function SettingsModal({ account, onClose, onLogout }: { account: Account
       setNote({ ok: true, text: "Đã đổi mật khẩu." });
       setOldPw("");
       setNewPw("");
+      // T11 thu hồi toàn bộ grant OAuth khi đổi mật khẩu: buộc McpSettings tải lại kết nối.
+      setConnectionsRefreshKey((n) => n + 1);
     } catch (err) {
       setNote({ ok: false, text: message(err) });
     } finally {
@@ -165,7 +168,7 @@ export function SettingsModal({ account, onClose, onLogout }: { account: Account
           <button type="submit" disabled={busy} className={primary}>Lưu mật khẩu mới</button>
         </form>
         <div className="border-t border-line pt-4">
-          <McpSettings />
+          <McpSettings connectionsRefreshKey={connectionsRefreshKey} />
         </div>
       </div>
       <div className="px-5 py-4 border-t border-line flex justify-end shrink-0">

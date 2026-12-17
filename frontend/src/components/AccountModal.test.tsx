@@ -236,4 +236,43 @@ describe("cài đặt MCP trong Cài đặt tài khoản", () => {
     expect(await screen.findByText("Không có quyền thu hồi kết nối này")).toBeTruthy();
     expect(screen.getByText("Claude")).toBeTruthy();
   });
+
+  // Hợp đồng T11: đổi mật khẩu thu hồi toàn bộ grant OAuth, nên danh sách kết nối MCP trong hộp
+  // Cài đặt phải tải lại ngay sau khi đổi mật khẩu thành công, không giữ kết nối đã bị thu hồi.
+  it("đổi mật khẩu thành công thì tải lại danh sách kết nối MCP", async () => {
+    let connections = [
+      {
+        grant_id: "grant-1",
+        client_name: "Claude",
+        created_at: "2026-12-01T10:00:00Z",
+        expires_at: "2026-12-31T10:00:00Z",
+        last_used_at: null,
+      },
+    ];
+    let connectionReads = 0;
+    const sent = stubSettingsRoutes({
+      "GET /oauth/account/preferences": () => jsonResponse({ mcp_rerank_enabled: false }),
+      "GET /oauth/account/connections": () => {
+        connectionReads += 1;
+        return jsonResponse({ connections });
+      },
+      "POST /api/auth/password": () => {
+        connections = [];
+        return new Response(null, { status: 204 });
+      },
+    });
+    openSettings();
+
+    await screen.findByText("Claude");
+    expect(connectionReads).toBe(1);
+    fireEvent.change(screen.getByLabelText("Mật khẩu hiện tại"), { target: { value: "matkhau1" } });
+    fireEvent.change(screen.getByLabelText(/Mật khẩu mới/), { target: { value: "matkhau2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu mật khẩu mới" }));
+
+    expect(await screen.findByText("Đã đổi mật khẩu.")).toBeTruthy();
+    await waitFor(() => expect(screen.getByText("Chưa có kết nối OAuth MCP nào.")).toBeTruthy());
+    expect(connectionReads).toBe(2);
+    expect(screen.queryByText("Claude")).toBeNull();
+    expect(sent.filter((c) => c.method === "POST" && c.url === "/api/auth/password")).toHaveLength(1);
+  });
 });

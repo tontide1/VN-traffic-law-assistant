@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { ConsentPage } from "./ConsentPage";
@@ -158,5 +159,87 @@ describe("màn hình Cho phép kết nối MCP", () => {
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toContain("hết hạn");
     expect(assign).not.toHaveBeenCalled();
+  });
+
+  // Hợp đồng: StrictMode chạy effect hai lượt, nhưng GET /oauth/consent xoay csrf_nonce mỗi lần.
+  // Chỉ được tải một lần cho mỗi request + lượt tải để nonce gửi quyết định đúng là nonce mới nhất.
+  it("StrictMode chỉ tải consent một lần cho mỗi request để không xoay csrf_nonce", async () => {
+    window.history.replaceState({}, "", "/mcp-consent?request_id=req-strict");
+    let issued = 0;
+    const callback = "https://claude.ai/cb?code=strict-1&state=s";
+    const calls = stubFetch({
+      "GET /oauth/consent": () => {
+        issued += 1;
+        return json({ ...consent, client_name: "Claude", redirect_host: "claude.ai", csrf_nonce: `nonce-${issued}` });
+      },
+      "POST /oauth/authorize": () => json({ redirect_url: callback }),
+    });
+
+    render(
+      <StrictMode>
+        <ConsentPage />
+      </StrictMode>,
+    );
+    const allow = await screen.findByRole("button", { name: "Cho phép" });
+    expect(calls.filter((c) => c.method === "GET")).toHaveLength(1);
+    expect(issued).toBe(1);
+
+    const assign = vi.fn();
+    vi.stubGlobal("location", { assign });
+    fireEvent.click(allow);
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(callback));
+    expect(calls.find((c) => c.method === "POST")?.body).toEqual({
+      request_id: "req-strict",
+      csrf_nonce: "nonce-1",
+      decision: "allow",
+    });
+  });
+
+  // Hợp đồng: 403 vì nonce cũ không được thử lại vô hạn hay tự gửi lại quyết định; người dùng phải
+  // bấm tải lại để nhận nonce mới rồi tự quyết định.
+  it("403 do nonce cũ thì khoá nút quyết định, chỉ tải lại khi người dùng bấm rồi mới gửi lại", async () => {
+    window.history.replaceState({}, "", "/mcp-consent?request_id=req-stale");
+    const callback = "https://claude.ai/cb?code=fresh-1&state=s";
+    let consentReads = 0;
+    const calls = stubFetch({
+      "GET /oauth/consent": () => {
+        consentReads += 1;
+        return json({ ...consent, client_name: "Claude", redirect_host: "claude.ai", csrf_nonce: `nonce-${consentReads}` });
+      },
+      "POST /oauth/authorize": (call) => {
+        const body = call.body as { csrf_nonce: string };
+        return body.csrf_nonce === "nonce-1"
+          ? json({ detail: "Không thể tiếp tục yêu cầu uỷ quyền này" }, 403)
+          : json({ redirect_url: callback });
+      },
+    });
+
+    render(<ConsentPage />);
+    const assign = vi.fn();
+    vi.stubGlobal("location", { assign });
+    fireEvent.click(await screen.findByRole("button", { name: "Cho phép" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Không thể tiếp tục");
+
+    const posts = () => calls.filter((c) => c.method === "POST");
+    const gets = () => calls.filter((c) => c.method === "GET");
+    expect(posts()).toHaveLength(1);
+    expect(gets()).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Cho phép" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Từ chối" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Tải lại yêu cầu" })).toBeTruthy();
+    expect(assign).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Tải lại yêu cầu" }));
+    const allow = await screen.findByRole("button", { name: "Cho phép" });
+    expect(gets()).toHaveLength(2);
+    expect(posts()).toHaveLength(1);
+    expect(assign).not.toHaveBeenCalled();
+
+    fireEvent.click(allow);
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(callback));
+    expect(posts().map((c) => c.body)).toEqual([
+      { request_id: "req-stale", csrf_nonce: "nonce-1", decision: "allow" },
+      { request_id: "req-stale", csrf_nonce: "nonce-2", decision: "allow" },
+    ]);
   });
 });
