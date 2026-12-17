@@ -30,6 +30,7 @@ from traffic_law_chatbot.api.mcp_transport import MCP_PATH, McpBoundary, McpRunt
 from traffic_law_chatbot.api.oauth import OAuthResponseHeadersMiddleware
 from traffic_law_chatbot.api.oauth import router as oauth_router
 from traffic_law_chatbot.api.oauth_connections import router as oauth_connections_router
+from traffic_law_chatbot.api.oauth_preferences import router as oauth_preferences_router
 from traffic_law_chatbot.api.turn_lease import PrincipalLimits
 from traffic_law_chatbot.config import PipelineConfig, Settings, load_pipeline_config
 from traffic_law_chatbot.db.accounts import AccountRepository, normalize_email
@@ -337,6 +338,7 @@ def create_app(
     if resolved_settings.mcp_auth_mode == "oauth":
         app.include_router(oauth_router)
         app.include_router(oauth_connections_router)
+        app.include_router(oauth_preferences_router)
 
     app.include_router(documents_router, prefix="/api")
     app.include_router(chat_router, prefix="/api")
