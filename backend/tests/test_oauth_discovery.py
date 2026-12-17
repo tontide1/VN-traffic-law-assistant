@@ -66,6 +66,7 @@ def test_well_known_metadata_uses_canonical_issuer_and_supported_profile(test_da
             "grant_types_supported": ["authorization_code", "refresh_token"],
             "token_endpoint_auth_methods_supported": ["none"],
             "code_challenge_methods_supported": ["S256"],
+            "authorization_response_iss_parameter_supported": True,
         }
         assert "client_id_metadata_document_supported" not in server.json()
 
@@ -95,3 +96,6 @@ def test_oauth_endpoints_are_not_mounted_outside_oauth_mode(
         assert client.get("/.well-known/oauth-protected-resource").status_code == 404
         assert client.get("/.well-known/oauth-authorization-server").status_code == 404
         assert client.post("/oauth/register", json={}).status_code == 404
+        assert client.get("/oauth/authorize").status_code == 404
+        assert client.post("/oauth/authorize", json={}).status_code == 404
+        assert client.get("/oauth/consent").status_code == 404

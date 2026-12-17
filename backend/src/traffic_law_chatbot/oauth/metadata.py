@@ -15,7 +15,7 @@ OAUTH_GRANT_TYPES = ("authorization_code", "refresh_token")
 OAUTH_RESPONSE_TYPES = ("code",)
 
 
-def _issuer(settings: Settings) -> str:
+def issuer_url(settings: Settings) -> str:
     issuer = settings.mcp_oauth_issuer
     if not issuer:
         raise RuntimeError("MCP_OAUTH_ISSUER chưa được cấu hình cho chế độ oauth")
@@ -23,11 +23,11 @@ def _issuer(settings: Settings) -> str:
 
 
 def resource_url(settings: Settings) -> str:
-    return f"{_issuer(settings)}{MCP_RESOURCE_PATH}"
+    return f"{issuer_url(settings)}{MCP_RESOURCE_PATH}"
 
 
 def protected_resource_metadata_url(settings: Settings) -> str:
-    return f"{_issuer(settings)}{PROTECTED_RESOURCE_METADATA_PATH}"
+    return f"{issuer_url(settings)}{PROTECTED_RESOURCE_METADATA_PATH}"
 
 
 def oauth_www_authenticate_header(settings: Settings) -> str:
@@ -35,7 +35,7 @@ def oauth_www_authenticate_header(settings: Settings) -> str:
 
 
 def protected_resource_metadata(settings: Settings) -> dict[str, object]:
-    issuer = _issuer(settings)
+    issuer = issuer_url(settings)
     return {
         "resource": f"{issuer}{MCP_RESOURCE_PATH}",
         "authorization_servers": [issuer],
@@ -45,7 +45,7 @@ def protected_resource_metadata(settings: Settings) -> dict[str, object]:
 
 
 def authorization_server_metadata(settings: Settings) -> dict[str, object]:
-    issuer = _issuer(settings)
+    issuer = issuer_url(settings)
     return {
         "issuer": issuer,
         "authorization_endpoint": f"{issuer}{OAUTH_AUTHORIZATION_PATH}",
@@ -56,4 +56,5 @@ def authorization_server_metadata(settings: Settings) -> dict[str, object]:
         "grant_types_supported": list(OAUTH_GRANT_TYPES),
         "token_endpoint_auth_methods_supported": ["none"],
         "code_challenge_methods_supported": ["S256"],
+        "authorization_response_iss_parameter_supported": True,
     }

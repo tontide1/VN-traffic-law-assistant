@@ -2,19 +2,29 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import secrets
+from dataclasses import dataclass
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
+import httpx
 import psycopg
 from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from psycopg.rows import dict_row
 
 from tests.fakes import FakeDecisionClient, FakeEmbeddingClient, FakeLLMClient
 from traffic_law_chatbot.api import create_app
 from traffic_law_chatbot.config import Settings
+from traffic_law_chatbot.oauth.metadata import MCP_OAUTH_SCOPE
 
 OAUTH_ISSUER = "https://mcp.example.test"
 OAUTH_RESOURCE = f"{OAUTH_ISSUER}/mcp"
 OAUTH_RESOURCE_METADATA_URL = f"{OAUTH_ISSUER}/.well-known/oauth-protected-resource"
+OAUTH_TEST_ORIGIN = OAUTH_ISSUER
+DEFAULT_CLIENT_REDIRECT_URI = "https://client.example/callback"
 
 
 def oauth_settings(database_url: str, **overrides: Any) -> Settings:
@@ -23,6 +33,7 @@ def oauth_settings(database_url: str, **overrides: Any) -> Settings:
         "mcp_auth_mode": "oauth",
         "cookie_secure": True,
         "mcp_oauth_issuer": OAUTH_ISSUER,
+        "allowed_origins": f"{OAUTH_ISSUER},http://localhost:5173,http://127.0.0.1:5173",
         "settings_key": "oauth-test-settings-key",
         "bootstrap_super_admin_email": "",
         "bootstrap_super_admin_password": "",
@@ -44,6 +55,202 @@ def make_oauth_app(database_url: str, *, clock: Any = None, **overrides: Any) ->
     )
 
 
+def oauth_http_client(app: FastAPI) -> TestClient:
+    """Client HTTPS thật để cookie Secure được gửi đúng như trình duyệt; không tự theo redirect."""
+    return TestClient(
+        app,
+        base_url=OAUTH_ISSUER,
+        client=("127.0.0.1", 50000),
+        follow_redirects=False,
+    )
+
+
 def oauth_client_rows(database_url: str) -> list[dict[str, Any]]:
     with psycopg.connect(database_url, row_factory=dict_row) as conn:
         return list(conn.execute("SELECT * FROM oauth_clients ORDER BY created_at, client_id").fetchall())
+
+
+def oauth_consent_rows(database_url: str) -> list[dict[str, Any]]:
+    with psycopg.connect(database_url, row_factory=dict_row) as conn:
+        return list(conn.execute("SELECT * FROM oauth_consent_requests ORDER BY created_at").fetchall())
+
+
+def oauth_grant_rows(database_url: str) -> list[dict[str, Any]]:
+    with psycopg.connect(database_url, row_factory=dict_row) as conn:
+        return list(conn.execute("SELECT * FROM oauth_grants ORDER BY id").fetchall())
+
+
+def oauth_code_rows(database_url: str) -> list[dict[str, Any]]:
+    with psycopg.connect(database_url, row_factory=dict_row) as conn:
+        return list(conn.execute("SELECT * FROM oauth_codes ORDER BY created_at").fetchall())
+
+
+def login_oauth_account(
+    client: TestClient,
+    *,
+    email: str = "oauth@example.com",
+    password: str = "matkhau123",
+    register: bool = True,
+    origin: str = OAUTH_TEST_ORIGIN,
+) -> str:
+    """Đăng ký (tuỳ chọn) rồi đăng nhập thật để nhận cookie phiên Secure."""
+    if register:
+        client.post(
+            "/api/auth/register",
+            json={"email": email, "password": password},
+            headers={"Origin": origin},
+        )
+    response = client.post(
+        "/api/auth/login",
+        json={"email": email, "password": password},
+        headers={"Origin": origin},
+    )
+    assert response.status_code == 200, response.text
+    set_cookie = response.headers.get("set-cookie", "")
+    assert "Secure" in set_cookie and "HttpOnly" in set_cookie, set_cookie
+    return response.cookies.get("tlc_session") or ""
+
+
+def register_oauth_client(
+    client: TestClient,
+    *,
+    client_name: str = "Ứng dụng thử nghiệm",
+    redirect_uris: tuple[str, ...] = (DEFAULT_CLIENT_REDIRECT_URI,),
+) -> str:
+    response = client.post(
+        "/oauth/register",
+        json={
+            "client_name": client_name,
+            "redirect_uris": list(redirect_uris),
+            "token_endpoint_auth_method": "none",
+            "grant_types": ["authorization_code", "refresh_token"],
+            "response_types": ["code"],
+            "scope": MCP_OAUTH_SCOPE,
+        },
+    )
+    assert response.status_code == 201, response.text
+    return response.json()["client_id"]
+
+
+def pkce_pair() -> tuple[str, str]:
+    verifier = secrets.token_urlsafe(48)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("utf-8")).digest()).decode("ascii")
+    return verifier, challenge.rstrip("=")
+
+
+def authorize_params(
+    *,
+    client_id: str,
+    redirect_uri: str = DEFAULT_CLIENT_REDIRECT_URI,
+    code_challenge: str,
+    state: str | None = "state-1",
+    scope: str | None = MCP_OAUTH_SCOPE,
+    resource: str | None = OAUTH_RESOURCE,
+    code_challenge_method: str | None = "S256",
+    response_type: str | None = "code",
+) -> dict[str, str]:
+    params: dict[str, object] = {
+        "response_type": response_type,
+        "client_id": client_id,
+        "redirect_uri": redirect_uri,
+        "scope": scope,
+        "state": state,
+        "code_challenge": code_challenge,
+        "code_challenge_method": code_challenge_method,
+        "resource": resource,
+    }
+    return {key: value for key, value in params.items() if value is not None}
+
+
+def begin_authorization(client: TestClient, params: dict[str, object]) -> httpx.Response:
+    return client.get("/oauth/authorize", params=params)
+
+
+def consent_details(
+    client: TestClient,
+    request_id: str,
+    *,
+    headers: dict[str, str] | None = None,
+) -> httpx.Response:
+    return client.get("/oauth/consent", params={"request_id": request_id}, headers=headers)
+
+
+def decide_consent(
+    client: TestClient,
+    request_id: str,
+    csrf_nonce: str,
+    decision: str = "allow",
+    *,
+    headers: dict[str, str] | None = None,
+) -> httpx.Response:
+    return client.post(
+        "/oauth/authorize",
+        json={"request_id": request_id, "csrf_nonce": csrf_nonce, "decision": decision},
+        headers=headers,
+    )
+
+
+def request_id_from_authorize_redirect(response: httpx.Response) -> str:
+    location = response.headers["location"]
+    parsed = urlsplit(location)
+    assert parsed.path == "/mcp-consent", location
+    request_ids = parse_qs(parsed.query).get("request_id") or []
+    assert len(request_ids) == 1 and request_ids[0], location
+    return request_ids[0]
+
+
+@dataclass(frozen=True, slots=True)
+class AuthorizationCodeFlow:
+    code: str
+    code_verifier: str
+    redirect_uri: str
+    state: str
+    request_id: str
+    csrf_nonce: str
+    redirect_url: str
+    scope: str
+
+
+def issue_authorization_code(
+    client: TestClient,
+    *,
+    client_id: str,
+    redirect_uri: str = DEFAULT_CLIENT_REDIRECT_URI,
+    state: str = "state-1",
+    scope: str | None = MCP_OAUTH_SCOPE,
+    origin: str = OAUTH_TEST_ORIGIN,
+) -> AuthorizationCodeFlow:
+    """Đi trọn luồng ASGI thật: authorize → login cookie → consent → đổi lấy code PKCE (T10 dùng lại)."""
+    code_verifier, code_challenge = pkce_pair()
+    params = authorize_params(
+        client_id=client_id,
+        redirect_uri=redirect_uri,
+        code_challenge=code_challenge,
+        state=state,
+        scope=scope,
+    )
+    started = begin_authorization(client, params)
+    assert started.status_code == 302, started.text
+    request_id = request_id_from_authorize_redirect(started)
+    # GET fetch của trình duyệt có thể không gửi Origin; cookie Secure vẫn được gửi qua HTTPS.
+    details = consent_details(client, request_id)
+    assert details.status_code == 200, details.text
+    consent_payload = details.json()
+    csrf_nonce = consent_payload["csrf_nonce"]
+    decided = decide_consent(client, request_id, csrf_nonce, "allow", headers={"Origin": origin})
+    assert decided.status_code == 200, decided.text
+    redirect_url = decided.json()["redirect_url"]
+    query = parse_qs(urlsplit(redirect_url).query)
+    codes = query.get("code") or []
+    assert len(codes) == 1 and codes[0], redirect_url
+    assert query.get("state") == [state], redirect_url
+    return AuthorizationCodeFlow(
+        code=codes[0],
+        code_verifier=code_verifier,
+        redirect_uri=redirect_uri,
+        state=state,
+        request_id=request_id,
+        csrf_nonce=csrf_nonce,
+        redirect_url=redirect_url,
+        scope=str(consent_payload["scope"]),
+    )

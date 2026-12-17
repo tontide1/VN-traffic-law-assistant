@@ -21,6 +21,12 @@ def normalize_origin(value: str) -> str | None:
     return f"{parts.scheme.lower()}://{parts.netloc.lower()}"
 
 
+def _origin_allowed(source: str, settings: Settings) -> bool:
+    origin = normalize_origin(source)
+    allowed = {normalize_origin(item) for item in settings.allowed_origins_list}
+    return origin is not None and origin in allowed
+
+
 def enforce_origin(request: Request, settings: Settings) -> None:
     if request.method.upper() in SAFE_METHODS:
         return
@@ -31,7 +37,12 @@ def enforce_origin(request: Request, settings: Settings) -> None:
         if request.cookies.get(SESSION_COOKIE_NAME) or request.cookies.get(ADMIN_COOKIE_NAME):
             raise HTTPException(status_code=403, detail=ORIGIN_MISMATCH_CODE)
         return
-    origin = normalize_origin(source)
-    allowed = {normalize_origin(item) for item in settings.allowed_origins_list}
-    if origin is None or origin not in allowed:
+    if not _origin_allowed(source, settings):
+        raise HTTPException(status_code=403, detail=ORIGIN_MISMATCH_CODE)
+
+
+def enforce_origin_if_present(request: Request, settings: Settings) -> None:
+    """GET fetch same-origin của trình duyệt có thể không gửi Origin; nếu có thì phải hợp lệ."""
+    origin = request.headers.get("origin")
+    if origin is not None and not _origin_allowed(origin, settings):
         raise HTTPException(status_code=403, detail=ORIGIN_MISMATCH_CODE)
