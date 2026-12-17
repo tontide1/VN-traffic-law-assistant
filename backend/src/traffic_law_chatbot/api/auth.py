@@ -233,6 +233,10 @@ async def change_password(
     limiter.release(reservation)
     limiter.reset(key)
     password_hash = await state.password_hasher.hash_async(payload.new_password)
-    await state.account_repository.update_password(account.id, password_hash)
-    await state.session_repository.revoke_all(account.id, except_session_id=request.state.session_id)
+    await state.account_repository.change_password(
+        account.id,
+        password_hash,
+        except_session_id=request.state.session_id,
+        now=state.clock.now(),
+    )
     return Response(status_code=204)

@@ -19,6 +19,7 @@ from traffic_law_chatbot.security.sessions import (
 
 SESSION_EXPIRED_DETAIL = "Phiên đã hết hạn"
 ACCOUNT_LOCKED_DETAIL = "Tài khoản đã bị khoá"
+OAUTH_ACCOUNT_AUTHORIZATION_DETAIL = "Endpoint tài khoản OAuth chỉ nhận cookie phiên, không nhận Authorization"
 
 
 async def get_optional_account(request: Request) -> Account | None:
@@ -52,6 +53,21 @@ async def require_account(
             headers={"set-cookie": cleared_session_cookie_header(request.app.state.settings)},
         )
     return account
+
+
+async def require_oauth_account(request: Request) -> Account:
+    """Tài khoản cho endpoint OAuth ngoài `/api/*`: chỉ nhận cookie user, từ chối Authorization.
+
+    GET same-origin của trình duyệt có thể không gửi Origin nên chỉ kiểm khi có mặt;
+    mọi lệnh ghi vẫn bắt buộc Origin/Referer hợp lệ qua `enforce_origin`.
+    """
+    if request.headers.get("authorization") is not None:
+        raise HTTPException(status_code=403, detail=OAUTH_ACCOUNT_AUTHORIZATION_DETAIL)
+    if request.method.upper() in origin_security.SAFE_METHODS:
+        origin_security.enforce_origin_if_present(request, request.app.state.settings)
+    else:
+        origin_security.enforce_origin(request, request.app.state.settings)
+    return await require_account(request, await get_optional_account(request))
 
 
 def enforce_origin(request: Request) -> None:
