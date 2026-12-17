@@ -27,6 +27,9 @@ def test_committed_pipeline_config_is_valid() -> None:
     assert config.turn.deadline_seconds == 25.0
     assert config.budget.turn_cost_reserve_usd == 0.005
     assert config.bm25.ambiguous_expansion_weight == 0.5
+    assert config.mcp.call_deadline_seconds == 15.0
+    assert config.mcp.slot_timeout_seconds == 0.5
+    assert config.mcp.db_timeout_seconds == 2.0
 
 
 def _write(tmp_path: Path, body: str) -> Path:
@@ -43,6 +46,8 @@ def _write(tmp_path: Path, body: str) -> Path:
         "[retrieval]\nunknown_key = 1\n",
         "[retrieval]\nevidence_count = 5\ncandidates = 4\n",
         "[rerank]\nbatch_size = 0\n",
+        "[mcp]\nslot_timeout_seconds = 20.0\n",
+        "[mcp]\ndb_timeout_seconds = 20.0\n",
     ],
 )
 def test_pipeline_contract_violations(tmp_path: Path, body: str) -> None:
@@ -75,3 +80,11 @@ def test_settings_read_env_and_do_not_expose_secrets(monkeypatch: pytest.MonkeyP
     assert "sk-or-v1-khong-duoc-lo" not in str(settings)
     assert settings.allowed_origins_list == ["http://localhost:5173", "http://127.0.0.1:5173"]
     assert settings.resolved_pipeline_config().name == "pipeline.toml"
+
+
+def test_mcp_quota_and_concurrency_defaults_match_contract() -> None:
+    settings = Settings()
+
+    assert settings.mcp_ip_hourly_quota == 60
+    assert settings.mcp_account_daily_quota == 120
+    assert 0 < settings.max_concurrent_mcp < settings.max_concurrent_chats

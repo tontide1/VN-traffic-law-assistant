@@ -8,6 +8,18 @@ from datetime import date
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 
+DOCUMENT_STATUSES = frozenset({"in-force", "in-force-amended", "repealed", "superseded"})
+
+
+@dataclass(frozen=True, slots=True)
+class CatalogDocument:
+    doc_id: str
+    number: str
+    title: str
+    status: str
+    loaded: bool
+    status_note: str
+
 
 @dataclass(frozen=True, slots=True)
 class DocumentSummary:
@@ -53,6 +65,20 @@ class DocumentRepository:
             )
             rows = await cur.fetchall()
         return [DocumentSummary(**row) for row in rows]
+
+    async def list_catalog_documents(self, *, status: str | None = None) -> list[CatalogDocument]:
+        async with self._pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+            await cur.execute(
+                """
+                SELECT doc_id, number, COALESCE(title, label) AS title, status, loaded, status_note
+                FROM documents
+                WHERE (%s::text IS NULL OR status = %s)
+                ORDER BY doc_id
+                """,
+                (status, status),
+            )
+            rows = await cur.fetchall()
+        return [CatalogDocument(**row) for row in rows]
 
     async def get_document(self, doc_id: str) -> DocumentHeader | None:
         async with self._pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:

@@ -48,19 +48,30 @@ def today_in_timezone(clock: Clock, tz: ZoneInfo) -> date:
     return clock.now().astimezone(tz).date()
 
 
+def _owner_columns(*, trace_id: int | None, mcp_call_id: int | None) -> tuple[int | None, int | None]:
+    if (trace_id is None) == (mcp_call_id is None):
+        raise ValueError("cần đúng một chủ sở hữu: trace_id hoặc mcp_call_id")
+    return trace_id, mcp_call_id
+
+
 async def reserve(
     pool: AsyncConnectionPool,
     *,
-    trace_id: int,
     day: date,
     amount_usd: Decimal | float,
     limit_usd: Decimal | float,
+    trace_id: int | None = None,
+    mcp_call_id: int | None = None,
 ) -> bool:
-    """Trả False nếu hết ngân sách; đặt giữ trùng thì ném `DuplicateBudgetReservation`."""
+    """Trả False nếu hết ngân sách; đặt giữ trùng chủ sở hữu thì ném `DuplicateBudgetReservation`."""
+    trace_id, mcp_call_id = _owner_columns(trace_id=trace_id, mcp_call_id=mcp_call_id)
     amount = _money(amount_usd)
     limit = _money(limit_usd)
     if amount <= 0:
         raise ValueError("amount_usd phải lớn hơn 0")
+    duplicate_constraint = (
+        "budget_reservations_mcp_call_id_key" if mcp_call_id is not None else "budget_reservations_trace_id_key"
+    )
     try:
         async with pool.connection() as conn, conn.cursor() as cur:
             await cur.execute("INSERT INTO budget_days (day) VALUES (%s) ON CONFLICT (day) DO NOTHING", (day,))
@@ -75,35 +86,49 @@ async def reserve(
             )
             if await cur.fetchone() is None:
                 # Hết chỗ có thể che mất lỗi đặt giữ trùng vì INSERT chưa chạy.
-                await cur.execute("SELECT 1 FROM budget_reservations WHERE trace_id = %s", (trace_id,))
+                if mcp_call_id is not None:
+                    await cur.execute("SELECT 1 FROM budget_reservations WHERE mcp_call_id = %s", (mcp_call_id,))
+                else:
+                    await cur.execute("SELECT 1 FROM budget_reservations WHERE trace_id = %s", (trace_id,))
                 if await cur.fetchone() is not None:
-                    raise DuplicateBudgetReservation(f"trace_id={trace_id}")
+                    owner = f"mcp_call_id={mcp_call_id}" if mcp_call_id is not None else f"trace_id={trace_id}"
+                    raise DuplicateBudgetReservation(owner)
                 raise _InsufficientBudget
             await cur.execute(
-                "INSERT INTO budget_reservations (trace_id, day, amount_usd) VALUES (%s, %s, %s)",
-                (trace_id, day, amount),
+                "INSERT INTO budget_reservations (trace_id, mcp_call_id, day, amount_usd) VALUES (%s, %s, %s, %s)",
+                (trace_id, mcp_call_id, day, amount),
             )
     except _InsufficientBudget:
         return False
     except UniqueViolation as exc:
-        if exc.diag.constraint_name != "budget_reservations_trace_id_key":
+        if exc.diag.constraint_name != duplicate_constraint:
             raise
-        raise DuplicateBudgetReservation(f"trace_id={trace_id}") from exc
+        owner = f"mcp_call_id={mcp_call_id}" if mcp_call_id is not None else f"trace_id={trace_id}"
+        raise DuplicateBudgetReservation(owner) from exc
     return True
 
 
-async def settle(pool: AsyncConnectionPool, *, trace_id: int, actual_cost_usd: Decimal | float) -> None:
-    """Quyết toán đặt giữ của `trace_id` đúng một lần, kể cả khi đã bị dọn mồ côi trước đó."""
+async def settle(
+    pool: AsyncConnectionPool,
+    *,
+    actual_cost_usd: Decimal | float,
+    trace_id: int | None = None,
+    mcp_call_id: int | None = None,
+) -> None:
+    """Quyết toán đặt giữ đúng một lần theo chủ sở hữu, kể cả khi đã bị dọn mồ côi trước đó."""
+    trace_id, mcp_call_id = _owner_columns(trace_id=trace_id, mcp_call_id=mcp_call_id)
     actual = max(_money(actual_cost_usd), Decimal(0))
+    owner_column = "mcp_call_id" if mcp_call_id is not None else "trace_id"
+    owner_value = mcp_call_id if mcp_call_id is not None else trace_id
     async with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         await cur.execute(
-            """
-            SELECT day, amount_usd, settled_at, actual_usd
+            f"""
+            SELECT id, day, amount_usd, settled_at, actual_usd
             FROM budget_reservations
-            WHERE trace_id = %s
+            WHERE {owner_column} = %s
             FOR UPDATE
             """,
-            (trace_id,),
+            (owner_value,),
         )
         reservation = await cur.fetchone()
         if reservation is None or reservation["actual_usd"] is not None:
@@ -127,9 +152,9 @@ async def settle(pool: AsyncConnectionPool, *, trace_id: int, actual_cost_usd: D
             """
             UPDATE budget_reservations
             SET settled_at = COALESCE(settled_at, now()), actual_usd = %s
-            WHERE trace_id = %s
+            WHERE id = %s
             """,
-            (actual, trace_id),
+            (actual, reservation["id"]),
         )
 
 

@@ -74,10 +74,19 @@ class FakeDecisionClient:
         gate_error: Exception | None = None,
         rerank_error: Exception | None = None,
         delay_seconds: float = 0.0,
+        rerank_cost_usd: float = 0.0,
+        rerank_cost_unknown: bool = False,
+        rerank_scores: Sequence[float] | None = None,
+        circuit_open: bool = False,
     ) -> None:
         self._gate_error = gate_error
         self._rerank_error = rerank_error
         self._delay_seconds = delay_seconds
+        self.rerank_cost_usd = rerank_cost_usd
+        self.rerank_cost_unknown = rerank_cost_unknown
+        self.rerank_scores = tuple(rerank_scores) if rerank_scores is not None else None
+        self.rerank_calls = 0
+        self._circuit_open = circuit_open
 
     async def classify_gate(self, question: str) -> GateResult:
         if self._delay_seconds:
@@ -95,6 +104,9 @@ class FakeDecisionClient:
             return GateResult(intent="ngoai_chu_de")
         return GateResult(intent="ngoai_chu_de")
 
+    def is_rerank_circuit_open(self) -> bool:
+        return self._circuit_open
+
     async def rerank(
         self,
         question: str,
@@ -102,10 +114,19 @@ class FakeDecisionClient:
         *,
         timeout_seconds: float | None = None,
     ) -> RerankResult:
+        self.rerank_calls += 1
         if self._delay_seconds:
             await asyncio.sleep(self._delay_seconds)
+        if self._circuit_open:
+            raise RuntimeError("rerank circuit open")
         if self._rerank_error is not None:
             raise self._rerank_error
+        if self.rerank_scores is not None:
+            return RerankResult(
+                scores=self.rerank_scores,
+                cost_usd=self.rerank_cost_usd,
+                cost_unknown=self.rerank_cost_unknown,
+            )
         question_tokens = _tokens(question)
         scores: list[float] = []
         for candidate in candidates:
@@ -115,7 +136,11 @@ class FakeDecisionClient:
                 continue
             overlap = len(question_tokens & candidate_tokens) / len(question_tokens)
             scores.append(round(min(1.0, overlap), 6))
-        return RerankResult(scores=tuple(scores))
+        return RerankResult(
+            scores=tuple(scores),
+            cost_usd=self.rerank_cost_usd,
+            cost_unknown=self.rerank_cost_unknown,
+        )
 
 
 class FakeLLMClient:

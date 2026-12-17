@@ -180,6 +180,15 @@ class OpenRouterDecisionClient:
         self._base = settings.openrouter_base_url.rstrip("/")
         self._breaker_open_until = 0.0
 
+    @property
+    def has_effective_key(self) -> bool:
+        """Có khoá OpenRouter thực sự dùng được cho Jev (không chỉ cờ bật)."""
+        return bool(self._settings.jev_enabled and self._settings.openrouter_api_key.get_secret_value().strip())
+
+    def is_rerank_circuit_open(self) -> bool:
+        """Circuit breaker Jev đang mở hoặc Jev bị tắt: bỏ qua rerank và đặt giữ ngân sách."""
+        return not self._settings.jev_enabled or self._breaker_open()
+
     async def classify_gate(self, question: str) -> GateResult:
         budget = self._pipeline.gate.fallback_timeout_seconds
         started = time.monotonic()

@@ -109,7 +109,7 @@ Giới hạn số lượt yêu cầu theo từng client (theo giờ/IP cho khác
 _Tránh dùng_: Budget Guard
 
 **Budget Guard** (*Giới hạn ngân sách*):
-Trần chi tiêu tiền theo ngày được kiểm tra và đặt giữ nguyên tử trước mỗi lượt gọi model dựa trên tổng chi phí **Nhật ký truy vết** đã ghi và đang đặt giữ; chạm trần sẽ trả **Từ chối trả lời** do hết ngân sách.
+Trần chi tiêu tiền mềm theo ngày được kiểm tra và đặt giữ nguyên tử một lần mỗi lượt trước khi phát sinh chi phí model ngoài, dựa trên tổng chi phí đã ghi và đang đặt giữ trên sổ chi tiêu chung; chạm trần sẽ trả **Từ chối trả lời** do hết ngân sách đối với **Lượt hỏi** chat hoặc bỏ qua bước xếp lại (vào **Chế độ vận hành hạn chế**) đối với **Lượt gọi công cụ MCP**.
 _Tránh dùng_: Usage Quota, rate limit
 
 **Role** (*Vai trò*):
@@ -119,3 +119,11 @@ _Tránh dùng_: Permission flag, group
 **Admin Session** (*Phiên quản trị*):
 Phiên xác thực tách biệt, giới hạn thời gian, chỉ có hiệu lực cho các thao tác quản trị và độc lập với phiên đăng nhập chat thông thường.
 _Tránh dùng_: User session, login token
+
+**MCP Tool Call** (*Lượt gọi công cụ MCP*):
+Một lệnh gọi công cụ (`tools/call`) do trợ lý AI bên ngoài gửi qua giao thức MCP (không tính bước bắt tay khởi tạo hay liệt kê danh sách công cụ), trả về **Bằng chứng**, **Điều khoản**, danh mục văn bản, siêu dữ liệu hoặc mã lỗi có cấu trúc — không chạy **Cổng vào** bằng mô hình hay **Kiểm trích dẫn** và chịu **Hạn mức sử dụng** tách biệt với **Lượt hỏi**.
+_Tránh dùng_: MCP turn, remote chat
+
+**OAuth Connection** (*Kết nối OAuth MCP*):
+Một lần cấp quyền (`grant`) gắn một tài khoản người dùng với một client MCP, tài nguyên đích (`resource`) và phạm vi quyền (`scope`) cụ thể, độc lập với phiên đăng nhập web và các lần xoay vòng token; bị thu hồi tức thì khi người dùng tự thu hồi, đổi/đặt lại mật khẩu hoặc tài khoản bị khoá.
+_Tránh dùng_: API session, cookie login

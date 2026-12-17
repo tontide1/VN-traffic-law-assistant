@@ -147,10 +147,13 @@ toàn** với `deploy/dev-stack.sh`: project Docker, volume, mạng và tệp en
 | `api` | build `backend/` | FastAPI + SSE, một process uvicorn (ADR-0009) | `GET /healthz` = 200 (có DB) |
 | `web-chat` | build `frontend/` target `chat` | SPA chat (`/`) | `GET /index.html` |
 | `web-admin` | build `frontend/` target `admin` | SPA quản trị (nginx ngoài bỏ tiền tố `/admin/`) | `GET /index.html` |
-| `nginx` | `nginx:1.29-alpine` | ingress: `/`, `/admin/`, `/api/`, `/healthz` | `GET /nginx-health` |
+| `nginx` | `nginx:1.29-alpine` | ingress: `/`, `/admin/`, `/api/`, `/mcp`, `/healthz` | `GET /nginx-health` |
 
 Chỉ `nginx` publish cổng, mặc định `127.0.0.1:${NGINX_PORT}`. PostgreSQL/API/embedding/web không
-lộ cổng ra host nên bề mặt tấn công bằng đúng một cổng HTTP.
+lộ cổng ra host nên bề mặt tấn công bằng đúng một cổng HTTP. `/mcp` khớp tuyệt đối (không
+307/308), không buffer, ghi đè `X-Real-IP`, DNS động như `/api/` và áp dụng cùng security
+headers. Mặc định `MCP_AUTH_MODE=disabled`; **không** bật `none` khi publish qua nginx —
+`static_token` chỉ dùng cho thử nghiệm TLS cục bộ (T07), production chờ OAuth ở Chặng 2.
 
 ## Chuẩn bị
 
@@ -280,6 +283,41 @@ report/log không chứa bí mật được giữ lại trong thư mục chạy.
 script không gọi `down` và không chạm project khác. Lần chạy nào cũng có `RUN_ID` mới; biến
 `P9_RUN_ID` chỉ dùng khi cần tái hiện/kiểm thử collision và cũng bị từ chối nếu đã tồn tại.
 
+## Nghiệm thu lõi MCP Chặng 1 qua TLS cục bộ (T07)
+
+`deploy/t07-stack-test.sh` dựng một project Compose cô lập theo từng lần chạy
+(`vn-tl-t07-<RUN_ID>`, thư mục `.dev-stack/t07/runs/<RUN_ID>`, cổng loopback, subnet và tag
+image riêng), dùng **Nginx TLS thật** với chứng chỉ tự ký chỉ tin cho `localhost`/`127.0.0.1`
+và `MCP_AUTH_MODE=static_token` (token sinh riêng, không bao giờ dùng `none` qua proxy).
+PostgreSQL/pgvector, embedding-service ONNX và nạp corpus là thật; OpenRouter thay bằng
+`deploy/fixtures/mock-openrouter.py` nên không gọi mạng hay phát sinh chi phí thật. Sau khi
+stack healthy, script chạy:
+
+- `deploy/t07-core-gate.py` — client MCP độc lập (thư viện chuẩn, TLS tin CA cục bộ): kiểm
+  HTTP/headers `/mcp` (405 GET, không 307, `X-Accel-Buffering: no`, security headers),
+  `initialize` → notification `202` → `tools/list` đúng 4 tool chỉ đọc → gọi từng tool;
+  cùng địa chỉ bãi bỏ `55/VBHN-VPQH@2026-03-23 Điều 62 Khoản 7` thì search loại và lookup báo
+  `bi_bai_bo`; kiểm cảnh báo phạm vi/citation; kiểm `X-Real-IP` giả bị nginx ghi đè.
+- Tải hỗn hợp: burst MCP đồng thời với chat/auth — ghi cấu hình slot/timeout, xác nhận trần
+  3 slot/principal, sau burst slot giải phóng, `mcp_calls` toàn `ok` với `cost_usd=0`,
+  `rerank_used=false`, không tạo `traces`/khoản giữ ngân sách cho MCP, chat/auth vẫn phục vụ.
+- Recreate `api` sang IP mới (không reload nginx) rồi gọi lại `/mcp` để chứng minh DNS động.
+- `deploy/smoke-test.sh` qua cùng TLS proxy để xác nhận toàn bộ `/api/*`, Admin/Chat SPA và
+  SSE không bị ảnh hưởng.
+
+```bash
+CORPUS_DIR_HOST=/duong-dan/corpus_v2 \
+EMBEDDING_MODEL_HOST_DIR="$HOME/.cache/vn-traffic-law-assistant/vietnamese_embedding/onnx" \
+deploy/t07-stack-test.sh
+# Giữ stack để xem log: T07_KEEP_STACK=1; kiểm nhanh cô lập + TLS config không build/up:
+# T07_PREFLIGHT_ONLY=1 deploy/t07-stack-test.sh
+```
+
+Report (không chứa token/bí mật) nằm ở `.dev-stack/t07/runs/<RUN_ID>/report.json` cùng
+`dns-check.json` và `smoke.log`; script tự dọn project/volume/image riêng khi kết thúc. Đây là
+bằng chứng **cục bộ với TLS tự ký**, không thay thế nghiệm thu domain/TLS công khai hay
+staging thật (vẫn nằm ngoài phạm vi repo).
+
 ## Vòng đời, dữ liệu và log
 
 | Lệnh | Hành vi |
@@ -359,7 +397,8 @@ chỉ `sha256(MANIFEST.sha256)` thay đổi; version mới thực sự cần kè
 
 ## HTTPS, cookie và ranh giới tin cậy
 
-- **TLS không nằm trong stack này**: nginx chỉ nghe HTTP 80 và chỉ publish trên `127.0.0.1`.
+- **TLS không nằm trong stack này**: `deploy/nginx.conf` chỉ nghe HTTP 80 và chỉ publish trên `127.0.0.1`;
+  harness T07 chỉ sinh một bản TLS cục bộ riêng trong `.dev-stack/` cho chứng chỉ tự ký.
   Production đặt sau TLS terminator/LB (hoặc thêm `server { listen 443 ssl; ... }` với cert thật)
   rồi mới đổi publish thành `0.0.0.0:80`/`:443`. HSTS bật ở tầng TLS, không bật trong nginx nội bộ.
 - **Cookie**: đặt `COOKIE_SECURE=true` khi ingress đã có HTTPS (cookie `Secure` không gửi được qua

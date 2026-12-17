@@ -10,7 +10,7 @@ import tomllib
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # backend/src/traffic_law_chatbot/config.py -> backend/
@@ -28,6 +28,9 @@ HISTORY_TURNS = 6
 MAX_SUBQUERIES = 3
 ADMIN_SESSION_TTL_HOURS = 8
 USER_SESSION_TTL_DAYS = 30
+MCP_AUTH_MODES = frozenset({"disabled", "none", "static_token"})
+MIN_MCP_STATIC_TOKEN_CHARS = 32
+MIN_MCP_STATIC_TOKEN_DISTINCT_CHARS = 8
 
 ReasoningEffort = Literal["none", "minimal", "low", "medium", "high"]
 
@@ -95,6 +98,15 @@ class TurnConfig(_Section):
 
 class BudgetConfig(_Section):
     turn_cost_reserve_usd: float = Field(default=0.005, gt=0, le=1)
+    mcp_rerank_reserve_usd: float = Field(default=0.005, gt=0, le=1)
+
+
+class McpConfig(_Section):
+    allow_rerank: bool = False
+    default_rerank: bool = False
+    call_deadline_seconds: float = Field(default=15.0, gt=0, le=60)
+    slot_timeout_seconds: float = Field(default=0.5, gt=0, le=10)
+    db_timeout_seconds: float = Field(default=2.0, gt=0, le=30)
 
 
 class PipelineConfig(_Section):
@@ -108,6 +120,7 @@ class PipelineConfig(_Section):
     generator: GeneratorConfig = GeneratorConfig()
     turn: TurnConfig = TurnConfig()
     budget: BudgetConfig = BudgetConfig()
+    mcp: McpConfig = McpConfig()
 
 
 def validate_pipeline_contract(config: PipelineConfig) -> None:
@@ -145,6 +158,10 @@ def validate_pipeline_contract(config: PipelineConfig) -> None:
             raise PipelineContractError(f"turn.{field_name} phải > 0")
     if config.turn.history_max_chars < config.turn.history_turn_max_chars:
         raise PipelineContractError("turn.history_max_chars phải >= turn.history_turn_max_chars")
+    if config.mcp.slot_timeout_seconds > config.mcp.call_deadline_seconds:
+        raise PipelineContractError("mcp.slot_timeout_seconds phải <= mcp.call_deadline_seconds")
+    if config.mcp.db_timeout_seconds > config.mcp.call_deadline_seconds:
+        raise PipelineContractError("mcp.db_timeout_seconds phải <= mcp.call_deadline_seconds")
 
 
 def load_pipeline_config(path: Path | str | None = None) -> PipelineConfig:
@@ -202,11 +219,51 @@ class Settings(BaseSettings):
     bootstrap_super_admin_email: str = ""
     bootstrap_super_admin_password: SecretStr = SecretStr("")
 
+    mcp_auth_mode: str = "disabled"
+    mcp_static_token: SecretStr = SecretStr("")
+    mcp_allowed_hosts: str = ""
+    mcp_ip_hourly_quota: int = Field(default=60, ge=1, le=10_000)
+    mcp_account_daily_quota: int = Field(default=120, ge=1, le=100_000)
+    max_concurrent_mcp: int = Field(default=10, ge=1, le=1_000)
+
     app_timezone: str = "Asia/Ho_Chi_Minh"
     daily_budget_usd: float = 5.00
+    mcp_daily_budget_usd: float = Field(default=1.00, gt=0, le=10_000)
     guest_hourly_quota: int = 15
     user_daily_quota: int = 100
     max_concurrent_chats: int = 20
+
+    @field_validator("mcp_auth_mode", mode="before")
+    @classmethod
+    def _normalize_mcp_auth_mode(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip().lower()
+        return value
+
+    @model_validator(mode="after")
+    def _validate_mcp_auth(self) -> Settings:
+        mode = self.mcp_auth_mode
+        if mode == "oauth":
+            raise ValueError(
+                "MCP_AUTH_MODE=oauth chưa được triển khai ở Chặng 1; không bật production trước khi có OAuth"
+            )
+        if mode == "oauth_or_static":
+            raise ValueError("MCP_AUTH_MODE=oauth_or_static bị từ chối: không pha đường xác thực tĩnh với OAuth")
+        if mode not in MCP_AUTH_MODES:
+            raise ValueError(f"MCP_AUTH_MODE không hợp lệ: {mode!r}")
+        if self.cookie_secure and mode != "disabled":
+            raise ValueError(
+                f"MCP_AUTH_MODE={mode} không được phép khi COOKIE_SECURE=true (production chỉ bật oauth sau Chặng 2)"
+            )
+        if mode == "static_token":
+            token = self.mcp_static_token.get_secret_value()
+            if len(token) < MIN_MCP_STATIC_TOKEN_CHARS:
+                raise ValueError(
+                    f"MCP_STATIC_TOKEN quá yếu: cần ít nhất {MIN_MCP_STATIC_TOKEN_CHARS} ký tự ngẫu nhiên"
+                )
+            if any(char.isspace() for char in token) or len(set(token)) < MIN_MCP_STATIC_TOKEN_DISTINCT_CHARS:
+                raise ValueError("MCP_STATIC_TOKEN quá yếu: cần token ngẫu nhiên đủ đa dạng, không chứa khoảng trắng")
+        return self
 
     @property
     def allowed_origins_list(self) -> list[str]:
@@ -215,6 +272,10 @@ class Settings(BaseSettings):
     @property
     def trusted_proxy_ips_list(self) -> list[str]:
         return [item.strip() for item in self.trusted_proxy_ips.split(",") if item.strip()]
+
+    @property
+    def mcp_allowed_hosts_list(self) -> list[str]:
+        return [item.strip() for item in self.mcp_allowed_hosts.split(",") if item.strip()]
 
     def resolved_pipeline_config(self) -> Path:
         return Path(self.pipeline_config) if self.pipeline_config else DEFAULT_PIPELINE_CONFIG
