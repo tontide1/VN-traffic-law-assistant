@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import AsyncIterator
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from tests.mcp_support import async_mcp_client
 from traffic_law_chatbot.api import create_app
 from traffic_law_chatbot.api.mcp_transport import MAX_MCP_REQUEST_BODY_BYTES
 from traffic_law_chatbot.config import Settings
@@ -178,6 +182,25 @@ def test_mcp_transport_method_version_and_error_classes(test_database_url: str) 
             content=b"x" * (MAX_MCP_REQUEST_BODY_BYTES + 1),
         )
         assert oversized.status_code == 413
+
+
+def test_oversized_stream_is_rejected_without_draining_the_upload(test_database_url: str) -> None:
+    async def run() -> None:
+        app = _make_app(test_database_url, mcp_auth_mode="none")
+        reads = 0
+
+        async def upload() -> AsyncIterator[bytes]:
+            nonlocal reads
+            for _ in range(32):
+                reads += 1
+                yield b"x" * (MAX_MCP_REQUEST_BODY_BYTES // 2)
+
+        async with app.router.lifespan_context(app), async_mcp_client(app) as client:
+            response = await client.post("/mcp", content=upload())
+            assert response.status_code == 413
+            assert reads <= 3
+
+    asyncio.run(run())
 
 
 STATIC_TOKEN = "mcp-test-token-0123456789abcdefghijklmnopqrstuvwxyz"

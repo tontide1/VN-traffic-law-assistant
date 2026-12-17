@@ -245,14 +245,19 @@ async def _handle_with_disconnect_cancellation(
     send: Send,
 ) -> None:
     """Hủy xử lý tool khi client ngắt kết nối giữa chừng (Streamable HTTP stateless)."""
-    messages: asyncio.Queue[Any] = asyncio.Queue()
+    messages: asyncio.Queue[Any] = asyncio.Queue(maxsize=1)
     disconnected = asyncio.Event()
 
     async def pump_receive() -> None:
+        received = 0
         try:
             while True:
                 message = await receive()
                 await messages.put(message)
+                received += len(message.get("body", b""))
+                # SDK trả 413 từ khối vượt trần; không đọc tiếp phần còn lại.
+                if received > MAX_MCP_REQUEST_BODY_BYTES:
+                    return
                 if message["type"] == "http.disconnect":
                     disconnected.set()
                     return
@@ -313,6 +318,16 @@ class McpBoundary:
         if request.method != "POST":
             await Response(status_code=405, headers={"Allow": "POST"})(scope, receive, send)
             return
+        length = request.headers.get("content-length")
+        if length is not None:
+            try:
+                size = int(length)
+            except ValueError:
+                await Response(status_code=400)(scope, receive, send)
+                return
+            if size > MAX_MCP_REQUEST_BODY_BYTES:
+                await Response(status_code=413)(scope, receive, send)
+                return
         manager = self._runtime.session_manager
         if manager is None:
             await Response(status_code=503)(scope, receive, send)
