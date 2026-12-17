@@ -9,8 +9,10 @@ from datetime import datetime
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 
+from traffic_law_chatbot.db.oauth_clients import mark_client_used
 from traffic_law_chatbot.security.sessions import USER_SCOPE
 
+EXPIRED_CONSENT_CLEANUP_BATCH = 100
 _CONSENT_COLUMNS = (
     "request_id_hash, client_id, redirect_uri, resource, scope, code_challenge, state, "
     "csrf_nonce_hash, account_id, session_id, created_at, expires_at, used_at"
@@ -27,6 +29,25 @@ class ConsentRequestForbidden(Exception):
 
 class ConsentAccountUnavailable(Exception):
     """Tài khoản không còn hợp lệ (bị khoá/xoá); tầng API trả 403."""
+
+
+class ConsentClientUnavailable(Exception):
+    """Client không còn tồn tại sau bước tra cứu; tầng API trả 400 invalid_request."""
+
+
+_DELETE_EXPIRED_CONSENTS_SQL = """
+    WITH expired AS (
+        SELECT request_id_hash
+        FROM oauth_consent_requests
+        WHERE expires_at <= %s
+        ORDER BY expires_at, request_id_hash
+        LIMIT %s
+        FOR UPDATE SKIP LOCKED
+    )
+    DELETE FROM oauth_consent_requests AS consent
+    USING expired
+    WHERE consent.request_id_hash = expired.request_id_hash
+"""
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,7 +90,14 @@ class OAuthConsentRepository:
         created_at: datetime,
         expires_at: datetime,
     ) -> None:
+        """Đánh dấu client vừa dùng trước khi chèn consent và dọn một lô consent hết hạn trong cùng transaction."""
         async with self._pool.connection() as conn, conn.cursor() as cur:
+            if not await mark_client_used(cur, client_id=client_id, used_at=created_at):
+                raise ConsentClientUnavailable
+            await cur.execute(
+                _DELETE_EXPIRED_CONSENTS_SQL,
+                (created_at, EXPIRED_CONSENT_CLEANUP_BATCH),
+            )
             await cur.execute(
                 """
                 INSERT INTO oauth_consent_requests (

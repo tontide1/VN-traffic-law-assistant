@@ -24,6 +24,7 @@ from traffic_law_chatbot.db.accounts import Account
 from traffic_law_chatbot.db.oauth_clients import OAuthClientRepository
 from traffic_law_chatbot.db.oauth_consent import (
     ConsentAccountUnavailable,
+    ConsentClientUnavailable,
     ConsentRequestForbidden,
     ConsentRequestUnavailable,
     OAuthConsentRepository,
@@ -84,6 +85,8 @@ from traffic_law_chatbot.security.rate_limit import RateLimiter
 CONSENT_EXPIRED_DETAIL = "Yêu cầu uỷ quyền đã hết hạn"
 CONSENT_DECISION_EXPIRED_DETAIL = "Yêu cầu đã hết hạn hoặc đã được xử lý"
 CONSENT_FORBIDDEN_DETAIL = "Không thể tiếp tục yêu cầu uỷ quyền này"
+OAUTH_AUTHORIZE_IP_LIMIT = 30
+OAUTH_AUTHORIZE_IP_WINDOW = OAUTH_CONSENT_TTL
 
 router = APIRouter(tags=["oauth"])
 
@@ -236,9 +239,15 @@ async def register_client(
 
 
 @router.get(OAUTH_AUTHORIZATION_PATH, include_in_schema=False, dependencies=[Depends(enforce_origin_if_present)])
-async def authorize(request: Request) -> Response:
+async def authorize(
+    request: Request,
+    ip_hash: Annotated[str, Depends(get_client_ip_hash)],
+) -> Response:
     state = request.app.state
     settings = state.settings
+    limiter: RateLimiter = state.rate_limiter
+    if limiter.reserve(f"oauth-authorize-ip:{ip_hash}", OAUTH_AUTHORIZE_IP_LIMIT, OAUTH_AUTHORIZE_IP_WINDOW) is None:
+        return _error(429, "rate_limited", "Quá nhiều yêu cầu uỷ quyền, thử lại sau.")
     try:
         params = parse_strict_query(request.url.query)
     except OAuthAuthorizeError as exc:
@@ -274,18 +283,20 @@ async def authorize(request: Request) -> Response:
     now = state.clock.now()
     request_id = generate_oauth_token()
     repository: OAuthConsentRepository = state.oauth_consent_repository
-    await repository.create(
-        request_id_hash=hash_oauth_secret(request_id),
-        client_id=authorize_params.client_id,
-        redirect_uri=authorize_params.redirect_uri,
-        resource=authorize_params.resource,
-        scope=authorize_params.scope,
-        code_challenge=authorize_params.code_challenge,
-        state=authorize_params.state,
-        created_at=now,
-        expires_at=now + OAUTH_CONSENT_TTL,
-    )
-    await clients.touch_last_used(authorize_params.client_id, now)
+    try:
+        await repository.create(
+            request_id_hash=hash_oauth_secret(request_id),
+            client_id=authorize_params.client_id,
+            redirect_uri=authorize_params.redirect_uri,
+            resource=authorize_params.resource,
+            scope=authorize_params.scope,
+            code_challenge=authorize_params.code_challenge,
+            state=authorize_params.state,
+            created_at=now,
+            expires_at=now + OAUTH_CONSENT_TTL,
+        )
+    except ConsentClientUnavailable:
+        return _error(400, "invalid_request", "client_id hoặc redirect_uri không hợp lệ")
     location = f"{OAUTH_CONSENT_LANDING_PATH}?{urlencode({'request_id': request_id})}"
     return RedirectResponse(location, status_code=302, headers=_oauth_headers())
 

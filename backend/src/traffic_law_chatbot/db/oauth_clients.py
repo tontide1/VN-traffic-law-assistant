@@ -49,6 +49,15 @@ def _client_from_row(row: dict[str, Any]) -> OAuthClient:
     )
 
 
+async def mark_client_used(cur: AsyncCursor[Any], *, client_id: str, used_at: datetime) -> bool:
+    """Cập nhật `last_used_at` trên transaction hiện tại; trả `False` nếu client đã bị dọn."""
+    await cur.execute(
+        "UPDATE oauth_clients SET last_used_at = %s WHERE client_id = %s",
+        (used_at, client_id),
+    )
+    return cur.rowcount == 1
+
+
 class OAuthClientRepository:
     def __init__(self, pool: AsyncConnectionPool) -> None:
         self._pool = pool
@@ -115,13 +124,6 @@ class OAuthClientRepository:
             )
             row = await cur.fetchone()
         return _client_from_row(row) if row else None
-
-    async def touch_last_used(self, client_id: str, used_at: datetime) -> None:
-        async with self._pool.connection() as conn, conn.cursor() as cur:
-            await cur.execute(
-                "UPDATE oauth_clients SET last_used_at = %s WHERE client_id = %s",
-                (used_at, client_id),
-            )
 
     async def count_for_ip(self, client_ip_hash: str) -> int:
         async with self._pool.connection() as conn, conn.cursor() as cur:
