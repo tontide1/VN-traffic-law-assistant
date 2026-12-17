@@ -207,17 +207,18 @@ async def register_client(
 
     now = state.clock.now()
     repository: OAuthClientRepository = state.oauth_client_repository
-    await repository.prune_unused_clients(now=now, older_than=OAUTH_UNUSED_CLIENT_TTL)
-    if await repository.count_for_ip(ip_hash) >= MAX_OAUTH_CLIENTS_PER_IP:
-        return _error(429, "rate_limited", "Vượt giới hạn số client của địa chỉ IP này.")
-    client = await repository.create(
+    client = await repository.create_within_ip_cap(
         client_id=secrets.token_urlsafe(24),
         client_name=registration.client_name,
         redirect_uris=registration.redirect_uris,
         token_endpoint_auth_method="none",
         client_ip_hash=ip_hash,
-        created_at=now,
+        now=now,
+        max_clients_per_ip=MAX_OAUTH_CLIENTS_PER_IP,
+        prune_older_than=OAUTH_UNUSED_CLIENT_TTL,
     )
+    if client is None:
+        return _error(429, "rate_limited", "Vượt giới hạn số client của địa chỉ IP này.")
     return JSONResponse(
         status_code=201,
         content={
