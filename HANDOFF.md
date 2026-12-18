@@ -15,6 +15,13 @@ Không ghi bí mật, khoá API, nội dung `.env`.
 
 ---
 
+## Phiên 2026-12-19 — MCP OAuth, Claude.ai và chú thích pháp lý
+
+- `integration/mcp-oauth` sạch tại `2c09ecb` trước bàn giao, chưa push/PR. T13: `python3 deploy/t13-oauth-smoke.py` qua HTTPS staging đạt 16/16, 4 công cụ, refresh và thu hồi. Cloudflare loại `X-Accel-Buffering`; T07 kiểm ở Nginx, T13 kiểm JSON. `uv run pytest -q tests/test_chat_sse.py tests/test_api_contract.py tests/test_mcp_transport.py`: 57 đạt.
+- T14 Claude.ai: OAuth thành công, truy vấn `mcp_calls` trên staging xác nhận cả 4 công cụ `ok`. Claude trả đúng mức phạt không đội mũ nhưng đếm sai danh mục (SQL `documents`: 38/50 đã nạp, không phải 35). Còn kiểm refresh, thu hồi và kết nối lại trên Claude.ai thật; chưa nghiệm thu ChatGPT. Ticket cục bộ `.scratch/remote-mcp-server/issues/14-claude-staging.md`.
+- **Ưu tiên điều tra, chưa sửa:** hỏi văn bản nào bãi bỏ khoản 7 Điều 62 Luật 36/2024/QH15. Claude nhận ra đã bãi bỏ nhưng thiếu căn cứ. Chú thích 36 ghi khoản 23 Điều 7 Luật 118/2025/QH15, hiệu lực 01/07/2026 (`corpus_v2/data/provisions.jsonl:10634`, `chunks.jsonl:1988`, đã xác nhận bằng `SELECT footnotes FROM chunks WHERE provision_id='55/VBHN-VPQH@2026-03-23:Điều62.Khoản7'` trên staging).
+- Đối chiếu payload MCP thật (`mcp/tools/lookup.py` → `retrieval/provision_tree.py`, cả `get_document` và `search_traffic_law`) với ngữ cảnh thực đến generator của chatbot RAG. Chưa rõ nơi mất chú thích hay hai luồng có chung điểm xử lý; log thành công không chứng minh nội dung trả về. Không sửa corpus, không ghi bí mật.
+
 ## Phiên 2026-12-15 (P9: phát hành dữ liệu CI và nghiệm thu GitHub-hosted)
 
 - Đã tạo GitHub Release dữ liệu CI private `corpus-v2-af5044ed1c11` (tag trỏ `master` `1710068`, asset `corpus-v2-af5044ed1c11.tar.gz`, SHA-256 `85770af2a46ba09546c7db47eb256bb848f3f78050aa248828841b4869a5f874`, tải lại khớp SHA), push nhánh `feat/p9-hardening`, mở PR #9 vào `master` (chưa merge).
