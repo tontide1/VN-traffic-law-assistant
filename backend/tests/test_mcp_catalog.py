@@ -55,6 +55,7 @@ def test_list_documents_returns_50_metadata_only_with_scope_warnings_and_guidanc
     payload = structured(result)
     assert payload["ok"] is True
     assert payload["count"] == 50
+    assert (payload["loaded_count"], payload["metadata_only_count"]) == (38, 12)
     documents = payload["documents"]
     assert len(documents) == 50
     assert all(set(item) == {"doc_id", "so_hieu", "ten", "trang_thai", "loaded", "ghi_chu"} for item in documents)
@@ -68,11 +69,14 @@ def test_list_documents_returns_50_metadata_only_with_scope_warnings_and_guidanc
 
     text = text_content(result)
     assert "50 văn bản" in text
+    assert "38 đã nạp nội dung, 12 chỉ có metadata" in text
     assert "QCVN 41" in text
     assert "nguyên văn" in text
 
     filtered_payload = structured(filtered)
     assert filtered_payload["count"] == 34
+    assert (filtered_payload["loaded_count"], filtered_payload["metadata_only_count"]) == (27, 7)
+    assert "27 đã nạp nội dung, 7 chỉ có metadata" in text_content(filtered)
     assert all(item["trang_thai"] == "in-force" for item in filtered_payload["documents"])
     repealed_payload = structured(repealed)
     assert repealed_payload["count"] == 1
