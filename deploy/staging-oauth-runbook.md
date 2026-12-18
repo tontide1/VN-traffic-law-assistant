@@ -84,6 +84,12 @@ bằng chính các URL discovery công bố:
 11. `DELETE /oauth/account/connections/{grant_id}` → `204`; sau đó access token cũ bị `/mcp`
     từ chối `401` kèm discovery, refresh token cũ bị từ chối, grant biến mất khỏi danh sách.
 
+T07 kiểm `X-Accel-Buffering: no` trực tiếp tại Nginx cho cả GET và POST `/mcp`.
+[Cloudflare loại header này](https://developers.cloudflare.com/fundamentals/reference/http-headers/)
+trước khi trả phản hồi cho client. T13 kiểm `Content-Type: application/json` cho phản hồi MCP
+`200` và vẫn từ chối giá trị buffering khác `no` nếu có. Trường `mcp_tools.x_accel_buffering`
+ghi giá trị nhận được khi `initialize` (`null` nếu vắng mặt), không đo độ trễ SSE của chat.
+
 Chạy với tài khoản thử nghiệm (không truyền mật khẩu qua dòng lệnh):
 
 ```bash

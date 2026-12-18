@@ -253,7 +253,12 @@ class Harness:
 
     def assert_mcp_headers(self, response: HttpResponse, label: str) -> None:
         self.assert_security_headers(response, label)
-        check(response.header("x-accel-buffering") == "no", f"{label}: thiếu X-Accel-Buffering: no")
+        # T07 kiểm trực tiếp tại Nginx; Cloudflare loại header này trên đường ra.
+        buffering = response.header("x-accel-buffering")
+        check(buffering in (None, "no"), f"{label}: X-Accel-Buffering phải là no nếu có")
+        if response.status == 200:
+            media_type = (response.header("content-type") or "").partition(";")[0].strip().lower()
+            check(media_type == "application/json", f"{label}: cần Content-Type application/json")
 
     @staticmethod
     def endpoint_path(url: Any, base_url: str, label: str) -> str:
@@ -551,7 +556,7 @@ class Harness:
             self.note(
                 "mcp_tools",
                 get_mcp=405,
-                x_accel_buffering="no",
+                x_accel_buffering=initialized.header("x-accel-buffering"),
                 initialize_protocol=PROTOCOL_VERSION,
                 notification_status=202,
                 tools=sorted(tools),
