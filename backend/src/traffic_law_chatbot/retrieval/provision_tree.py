@@ -21,6 +21,7 @@ from psycopg_pool import AsyncConnectionPool
 from traffic_law_chatbot.pipeline.legal_address import AliasMap
 from traffic_law_chatbot.pipeline.types import loai_van_ban_label
 from traffic_law_chatbot.retrieval.address import format_address, format_dia_chi
+from traffic_law_chatbot.retrieval.footnotes import format_chunk_footnotes
 from traffic_law_chatbot.retrieval.text import fold_vietnamese, normalize
 
 type LookupStatus = Literal["found", "not_found", "ambiguous", "metadata_only"]
@@ -81,7 +82,7 @@ WHERE d.loaded AND d."index"
 ORDER BY p.doc_id, p."order"
 """
 
-_CHUNK_COLUMNS = "c.chunk_id, c.provision_id, c.doc_id, c.kind, c.part, c.header, c.body, c.status"
+_CHUNK_COLUMNS = "c.chunk_id, c.provision_id, c.doc_id, c.kind, c.part, c.header, c.body, c.footnotes, c.status"
 
 _CHUNKS_BY_PROVISION_SQL = f"""
 SELECT {_CHUNK_COLUMNS}
@@ -201,6 +202,7 @@ class _ChunkRow:
     header: str
     body: str
     status: str
+    footnotes: object = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -733,6 +735,7 @@ def _chunk_notes(
             notes.append(f"Hiệu lực từ {future['effective_from'].strftime('%d/%m/%Y')}: {label}")
     if is_stub:
         notes.append("Điều khoản đã bị bãi bỏ (tra cứu lịch sử đích danh)")
+    notes.extend(format_chunk_footnotes(chunk.footnotes))
     return list(dict.fromkeys(note for note in notes if note))
 
 

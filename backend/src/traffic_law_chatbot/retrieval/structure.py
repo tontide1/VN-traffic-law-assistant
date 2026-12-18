@@ -32,6 +32,7 @@ from traffic_law_chatbot.retrieval.address import (
     machine_segment,
     split_address,
 )
+from traffic_law_chatbot.retrieval.footnotes import format_chunk_footnotes
 
 TIMEZONE = ZoneInfo("Asia/Ho_Chi_Minh")
 _METADATA_BRANCH_STATUS: HieuLuc = "con_hieu_luc"
@@ -39,7 +40,7 @@ _DIEU_IN_NOTE = re.compile(r"Điều\s*(\d+[a-zA-Zđ]*)")
 _POINTER_CHUNKS_LIMIT = MAX_PINNED_ARTICLE_CHUNKS
 
 _CHUNK_COLUMNS = """
-    c.chunk_id, c.provision_id, c.doc_id, c.header, c.body, c.status,
+    c.chunk_id, c.provision_id, c.doc_id, c.header, c.body, c.footnotes, c.status,
     d.number, d.label, d.type, d.status AS doc_status, d.status_note,
     d."index" AS doc_index, d.loaded, d.effective,
     EXISTS (SELECT 1 FROM repeal_spans r WHERE r.chunk_id = c.chunk_id AND r.kind = 'stub') AS is_stub
@@ -150,6 +151,7 @@ class _ChunkRow:
     loaded: bool
     effective: date | None
     is_stub: bool
+    footnotes: object = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -187,14 +189,17 @@ def _hieu_luc_of(row: _ChunkRow) -> HieuLuc:
 def _evidence(row: _ChunkRow, *, n: int, ghi_chu: Sequence[str] = (), hieu_luc: HieuLuc | None = None) -> EvidenceChunk:
     address = chunk_address(row.chunk_id)
     article, clause, point = split_address(address)
-    notes = tuple(dict.fromkeys(note for note in ghi_chu if note))
+    footnote_notes = format_chunk_footnotes(row.footnotes)
+    notes = tuple(dict.fromkeys(note for note in (*ghi_chu, *footnote_notes) if note))
+    base_check_text = f"{row.header}\n{row.body}"
+    check_text = "\n".join([base_check_text, *footnote_notes]) if footnote_notes else base_check_text
     return EvidenceChunk(
         n=n,
         chunk_id=row.chunk_id,
         dia_chi=format_dia_chi(row.label, address),
         noi_dung=_content(row.header, row.body, row.label, row.number),
         doc_id=row.doc_id,
-        check_text=f"{row.header}\n{row.body}",
+        check_text=check_text,
         so_hieu=row.number,
         loai_van_ban=loai_van_ban_label(row.type),
         nhan=row.label,
@@ -205,6 +210,22 @@ def _evidence(row: _ChunkRow, *, n: int, ghi_chu: Sequence[str] = (), hieu_luc: 
         ngay_hieu_luc=row.effective.isoformat() if row.effective else None,
         ghi_chu=notes,
     )
+
+
+def _pin_targets(doc_id: str, address: LegalAddress) -> tuple[str, ...]:
+    """Đích ghim từ chi tiết nhất (Điểm → Khoản → Điều) để không cắt mất khoản nằm sau giới hạn Điều."""
+    article = machine_segment(address.dieu)
+    if not article:
+        return ()
+    clause = machine_segment(address.khoan)
+    point = machine_segment(address.diem)
+    targets: list[str] = []
+    if clause and point:
+        targets.append(f"{doc_id}:{article}.{clause}.{point}")
+    if clause:
+        targets.append(f"{doc_id}:{article}.{clause}")
+    targets.append(f"{doc_id}:{article}")
+    return tuple(targets)
 
 
 class LegalStructureStep:
@@ -355,14 +376,15 @@ class LegalStructureStep:
         for address in addresses:
             if not address.dieu:
                 continue
-            article = machine_segment(address.dieu)
-            if not article:
-                continue
             for doc_id in address.resolved_doc_ids:
                 document = documents_by_id.get(doc_id)
                 if document is None or not document.index:
                     continue
-                pin_rows = await self._article_chunks(cur, doc_id, f"{doc_id}:{article}", limit=_POINTER_CHUNKS_LIMIT)
+                pin_rows: list[_ChunkRow] = []
+                for target_id in _pin_targets(doc_id, address):
+                    pin_rows = await self._article_chunks(cur, doc_id, target_id, limit=_POINTER_CHUNKS_LIMIT)
+                    if pin_rows:
+                        break
                 for row in pin_rows:
                     if row.chunk_id in pinned_ids:
                         continue
