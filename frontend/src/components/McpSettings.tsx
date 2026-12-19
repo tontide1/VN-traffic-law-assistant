@@ -74,7 +74,7 @@ export function McpSettings({ connectionsRefreshKey = 0 }: { connectionsRefreshK
     try {
       const updated = await updateMcpPreferences(next);
       setPrefs(updated);
-      setNote({ ok: true, text: updated.mcp_rerank_enabled ? "Đã bật xếp lại kết quả MCP bằng Jev." : "Đã tắt xếp lại kết quả MCP bằng Jev." });
+      setNote({ ok: true, text: "Đã lưu lựa chọn xếp lại kết quả MCP." });
     } catch (err) {
       setNote({ ok: false, text: apiErrorMessage(err, "Không lưu được cài đặt MCP.") });
     } finally {
@@ -115,14 +115,20 @@ export function McpSettings({ connectionsRefreshKey = 0 }: { connectionsRefreshK
               className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--brand-700)]"
               checked={prefs.mcp_rerank_enabled}
               aria-checked={prefs.mcp_rerank_enabled}
-              disabled={saving}
+              disabled={saving || (!prefs.rerank_available && !prefs.mcp_rerank_enabled)}
               onChange={(e) => void toggleRerank(e.target.checked)}
             />
             <span className="text-ink-soft font-semibold">Bật xếp lại kết quả MCP bằng Jev (OpenRouter)</span>
           </label>
+          {!prefs.rerank_available && (
+            <p className="text-[13px] text-ink-soft">
+              Máy chủ hiện không hỗ trợ xếp lại bằng Jev.
+              {prefs.mcp_rerank_enabled && " Lựa chọn đã lưu sẽ có hiệu lực khi tính năng khả dụng trở lại. Bạn có thể tắt ngay."}
+            </p>
+          )}
           <p className="text-[13px] text-ink-mute leading-snug">
-            Khi bật, truy vấn tìm kiếm từ trợ lý AI bên ngoài sẽ được gửi tới OpenRouter để xếp lại kết quả. Tắt để tránh
-            phát sinh chi phí.
+            Khi tính năng khả dụng và bạn cho phép, truy vấn tìm kiếm từ trợ lý AI bên ngoài sẽ được gửi tới OpenRouter
+            để xếp lại kết quả và có thể phát sinh chi phí.
           </p>
         </div>
       )}

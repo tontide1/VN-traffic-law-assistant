@@ -76,7 +76,7 @@ def test_preferences_cookie_contract_two_accounts_origin_and_bearer_rejection(
         assert default_get.status_code == 200, default_get.text
         assert default_get.headers["cache-control"] == "no-store"
         assert default_get.headers["referrer-policy"] == "no-referrer"
-        assert default_get.json() == {"mcp_rerank_enabled": False}
+        assert default_get.json() == {"mcp_rerank_enabled": False, "rerank_available": False}
         assert _flags(test_database_url) == {"first@example.com": False}
 
         assert client.get(PREFERENCES_PATH, headers={"Origin": "https://evil.example"}).status_code == 403
@@ -94,7 +94,7 @@ def test_preferences_cookie_contract_two_accounts_origin_and_bearer_rejection(
 
         updated = _patch(client, True)
         assert updated.status_code == 200, updated.text
-        assert updated.json() == {"mcp_rerank_enabled": True}
+        assert updated.json() == {"mcp_rerank_enabled": True, "rerank_available": False}
         assert _flags(test_database_url) == {"first@example.com": True}
 
         # Bearer MCP (kể cả token hợp lệ) không được thay thế hay bổ sung phiên cookie ở API này.
@@ -109,14 +109,14 @@ def test_preferences_cookie_contract_two_accounts_origin_and_bearer_rejection(
         assert _flags(test_database_url) == {"first@example.com": True}
 
         login_oauth_account(client, email="second@example.com")
-        assert client.get(PREFERENCES_PATH).json() == {"mcp_rerank_enabled": False}
-        assert _patch(client, False).json() == {"mcp_rerank_enabled": False}
+        assert client.get(PREFERENCES_PATH).json() == {"mcp_rerank_enabled": False, "rerank_available": False}
+        assert _patch(client, False).json() == {"mcp_rerank_enabled": False, "rerank_available": False}
         assert _flags(test_database_url) == {"first@example.com": True, "second@example.com": False}
-        assert _patch(client, True).json() == {"mcp_rerank_enabled": True}
+        assert _patch(client, True).json() == {"mcp_rerank_enabled": True, "rerank_available": False}
         assert _flags(test_database_url) == {"first@example.com": True, "second@example.com": True}
 
         login_oauth_account(client, email="first@example.com", register=False)
-        assert client.get(PREFERENCES_PATH).json() == {"mcp_rerank_enabled": True}
+        assert client.get(PREFERENCES_PATH).json() == {"mcp_rerank_enabled": True, "rerank_available": False}
 
 
 def test_preferences_endpoints_are_not_mounted_outside_oauth_mode(test_database_url: str) -> None:
@@ -162,7 +162,10 @@ def test_oauth_rerank_requires_global_allow_effective_key_and_account_flag(
         client_id = register_oauth_client(client)
         login_oauth_account(client, email="rerank-gate@example.com")
         tokens = issue_oauth_tokens(client, client_id=client_id, state="state-gate")
-        assert _patch(client, True).status_code == 200
+        updated = _patch(client, True)
+        assert updated.status_code == 200
+        assert updated.json() == {"mcp_rerank_enabled": True, "rerank_available": bool(expected_calls)}
+        assert client.get(PREFERENCES_PATH).json() == updated.json()
         response = _search(client, tokens.access_token)
 
     assert response.status_code == 200, response.text
@@ -206,7 +209,7 @@ def test_account_preference_toggle_takes_effect_immediately_and_stays_per_accoun
 
         login_oauth_account(client, email="second@example.com")
         second_tokens = issue_oauth_tokens(client, client_id=client_id, state="state-second")
-        assert client.get(PREFERENCES_PATH).json() == {"mcp_rerank_enabled": False}
+        assert client.get(PREFERENCES_PATH).json() == {"mcp_rerank_enabled": False, "rerank_available": True}
         second_search = _search(client, second_tokens.access_token)
         assert second_search.json()["result"]["isError"] is False
         assert decision.rerank_calls == 1

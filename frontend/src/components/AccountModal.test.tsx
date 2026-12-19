@@ -145,8 +145,8 @@ describe("cài đặt MCP trong Cài đặt tài khoản", () => {
   // mỗi kết nối cùng ứng dụng thu hồi độc lập qua DELETE, không đụng PATCH /api/auth/me.
   it("đọc và đổi tuỳ chọn Jev, thu hồi độc lập hai kết nối cùng client", async () => {
     const sent = stubSettingsRoutes({
-      "GET /oauth/account/preferences": () => jsonResponse({ mcp_rerank_enabled: false }),
-      "PATCH /oauth/account/preferences": (call) => jsonResponse(call.body),
+      "GET /oauth/account/preferences": () => jsonResponse({ mcp_rerank_enabled: false, rerank_available: true }),
+      "PATCH /oauth/account/preferences": () => jsonResponse({ mcp_rerank_enabled: true, rerank_available: true }),
       "GET /oauth/account/connections": () =>
         jsonResponse({
           connections: [
@@ -196,6 +196,22 @@ describe("cài đặt MCP trong Cài đặt tài khoản", () => {
       "/oauth/account/connections/grant-2",
     ]);
     expect(sent.some((c) => c.url === "/api/auth/me")).toBe(false);
+  });
+
+  it("Jev không khả dụng: vẫn cho rút lựa chọn đã lưu nhưng không cho bật lại", async () => {
+    stubSettingsRoutes({
+      "GET /oauth/account/preferences": () => jsonResponse({ mcp_rerank_enabled: true, rerank_available: false }),
+      "PATCH /oauth/account/preferences": () => jsonResponse({ mcp_rerank_enabled: false, rerank_available: false }),
+      "GET /oauth/account/connections": () => jsonResponse({ connections: [] }),
+    });
+    openSettings();
+    const toggle = (await screen.findByRole("switch")) as HTMLInputElement;
+    expect(screen.getByText(/Máy chủ hiện không hỗ trợ xếp lại bằng Jev/)).toBeTruthy();
+    expect(toggle.checked).toBe(true);
+    fireEvent.click(toggle);
+    await waitFor(() => expect(toggle.disabled).toBe(true));
+    expect(toggle.checked).toBe(false);
+    expect(screen.getByText("Chưa có kết nối OAuth MCP nào.")).toBeTruthy();
   });
 
   it("OAuth tắt (404) thì ẩn toàn bộ cài đặt MCP và không gọi danh sách kết nối", async () => {

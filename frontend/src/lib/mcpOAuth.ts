@@ -10,6 +10,7 @@ export interface ConsentInfo {
 
 export interface McpPreferences {
   mcp_rerank_enabled: boolean;
+  rerank_available: boolean;
 }
 
 export interface OAuthConnection {
@@ -52,27 +53,11 @@ export const decideConsent = (requestId: string, csrfNonce: string, decision: Co
     decision,
   });
 
-export const fetchMcpPreferences = async (): Promise<McpPreferences> => {
-  const prefs = await request<Partial<McpPreferences> | undefined>(
-    "GET",
-    "/oauth/account/preferences",
-    undefined,
-    "no-store",
-  );
-  return { mcp_rerank_enabled: prefs?.mcp_rerank_enabled === true };
-};
+export const fetchMcpPreferences = () =>
+  request<McpPreferences>("GET", "/oauth/account/preferences", undefined, "no-store");
 
-export const updateMcpPreferences = async (mcp_rerank_enabled: boolean): Promise<McpPreferences> => {
-  const updated = await request<Partial<McpPreferences> | undefined>(
-    "PATCH",
-    "/oauth/account/preferences",
-    { mcp_rerank_enabled },
-  );
-  return {
-    mcp_rerank_enabled:
-      typeof updated?.mcp_rerank_enabled === "boolean" ? updated.mcp_rerank_enabled : mcp_rerank_enabled,
-  };
-};
+export const updateMcpPreferences = (mcp_rerank_enabled: boolean) =>
+  request<McpPreferences>("PATCH", "/oauth/account/preferences", { mcp_rerank_enabled });
 
 export const fetchOAuthConnections = async (): Promise<OAuthConnection[]> => {
   const payload = await request<{ connections?: OAuthConnection[] } | undefined>(
