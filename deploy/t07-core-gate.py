@@ -385,17 +385,23 @@ class Harness:
             json_body={"jsonrpc": "2.0", "id": 1, "method": "initialize"},
         )
         check(bad_origin.status == 403, f"Origin lạ phải 403, nhận {bad_origin.status}")
-        bad_host = self.client.request(
-            "POST",
-            "/mcp",
-            headers={
-                **auth_headers,
-                "Content-Type": "application/json",
-                "Host": "evil.example",
-            },
-            json_body={"jsonrpc": "2.0", "id": 1, "method": "initialize"},
-        )
-        check(bad_host.status == 403, f"Host lạ phải 403, nhận {bad_host.status}")
+        wrong_port = self.client.port + 1 if self.client.port < 65535 else self.client.port - 1
+        for rejected_host, label in (
+            ("evil.example", "Host lạ"),
+            (f"{self.client.host}:{wrong_port}", "Host sai cổng"),
+            (self.client.host, "Host thiếu cổng"),
+        ):
+            rejected = self.client.request(
+                "POST",
+                "/mcp",
+                headers={
+                    **auth_headers,
+                    "Content-Type": "application/json",
+                    "Host": rejected_host,
+                },
+                json_body={"jsonrpc": "2.0", "id": 1, "method": "initialize"},
+            )
+            check(rejected.status == 403, f"{label} ({rejected_host}) phải 403, nhận {rejected.status}")
 
         initialized = self.mcp.initialize()
         check(initialized.status == 200, f"initialize HTTP {initialized.status}")
