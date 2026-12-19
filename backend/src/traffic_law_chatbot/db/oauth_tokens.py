@@ -19,6 +19,7 @@ from traffic_law_chatbot.oauth.tokens import (
 )
 
 _GRANT_COLUMNS = "id, account_id, client_id, resource, scope, expires_at, revoked_at"
+OAUTH_LAST_USED_UPDATE_INTERVAL = timedelta(minutes=1)
 
 
 class OAuthTokenRepository:
@@ -305,7 +306,7 @@ class OAuthTokenRepository:
                 return None
             if required_scope not in str(row["scope"]).split():
                 raise OAuthAccessInsufficientScope
-            cutoff = now - timedelta(minutes=1)
+            cutoff = now - OAUTH_LAST_USED_UPDATE_INTERVAL
             if row["last_used_at"] is None or row["last_used_at"] <= cutoff:
                 await cur.execute(
                     """

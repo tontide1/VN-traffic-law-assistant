@@ -8,6 +8,9 @@ from datetime import datetime, timedelta
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 
+OAUTH_GRANT_RETENTION = timedelta(days=30)
+OAUTH_GRANT_CLEANUP_BATCH_SIZE = 500
+
 
 class OAuthConnectionNotFound(Exception):
     """Không tìm thấy grant của tài khoản hiện tại."""
@@ -73,10 +76,10 @@ class OAuthGrantRepository:
                 """
                 DELETE FROM oauth_grants WHERE id IN (
                     SELECT id FROM oauth_grants WHERE expires_at <= %s
-                    ORDER BY id LIMIT 500 FOR UPDATE SKIP LOCKED
+                    ORDER BY id LIMIT %s FOR UPDATE SKIP LOCKED
                 )
                 """,
-                (now - timedelta(days=30),),
+                (now - OAUTH_GRANT_RETENTION, OAUTH_GRANT_CLEANUP_BATCH_SIZE),
             )
             return result.rowcount
 
