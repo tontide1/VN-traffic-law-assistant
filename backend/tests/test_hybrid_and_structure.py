@@ -11,6 +11,8 @@ from psycopg_pool import AsyncConnectionPool
 
 from tests.fakes import FakeEmbeddingClient
 from traffic_law_chatbot.db.vector import PgVectorStore, VectorHit
+from traffic_law_chatbot.pipeline.citation_check import check_citations
+from traffic_law_chatbot.pipeline.generator import build_generator_messages
 from traffic_law_chatbot.pipeline.types import LegalAddress
 from traffic_law_chatbot.retrieval.bm25 import Bm25Params
 from traffic_law_chatbot.retrieval.hybrid import hybrid_retrieve
@@ -610,3 +612,85 @@ def test_insertion_is_skipped_when_only_amended_chunk_could_be_evicted(structure
     assert [chunk.chunk_id for chunk in outcome.chunks] == [*pinned, amended]
     assert amendment not in [chunk.chunk_id for chunk in outcome.chunks]
     assert [chunk.n for chunk in outcome.chunks] == list(range(1, 6))
+
+
+def test_structure_pins_deep_repealed_clause_with_footnote_for_generator_and_citation_check(
+    structure_database: str,
+) -> None:
+    doc_id = "55/VBHN-VPQH@2026-03-23"
+    clause_7_id = f"{doc_id}:Điều62.Khoản7"
+    footnote_text = (
+        "36 Khoản này được bãi bỏ theo quy định tại khoản 23 Điều 7 của Luật số 118/2025/QH15 "
+        "sửa đổi, bổ sung một số điều của 10 luật có liên quan đến an ninh, trật tự, "
+        "có hiệu lực kể từ ngày 01 tháng 7 năm 2026."
+    )
+    with psycopg.connect(structure_database) as conn:
+        _insert_document(conn, doc_id, status="in-force", status_note="", loaded=True, index=True)
+        for clause in range(1, 7):
+            _insert_chunk(
+                conn,
+                f"{doc_id}:Điều62.Khoản{clause}",
+                doc_id=doc_id,
+                header="Luật 36/2024/QH15\nĐiều 62. Cấp, đổi, cấp lại và thu hồi giấy phép lái xe",
+                body=f"{clause}. Nội dung khoản {clause}.",
+            )
+        conn.execute(
+            """
+            INSERT INTO chunks (chunk_id, provision_id, doc_id, kind, part, header, body, text,
+                                footnotes, n_tokens, status, embedding)
+            VALUES (%s, %s, %s, 'clause', NULL, %s, '7. (được bãi bỏ)', %s, %s::jsonb, 12,
+                    'con_hieu_luc', %s::vector)
+            """,
+            (
+                clause_7_id,
+                clause_7_id,
+                doc_id,
+                "Luật 36/2024/QH15\nĐiều 62. Cấp, đổi, cấp lại và thu hồi giấy phép lái xe",
+                "Luật 36/2024/QH15\nĐiều 62. Cấp, đổi, cấp lại và thu hồi giấy phép lái xe\n7. (được bãi bỏ)",
+                f'[{{"anchor": "Khoản 7", "text": "{footnote_text}"}}]',
+                _vector([0.0]),
+            ),
+        )
+        conn.execute(
+            """
+            INSERT INTO repeal_spans (chunk_id, provision_id, span, kind)
+            VALUES (%s, %s, '', 'stub')
+            """,
+            (clause_7_id, clause_7_id),
+        )
+
+    outcome = _structure(
+        structure_database,
+        [],
+        (
+            LegalAddress(
+                raw="khoản 7 Điều 62 Luật 36/2024/QH15",
+                resolved_doc_ids=(doc_id,),
+                dieu="Điều62",
+                khoan="Khoản7",
+            ),
+        ),
+    )
+
+    assert [chunk.chunk_id for chunk in outcome.chunks] == [clause_7_id]
+    assert clause_7_id in outcome.allowed_repealed_chunk_ids
+    chunk = outcome.chunks[0]
+    assert chunk.hieu_luc == "bi_bai_bo"
+    assert any("118/2025/QH15" in note and "khoản 23 Điều 7" in note for note in chunk.ghi_chu)
+
+    messages = build_generator_messages("Văn bản nào bãi bỏ khoản 7 Điều 62 Luật 36/2024/QH15?", outcome.chunks)
+    assert "118/2025/QH15" in messages[1].content
+    assert "khoản 23 Điều 7" in messages[1].content
+
+    answer = (
+        "Kết luận: Khoản 7 Điều 62 bị bãi bỏ theo khoản 23 Điều 7 Luật số 118/2025/QH15 "
+        "sửa đổi, bổ sung một số điều của 10 luật, có hiệu lực từ ngày 01 tháng 7 năm 2026 [1]."
+    )
+    checked = check_citations(
+        answer,
+        outcome.chunks,
+        allowed_repealed_chunk_ids=outcome.allowed_repealed_chunk_ids,
+    )
+    assert checked.status == "answer"
+    assert checked.hard_errors == ()
+    assert checked.soft_errors == ()

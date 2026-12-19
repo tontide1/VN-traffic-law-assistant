@@ -27,6 +27,7 @@ from traffic_law_chatbot.db.mcp_documents import (
     McpDocumentHeader,
     McpDocumentRepository,
     McpProvision,
+    ProvisionFootnote,
 )
 from traffic_law_chatbot.mcp.envelope import READ_ONLY_TOOL_ANNOTATIONS, build_tool_result, tool_description
 from traffic_law_chatbot.mcp.execution import (
@@ -36,6 +37,7 @@ from traffic_law_chatbot.mcp.execution import (
     request_from_context,
 )
 from traffic_law_chatbot.retrieval.address import format_address
+from traffic_law_chatbot.retrieval.footnotes import format_footnote_note
 from traffic_law_chatbot.retrieval.text import fold_vietnamese
 
 TOOL_NAME = "get_document"
@@ -83,6 +85,7 @@ class _PageItem:
     start: int
     end: int
     notes: tuple[str, ...]
+    footnotes: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -231,6 +234,18 @@ def _provision_notes(future_rows: list[FutureEffectivityNote], today: date) -> d
     return {key: tuple(values) for key, values in notes.items()}
 
 
+def _provision_footnotes(footnote_rows: list[ProvisionFootnote]) -> dict[str, tuple[str, ...]]:
+    notes: dict[str, list[str]] = {}
+    for footnote in footnote_rows:
+        line = format_footnote_note(text=footnote.text, anchor=footnote.anchor)
+        if not line:
+            continue
+        bucket = notes.setdefault(footnote.provision_id, [])
+        if line not in bucket:
+            bucket.append(line)
+    return {key: tuple(values) for key, values in notes.items()}
+
+
 def _collect_warnings(
     *,
     query: GetDocumentQuery,
@@ -288,7 +303,7 @@ def _item_payload(item: _PageItem) -> dict[str, object]:
         "text_length": len(text),
         "text_total_chars": len(item.row.text),
         "truncated": item.start > 0 or item.end < len(item.row.text),
-        "ghi_chu": list(item.notes),
+        "ghi_chu": list(dict.fromkeys([*item.notes, *item.footnotes])),
     }
 
 
@@ -439,6 +454,8 @@ def _render_content(
         lines.append(row.text[item.start : item.end])
         for note in item.notes:
             lines.append(f"  Ghi chú hiệu lực: {note}")
+        for note in item.footnotes:
+            lines.append(f"  {note}")
     if next_cursor is not None:
         lines.append(f"Tiếp theo: next_offset={next_offset}; next_cursor={next_cursor}")
     else:
@@ -471,6 +488,7 @@ def _select_page(
     start_index: int,
     initial_char_offset: int,
     notes_by_provision: dict[str, tuple[str, ...]],
+    footnotes_by_provision: dict[str, tuple[str, ...]],
     today: date,
 ) -> tuple[list[_PageItem], _NextState]:
     selected: list[_PageItem] = []
@@ -507,7 +525,10 @@ def _select_page(
             continue
         row_index = start_index + relative
         notes = notes_by_provision.get(row.id or "", ())
-        full_item = _PageItem(row_index=row_index, row=row, start=start_char, end=len(row.text), notes=notes)
+        footnotes = footnotes_by_provision.get(row.id or "", ())
+        full_item = _PageItem(
+            row_index=row_index, row=row, start=start_char, end=len(row.text), notes=notes, footnotes=footnotes
+        )
         _, outcome = build([*selected, full_item])
         if _fits(outcome):
             selected = [*selected, full_item]
@@ -519,7 +540,9 @@ def _select_page(
         best: int | None = None
         while low <= high:
             mid = (low + high) // 2
-            item = _PageItem(row_index=row_index, row=row, start=start_char, end=start_char + mid, notes=notes)
+            item = _PageItem(
+                row_index=row_index, row=row, start=start_char, end=start_char + mid, notes=notes, footnotes=footnotes
+            )
             _, candidate_outcome = build([*selected, item])
             if _fits(candidate_outcome):
                 best = mid
@@ -527,7 +550,9 @@ def _select_page(
             else:
                 high = mid - 1
         if best is not None:
-            item = _PageItem(row_index=row_index, row=row, start=start_char, end=start_char + best, notes=notes)
+            item = _PageItem(
+                row_index=row_index, row=row, start=start_char, end=start_char + best, notes=notes, footnotes=footnotes
+            )
             selected = [*selected, item]
         break
 
@@ -610,7 +635,9 @@ async def _get_document(
 
     provision_ids = [row.id for row in rows if row.id]
     future_rows = await repository.future_effectivity(provision_ids)
+    footnote_rows = await repository.footnotes(provision_ids)
     notes_by_provision = _provision_notes(future_rows, today)
+    footnotes_by_provision = _provision_footnotes(footnote_rows)
     selected, next_state = _select_page(
         settings=settings,
         query=query,
@@ -620,6 +647,7 @@ async def _get_document(
         start_index=start_index,
         initial_char_offset=initial_char_offset,
         notes_by_provision=notes_by_provision,
+        footnotes_by_provision=footnotes_by_provision,
         today=today,
     )
     return _outcome(

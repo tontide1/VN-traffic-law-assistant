@@ -147,13 +147,19 @@ toàn** với `deploy/dev-stack.sh`: project Docker, volume, mạng và tệp en
 | `api` | build `backend/` | FastAPI + SSE, một process uvicorn (ADR-0009) | `GET /healthz` = 200 (có DB) |
 | `web-chat` | build `frontend/` target `chat` | SPA chat (`/`) | `GET /index.html` |
 | `web-admin` | build `frontend/` target `admin` | SPA quản trị (nginx ngoài bỏ tiền tố `/admin/`) | `GET /index.html` |
-| `nginx` | `nginx:1.29-alpine` | ingress: `/`, `/admin/`, `/api/`, `/mcp`, `/healthz` | `GET /nginx-health` |
+| `nginx` | `nginx:1.29-alpine` | ingress: `/`, `/admin/`, `/api/`, `/mcp`, `/oauth/`, `/.well-known/`, `/healthz`; `/mcp-consent` → Chat SPA | `GET /nginx-health` |
 
 Chỉ `nginx` publish cổng, mặc định `127.0.0.1:${NGINX_PORT}`. PostgreSQL/API/embedding/web không
 lộ cổng ra host nên bề mặt tấn công bằng đúng một cổng HTTP. `/mcp` khớp tuyệt đối (không
 307/308), không buffer, ghi đè `X-Real-IP`, DNS động như `/api/` và áp dụng cùng security
-headers. Mặc định `MCP_AUTH_MODE=disabled`; **không** bật `none` khi publish qua nginx —
-`static_token` chỉ dùng cho thử nghiệm TLS cục bộ (T07), production chờ OAuth ở Chặng 2.
+headers. `/oauth/` và `/.well-known/` đi thẳng tới backend (giữ nguyên path/query, `no-store`,
+`Referrer-Policy: no-referrer`, không log query OAuth/Referer nhạy cảm); `/mcp-consent` phục vụ
+Chat SPA qua `web-chat` và cũng không log `request_id`. Mặc định `MCP_AUTH_MODE=disabled`;
+production khi bật **chỉ** dùng `oauth` kèm `MCP_OAUTH_ISSUER` HTTPS và
+`MCP_OAUTH_ALLOW_LOOPBACK_REDIRECTS=false`, scope `mcp:read`. **Không** bật `none` khi publish
+qua nginx — `static_token` chỉ dùng cho thử nghiệm TLS cục bộ (T07). Xem
+[`staging-oauth-runbook.md`](staging-oauth-runbook.md) cho cấu hình OAuth, smoke HTTPS độc lập
+(T13) và checklist người vận hành Claude.ai/ChatGPT (T14/T15).
 
 ## Chuẩn bị
 
@@ -317,6 +323,18 @@ Report (không chứa token/bí mật) nằm ở `.dev-stack/t07/runs/<RUN_ID>/r
 `dns-check.json` và `smoke.log`; script tự dọn project/volume/image riêng khi kết thúc. Đây là
 bằng chứng **cục bộ với TLS tự ký**, không thay thế nghiệm thu domain/TLS công khai hay
 staging thật (vẫn nằm ngoài phạm vi repo).
+
+## Nghiệm thu OAuth qua HTTPS (T13) và checklist staging (T14/T15)
+
+Chặng 2 bổ sung proxy `/oauth/`, `/.well-known/` và route SPA `/mcp-consent` trong
+`deploy/nginx.conf`, wiring `MCP_AUTH_MODE=oauth`, `MCP_OAUTH_ISSUER` (HTTPS origin),
+`MCP_OAUTH_ALLOW_LOOPBACK_REDIRECTS=false` (scope `mcp:read`) trong `deploy/docker-compose.yml`
+và `deploy/.env.example`. Client smoke HTTPS độc lập `deploy/t13-oauth-smoke.py` kiểm từ
+discovery, DCR, đăng nhập, consent, gọi đủ 4 công cụ MCP, refresh token tới thu hồi grant và
+ghi report đã che dữ liệu nhạy cảm. Hướng dẫn chạy, cấu hình production/staging và checklist
+thủ công bắt buộc cho Claude.ai (T14) / ChatGPT (T15) nằm ở
+[`staging-oauth-runbook.md`](staging-oauth-runbook.md). Không chạy staging thật nếu chưa có hạ
+tầng HTTPS/domain và tài khoản thử nghiệm được phép; không suy kết quả host này từ host khác.
 
 ## Vòng đời, dữ liệu và log
 

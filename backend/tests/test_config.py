@@ -88,3 +88,39 @@ def test_mcp_quota_and_concurrency_defaults_match_contract() -> None:
     assert settings.mcp_ip_hourly_quota == 60
     assert settings.mcp_account_daily_quota == 120
     assert 0 < settings.max_concurrent_mcp < settings.max_concurrent_chats
+    assert settings.mcp_oauth_issuer == ""
+    assert settings.mcp_oauth_allow_loopback_redirects is False
+
+
+def test_mcp_oauth_settings_read_env_and_canonicalize_issuer(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MCP_AUTH_MODE", "oauth")
+    monkeypatch.setenv("COOKIE_SECURE", "true")
+    monkeypatch.setenv("MCP_OAUTH_ISSUER", " HTTPS://MCP.Example.TEST:443/ ")
+    monkeypatch.setenv("MCP_OAUTH_ALLOW_LOOPBACK_REDIRECTS", "true")
+    settings = Settings(_env_file=None)
+    assert settings.mcp_auth_mode == "oauth"
+    assert settings.mcp_oauth_issuer == "https://mcp.example.test"
+    assert settings.mcp_oauth_allow_loopback_redirects is True
+    assert Settings(_env_file=None, mcp_oauth_issuer="https://MCP.Example.test:8443/").mcp_oauth_issuer == (
+        "https://mcp.example.test:8443"
+    )
+
+
+@pytest.mark.parametrize(
+    "issuer",
+    [
+        "http://mcp.example.test",
+        "https://mcp.example.test/oauth",
+        "https://mcp.example.test?x=1",
+        "https://mcp.example.test#frag",
+        "https://user:pass@mcp.example.test",
+        "https://mcp.example.test:abc",
+        "https://mcp.example.test:70000",
+        "https://mcp.example.test:",
+        "https://mcp.example.test\\evil",
+        "mcp.example.test",
+    ],
+)
+def test_mcp_oauth_issuer_requires_canonical_https_origin(issuer: str) -> None:
+    with pytest.raises(ValueError):
+        Settings(_env_file=None, mcp_oauth_issuer=issuer)

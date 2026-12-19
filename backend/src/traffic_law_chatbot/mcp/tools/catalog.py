@@ -42,7 +42,12 @@ async def _list_documents(request: Request, status: str | None) -> McpToolOutcom
         for row in rows
     ]
     filter_label = f"bộ lọc trạng thái: {status}" if status else "tất cả trạng thái"
-    lines = [f"Danh mục Kho văn bản ({len(documents)} văn bản, {filter_label}):"]
+    loaded_count = sum(row.loaded for row in rows)
+    metadata_only_count = len(rows) - loaded_count
+    lines = [
+        f"Danh mục Kho văn bản ({len(rows)} văn bản, {filter_label}):",
+        f"{loaded_count} đã nạp nội dung, {metadata_only_count} chỉ có metadata.",
+    ]
     if documents:
         for item in documents:
             note = f" — {item['ghi_chu']}" if item["ghi_chu"] else ""
@@ -51,7 +56,13 @@ async def _list_documents(request: Request, status: str | None) -> McpToolOutcom
     else:
         lines.append("Không có văn bản nào phù hợp.")
     return McpToolOutcome(
-        payload={"documents": documents, "count": len(documents), "status": status},
+        payload={
+            "count": len(rows),
+            "loaded_count": loaded_count,
+            "metadata_only_count": metadata_only_count,
+            "status": status,
+            "documents": documents,
+        },
         content="\n".join(lines),
     )
 
@@ -62,7 +73,8 @@ def register_catalog_tools(server: MCPServer, executor: McpToolExecutor) -> None
         title="Danh mục Kho văn bản",
         description=tool_description(
             "Liệt kê metadata 50 văn bản trong Kho văn bản (doc_id, số hiệu, tên, trạng thái, loaded, ghi chú), "
-            "có thể lọc theo trạng thái; không trả nội dung điều/khoản."
+            "có thể lọc theo trạng thái; không trả nội dung điều/khoản. "
+            "Dùng loaded_count và metadata_only_count để báo số lượng sau lọc, không tự đếm."
         ),
         annotations=READ_ONLY_TOOL_ANNOTATIONS,
     )

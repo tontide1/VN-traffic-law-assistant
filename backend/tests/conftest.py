@@ -30,7 +30,8 @@ from traffic_law_chatbot.security.rate_limit import RateLimiter
 
 APP_TABLES_TRUNCATE = (
     "TRUNCATE feedback, citation_reports, budget_reservations, budget_days, turns, traces, mcp_calls, "
-    "conversations, sessions, accounts RESTART IDENTITY CASCADE"
+    "oauth_tokens, oauth_codes, oauth_consent_requests, oauth_grants, oauth_clients, conversations, sessions, "
+    "accounts RESTART IDENTITY CASCADE"
 )
 
 

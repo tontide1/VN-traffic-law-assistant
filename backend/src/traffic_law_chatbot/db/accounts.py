@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 
 from psycopg.errors import UniqueViolation
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 
+from traffic_law_chatbot.db.oauth_grants import revoke_account_oauth_artifacts
+
 ADMIN_ROLES = frozenset({"admin", "super_admin"})
-_ACCOUNT_COLUMNS = "id, email, password_hash, display_name, role, locked, created_at"
+_ACCOUNT_COLUMNS = "id, email, password_hash, display_name, role, locked, mcp_rerank_enabled, created_at"
 
 
 class EmailExists(Exception):
@@ -29,6 +31,7 @@ class Account:
     display_name: str | None
     role: str
     locked: bool
+    mcp_rerank_enabled: bool
     created_at: datetime
 
     @property
@@ -85,8 +88,61 @@ class AccountRepository:
         return Account(**row) if row else None
 
     async def update_password(self, account_id: int, password_hash: str) -> None:
+        """Chỉ cập nhật hash (dùng cho rehash lúc đăng nhập); không thu hồi OAuth."""
         async with self._pool.connection() as conn, conn.cursor() as cur:
             await cur.execute(
                 "UPDATE accounts SET password_hash = %s, updated_at = now() WHERE id = %s",
                 (password_hash, account_id),
             )
+
+    async def change_password(
+        self,
+        account_id: int,
+        password_hash: str,
+        *,
+        except_session_id: int | None,
+        now: datetime | None = None,
+    ) -> None:
+        """Đổi mật khẩu thật: cập nhật hash, thu hồi phiên khác và quyền OAuth trong một giao dịch."""
+        revoked_at = now or datetime.now(UTC)
+        async with self._pool.connection() as conn, conn.cursor() as cur:
+            await cur.execute("SELECT id FROM accounts WHERE id = %s FOR UPDATE", (account_id,))
+            await cur.execute(
+                "UPDATE accounts SET password_hash = %s, updated_at = now() WHERE id = %s",
+                (password_hash, account_id),
+            )
+            if except_session_id is None:
+                await cur.execute(
+                    "UPDATE sessions SET revoked_at = now() WHERE account_id = %s AND revoked_at IS NULL",
+                    (account_id,),
+                )
+            else:
+                await cur.execute(
+                    """
+                    UPDATE sessions
+                    SET revoked_at = now()
+                    WHERE account_id = %s AND id <> %s AND revoked_at IS NULL
+                    """,
+                    (account_id, except_session_id),
+                )
+            await revoke_account_oauth_artifacts(cur, account_id=account_id, now=revoked_at)
+
+    async def get_mcp_rerank_enabled(self, account_id: int) -> bool:
+        async with self._pool.connection() as conn, conn.cursor() as cur:
+            await cur.execute("SELECT mcp_rerank_enabled FROM accounts WHERE id = %s", (account_id,))
+            row = await cur.fetchone()
+        return bool(row[0]) if row is not None else False
+
+    async def update_mcp_rerank_enabled(self, account_id: int, enabled: bool) -> bool | None:
+        async with self._pool.connection() as conn, conn.cursor() as cur:
+            await cur.execute(
+                """
+                UPDATE accounts
+                SET mcp_rerank_enabled = %s, updated_at = now()
+                WHERE id = %s
+                RETURNING mcp_rerank_enabled
+                """,
+                (enabled, account_id),
+            )
+            row = await cur.fetchone()
+        return bool(row[0]) if row is not None else None

@@ -308,3 +308,19 @@ def test_lookup_returns_amendment_links_and_future_effectivity_by_business_date(
     assert len(rows) == 3
     assert all(row["tool_name"] == "lookup_legal_address" and row["status"] == "ok" for row in rows)
     assert table_count(loaded_corpus, "traces") == 0
+
+
+def test_lookup_preserves_vbhn_footnote_repeal_basis_for_repealed_clause(loaded_corpus: str) -> None:
+    app = make_mcp_app(loaded_corpus, auth_mode="none")
+    with sync_mcp_client(app) as client:
+        _, clause, text = _lookup(client, "Luật 36/2024/QH15 khoản 7 Điều 62")
+
+    assert clause["status"] == "found"
+    assert clause["doc_id"] == DOC_VBHN_55
+    assert clause["dieu_khoan"]["provision_id"] == f"{DOC_VBHN_55}:Điều62.Khoản7"
+    assert clause["hieu_luc"] == "bi_bai_bo"
+    assert clause["bi_bai_bo"]["toan_phan"] is True
+    assert any("118/2025/QH15" in note and "khoản 23 Điều 7" in note for note in clause["ghi_chu"])
+    assert any("118/2025/QH15" in note for note in clause["doan_trich"][0]["ghi_chu"])
+    assert "118/2025/QH15" in text
+    assert "khoản 23 Điều 7" in text

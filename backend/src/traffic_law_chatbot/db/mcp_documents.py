@@ -39,6 +39,13 @@ class FutureEffectivityNote:
     note: str
 
 
+@dataclass(frozen=True, slots=True)
+class ProvisionFootnote:
+    provision_id: str
+    anchor: str | None
+    text: str
+
+
 class McpDocumentRepository:
     """Header văn bản + điều khoản phân trang tại SQL.
 
@@ -137,6 +144,22 @@ class McpDocumentRepository:
             )
             rows = await cur.fetchall()
         return [FutureEffectivityNote(**row) for row in rows]
+
+    async def footnotes(self, provision_ids: Sequence[str]) -> list[ProvisionFootnote]:
+        if not provision_ids:
+            return []
+        async with self._pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+            await cur.execute(
+                """
+                SELECT parent AS provision_id, address AS anchor, text
+                FROM provisions
+                WHERE parent = ANY(%s) AND kind = 'footnote'
+                ORDER BY parent, "order" ASC
+                """,
+                (list(provision_ids),),
+            )
+            rows = await cur.fetchall()
+        return [ProvisionFootnote(**row) for row in rows]
 
     async def _list(self, sql: str, params: tuple[object, ...]) -> list[McpProvision]:
         async with self._pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:

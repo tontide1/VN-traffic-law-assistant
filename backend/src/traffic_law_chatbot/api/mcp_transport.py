@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hmac
 import ipaddress
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from typing import Any
@@ -19,10 +20,22 @@ from starlette.types import Receive, Scope, Send
 
 from traffic_law_chatbot import __version__
 from traffic_law_chatbot.config import Settings
+from traffic_law_chatbot.db.oauth_tokens import OAuthTokenRepository
 from traffic_law_chatbot.mcp.envelope import SCOPE_DESCRIPTION
 from traffic_law_chatbot.mcp.execution import McpToolExecutor
 from traffic_law_chatbot.mcp.tools import register_tools
+from traffic_law_chatbot.oauth.consent import hash_oauth_secret
+from traffic_law_chatbot.oauth.metadata import (
+    MCP_OAUTH_SCOPE,
+    oauth_insufficient_scope_header,
+    oauth_www_authenticate_header,
+    resource_url,
+)
+from traffic_law_chatbot.oauth.tokens import OAuthAccessInsufficientScope
+from traffic_law_chatbot.security.clock import Clock
 from traffic_law_chatbot.security.origin import normalize_origin
+
+LOGGER = logging.getLogger(__name__)
 
 MCP_PATH = "/mcp"
 MAX_MCP_REQUEST_BODY_BYTES = 1024 * 1024
@@ -224,7 +237,47 @@ def _bearer_token(request: Request) -> str | None:
     return token
 
 
-def _authenticate(request: Request, settings: Settings) -> JSONResponse | None:
+def _oauth_unauthorized(settings: Settings) -> JSONResponse:
+    return JSONResponse(
+        status_code=401,
+        content={"detail": "mcp_chua_xac_thuc"},
+        headers={"WWW-Authenticate": oauth_www_authenticate_header(settings)},
+    )
+
+
+async def _authenticate(
+    request: Request,
+    settings: Settings,
+    *,
+    oauth_tokens: OAuthTokenRepository | None,
+    clock: Clock,
+) -> JSONResponse | None:
+    if settings.mcp_auth_mode == "oauth":
+        provided = _bearer_token(request)
+        if provided is None:
+            return _oauth_unauthorized(settings)
+        if oauth_tokens is None:
+            return JSONResponse(status_code=503, content={"detail": "mcp_xac_thuc_khong_kha_dung"})
+        try:
+            access = await oauth_tokens.verify_access_token(
+                token_hash=hash_oauth_secret(provided),
+                expected_resource=resource_url(settings),
+                required_scope=MCP_OAUTH_SCOPE,
+                now=clock.now(),
+            )
+        except OAuthAccessInsufficientScope:
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "mcp_thieu_quyen"},
+                headers={"WWW-Authenticate": oauth_insufficient_scope_header(settings)},
+            )
+        except Exception:
+            LOGGER.exception("xác minh access token MCP thất bại")
+            return JSONResponse(status_code=503, content={"detail": "mcp_xac_thuc_khong_kha_dung"})
+        if access is None:
+            return _oauth_unauthorized(settings)
+        request.state.mcp_oauth_access = access
+        return None
     if settings.mcp_auth_mode != "static_token":
         return None
     provided = _bearer_token(request)
@@ -300,18 +353,33 @@ async def _handle_with_disconnect_cancellation(
 class McpBoundary:
     """ASGI endpoint `/mcp`: kiểm biên HTTP rồi giao cho SDK xử lý JSON-RPC."""
 
-    def __init__(self, runtime: McpRuntime) -> None:
+    def __init__(
+        self,
+        runtime: McpRuntime,
+        *,
+        settings: Settings,
+        oauth_tokens: OAuthTokenRepository | None,
+        clock: Clock,
+    ) -> None:
         self._runtime = runtime
+        self._settings = settings
+        self._oauth_tokens = oauth_tokens
+        self._clock = clock
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             return
         request = Request(scope, receive)
-        rejection = _preflight(request, self._runtime.settings)
+        rejection = _preflight(request, self._settings)
         if rejection is not None:
             await rejection(scope, receive, send)
             return
-        unauthorized = _authenticate(request, self._runtime.settings)
+        unauthorized = await _authenticate(
+            request,
+            self._settings,
+            oauth_tokens=self._oauth_tokens,
+            clock=self._clock,
+        )
         if unauthorized is not None:
             await unauthorized(scope, receive, send)
             return

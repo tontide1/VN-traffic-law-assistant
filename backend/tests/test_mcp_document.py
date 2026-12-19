@@ -410,3 +410,27 @@ def test_get_document_validates_input_and_wrong_cursor_before_admission(loaded_c
         assert [row["tool_name"] for row in rows] == ["get_document", "get_document"]
         assert [row["status"] for row in rows] == ["ok", "ok"]
         assert table_count(loaded_corpus, "traces") == 0
+
+
+def test_get_document_attaches_vbhn_footnotes_to_article_provisions_without_polluting_warnings(
+    loaded_corpus: str,
+) -> None:
+    app = make_mcp_app(loaded_corpus, auth_mode="none", clock=FakeClock())
+    with sync_mcp_client(app) as client:
+        result = call_tool_sync(
+            client,
+            "get_document",
+            {"doc_id": "55/VBHN-VPQH@2026-03-23", "article": "Điều 62", "limit": 50},
+        )
+    assert result["isError"] is False
+    payload = _assert_within_byte_caps(result)
+    text = text_content(result)
+
+    clause_7 = next(
+        item for item in payload["provisions"] if item["id"] == "55/VBHN-VPQH@2026-03-23:Điều62.Khoản7"
+    )
+    assert all(item["kind"] != "footnote" for item in payload["provisions"])
+    assert any("118/2025/QH15" in note and "khoản 23 Điều 7" in note for note in clause_7["ghi_chu"])
+    assert not any("118/2025/QH15" in warning for warning in payload["warnings"])
+    assert "118/2025/QH15" in text
+    assert "khoản 23 Điều 7" in text

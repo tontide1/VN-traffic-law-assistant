@@ -1,7 +1,7 @@
 """Chính sách Jev rerank 2 tầng và ngân sách mềm cho `search_traffic_law` (ADR-0011).
 
-Bảng quyết định ngoài OAuth: `mcp.allow_rerank AND has_effective_openrouter_key AND
-mcp.default_rerank`; nhánh tài khoản OAuth thuộc T12. Mọi lời gọi đọc `DecisionClient`
+Bảng quyết định: `mcp.allow_rerank AND has_effective_openrouter_key AND
+(oauth_mode ? account.mcp_rerank_enabled : mcp.default_rerank)`. Mọi lời gọi đọc `DecisionClient`
 hiện hành từ `app.state` để đổi khoá OpenRouter lúc chạy có hiệu lực ngay. Trước khi gửi
 Jev, đặt giữ một lần trên `budget_days` theo ngày Việt Nam (bỏ qua nếu breaker mở) và
 quyết toán đúng một lần, kể cả khi bị huỷ/timeout; lỗi/thiếu ngân sách luôn hạ về RRF.
@@ -45,12 +45,25 @@ def has_effective_openrouter_key(decision_client: DecisionClient | None, setting
     return bool(settings.openrouter_api_key.get_secret_value().strip())
 
 
-def rerank_enabled(pipeline: PipelineConfig, settings: Settings, decision_client: DecisionClient | None) -> bool:
-    return (
-        pipeline.mcp.allow_rerank
-        and has_effective_openrouter_key(decision_client, settings)
-        and pipeline.mcp.default_rerank
-    )
+def rerank_available(
+    pipeline: PipelineConfig, settings: Settings, decision_client: DecisionClient | None
+) -> bool:
+    return pipeline.mcp.allow_rerank and has_effective_openrouter_key(decision_client, settings)
+
+
+def rerank_enabled(
+    pipeline: PipelineConfig,
+    settings: Settings,
+    decision_client: DecisionClient | None,
+    *,
+    account_rerank_enabled: bool | None = None,
+) -> bool:
+    if not rerank_available(pipeline, settings, decision_client):
+        return False
+    if settings.mcp_auth_mode == "oauth":
+        # OAuth không kế thừa default_rerank; chỉ cờ bật riêng của tài khoản quyết định.
+        return account_rerank_enabled is True
+    return pipeline.mcp.default_rerank
 
 
 def rerank_circuit_open(decision_client: DecisionClient | None) -> bool:

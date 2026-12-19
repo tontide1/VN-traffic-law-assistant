@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AuthModal, ProfileModal } from "./AccountModal";
+import { AuthModal, ProfileModal, SettingsModal } from "./AccountModal";
 import type { Account } from "../lib/account";
 
 afterEach(() => {
@@ -109,5 +109,186 @@ describe("hồ sơ", () => {
     stubProfile(account);
     render(<ProfileModal account={account} onClose={() => {}} onSaved={() => {}} />);
     expect((screen.getByRole("button", { name: "Lưu" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+interface SentCall {
+  url: string;
+  method: string;
+  body: unknown;
+}
+
+const jsonResponse = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+const stubSettingsRoutes = (routes: Record<string, (call: SentCall) => Response | Promise<Response>>) => {
+  const sent: SentCall[] = [];
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+    const call = {
+      url: String(url),
+      method: init?.method ?? "GET",
+      body: init?.body ? JSON.parse(String(init.body)) : null,
+    };
+    sent.push(call);
+    const handler = routes[`${call.method} ${call.url.split("?")[0]}`];
+    if (!handler) return Promise.resolve(jsonResponse({ detail: "not found" }, 404));
+    return Promise.resolve(handler(call));
+  });
+  return sent;
+};
+
+describe("cài đặt MCP trong Cài đặt tài khoản", () => {
+  const openSettings = () =>
+    render(<SettingsModal account={{ email: "a@b.co", is_admin: false }} onClose={() => {}} onLogout={() => {}} />);
+
+  // Hợp đồng: công tắc đọc/ghi /oauth/account/preferences (kèm cảnh báo OpenRouter) và
+  // mỗi kết nối cùng ứng dụng thu hồi độc lập qua DELETE, không đụng PATCH /api/auth/me.
+  it("đọc và đổi tuỳ chọn Jev, thu hồi độc lập hai kết nối cùng client", async () => {
+    const sent = stubSettingsRoutes({
+      "GET /oauth/account/preferences": () => jsonResponse({ mcp_rerank_enabled: false, rerank_available: true }),
+      "PATCH /oauth/account/preferences": () => jsonResponse({ mcp_rerank_enabled: true, rerank_available: true }),
+      "GET /oauth/account/connections": () =>
+        jsonResponse({
+          connections: [
+            {
+              grant_id: "grant-1",
+              client_name: "Claude",
+              created_at: "2026-12-01T10:00:00Z",
+              expires_at: "2026-12-31T10:00:00Z",
+              last_used_at: null,
+            },
+            {
+              grant_id: "grant-2",
+              client_name: "Claude",
+              created_at: "2026-12-02T10:00:00Z",
+              expires_at: "2027-01-01T10:00:00Z",
+              last_used_at: "2026-12-05T09:30:00Z",
+            },
+          ],
+        }),
+      "DELETE /oauth/account/connections/grant-1": () => new Response(null, { status: 204 }),
+      "DELETE /oauth/account/connections/grant-2": () => new Response(null, { status: 204 }),
+    });
+    openSettings();
+
+    const toggle = (await screen.findByRole("switch")) as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+    expect(
+      screen.getByText(/truy vấn tìm kiếm từ trợ lý AI bên ngoài sẽ được gửi tới OpenRouter/),
+    ).toBeTruthy();
+    await screen.findByText(/Chưa sử dụng/);
+    expect(screen.getAllByText("Claude")).toHaveLength(2);
+    expect(screen.getByText(/05\/12\/2026/)).toBeTruthy();
+
+    fireEvent.click(toggle);
+    await waitFor(() => expect((screen.getByRole("switch") as HTMLInputElement).checked).toBe(true));
+    expect(sent.find((c) => c.method === "PATCH" && c.url === "/oauth/account/preferences")?.body).toEqual({
+      mcp_rerank_enabled: true,
+    });
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Thu hồi" })[0]);
+    await waitFor(() => expect(screen.getAllByText("Claude")).toHaveLength(1));
+    fireEvent.click(screen.getByRole("button", { name: "Thu hồi" }));
+    await waitFor(() => expect(screen.queryByText("Claude")).toBeNull());
+
+    expect(sent.filter((c) => c.method === "DELETE").map((c) => c.url)).toEqual([
+      "/oauth/account/connections/grant-1",
+      "/oauth/account/connections/grant-2",
+    ]);
+    expect(sent.some((c) => c.url === "/api/auth/me")).toBe(false);
+  });
+
+  it("Jev không khả dụng: vẫn cho rút lựa chọn đã lưu nhưng không cho bật lại", async () => {
+    stubSettingsRoutes({
+      "GET /oauth/account/preferences": () => jsonResponse({ mcp_rerank_enabled: true, rerank_available: false }),
+      "PATCH /oauth/account/preferences": () => jsonResponse({ mcp_rerank_enabled: false, rerank_available: false }),
+      "GET /oauth/account/connections": () => jsonResponse({ connections: [] }),
+    });
+    openSettings();
+    const toggle = (await screen.findByRole("switch")) as HTMLInputElement;
+    expect(screen.getByText(/Máy chủ hiện không hỗ trợ xếp lại bằng Jev/)).toBeTruthy();
+    expect(toggle.checked).toBe(true);
+    fireEvent.click(toggle);
+    await waitFor(() => expect(toggle.disabled).toBe(true));
+    expect(toggle.checked).toBe(false);
+    expect(screen.getByText("Chưa có kết nối OAuth MCP nào.")).toBeTruthy();
+  });
+
+  it("OAuth tắt (404) thì ẩn toàn bộ cài đặt MCP và không gọi danh sách kết nối", async () => {
+    const sent = stubSettingsRoutes({
+      "GET /oauth/account/preferences": () => jsonResponse({ detail: "not found" }, 404),
+    });
+    openSettings();
+
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(screen.getByText("Đổi mật khẩu")).toBeTruthy();
+    expect(screen.queryByRole("switch")).toBeNull();
+    expect(screen.queryByText(/Kết nối OAuth MCP/)).toBeNull();
+    expect(sent.some((c) => c.url.startsWith("/oauth/account/connections"))).toBe(false);
+  });
+
+  it("thu hồi bị từ chối thì giữ nguyên kết nối và báo lỗi", async () => {
+    stubSettingsRoutes({
+      "GET /oauth/account/preferences": () => jsonResponse({ mcp_rerank_enabled: false }),
+      "GET /oauth/account/connections": () =>
+        jsonResponse({
+          connections: [
+            {
+              grant_id: "grant-1",
+              client_name: "Claude",
+              created_at: "2026-12-01T10:00:00Z",
+              expires_at: "2026-12-31T10:00:00Z",
+              last_used_at: null,
+            },
+          ],
+        }),
+      "DELETE /oauth/account/connections/grant-1": () =>
+        jsonResponse({ detail: "Không có quyền thu hồi kết nối này" }, 403),
+    });
+    openSettings();
+
+    await screen.findByText("Claude");
+    fireEvent.click(screen.getByRole("button", { name: "Thu hồi" }));
+    expect(await screen.findByText("Không có quyền thu hồi kết nối này")).toBeTruthy();
+    expect(screen.getByText("Claude")).toBeTruthy();
+  });
+
+  // Hợp đồng T11: đổi mật khẩu thu hồi toàn bộ grant OAuth, nên danh sách kết nối MCP trong hộp
+  // Cài đặt phải tải lại ngay sau khi đổi mật khẩu thành công, không giữ kết nối đã bị thu hồi.
+  it("đổi mật khẩu thành công thì tải lại danh sách kết nối MCP", async () => {
+    let connections = [
+      {
+        grant_id: "grant-1",
+        client_name: "Claude",
+        created_at: "2026-12-01T10:00:00Z",
+        expires_at: "2026-12-31T10:00:00Z",
+        last_used_at: null,
+      },
+    ];
+    let connectionReads = 0;
+    const sent = stubSettingsRoutes({
+      "GET /oauth/account/preferences": () => jsonResponse({ mcp_rerank_enabled: false }),
+      "GET /oauth/account/connections": () => {
+        connectionReads += 1;
+        return jsonResponse({ connections });
+      },
+      "POST /api/auth/password": () => {
+        connections = [];
+        return new Response(null, { status: 204 });
+      },
+    });
+    openSettings();
+
+    await screen.findByText("Claude");
+    expect(connectionReads).toBe(1);
+    fireEvent.change(screen.getByLabelText("Mật khẩu hiện tại"), { target: { value: "matkhau1" } });
+    fireEvent.change(screen.getByLabelText(/Mật khẩu mới/), { target: { value: "matkhau2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu mật khẩu mới" }));
+
+    expect(await screen.findByText("Đã đổi mật khẩu.")).toBeTruthy();
+    await waitFor(() => expect(screen.getByText("Chưa có kết nối OAuth MCP nào.")).toBeTruthy());
+    expect(connectionReads).toBe(2);
+    expect(screen.queryByText("Claude")).toBeNull();
+    expect(sent.filter((c) => c.method === "POST" && c.url === "/api/auth/password")).toHaveLength(1);
   });
 });
