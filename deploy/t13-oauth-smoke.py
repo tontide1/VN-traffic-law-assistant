@@ -179,7 +179,7 @@ class Harness:
             "failures": [],
             "passed": False,
         }
-        self._sensitive: set[str] = {self.password}
+        self._sensitive: set[str] = {self.password, self.email}
         self.request_id = ""
         self.csrf_nonce = ""
         self.state = ""
