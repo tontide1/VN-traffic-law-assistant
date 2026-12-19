@@ -130,6 +130,19 @@ $DC logs --no-color nginx | tail -n 200
 # csrf_nonce= hay Referer/callback nhạy cảm.
 ```
 
+Khi có lỗi, đối chiếu mã HTTP trả cho client với `us` (trạng thái upstream) và các mốc
+tính bằng giây: `uct` (kết nối), `uht` (nhận header), `urt` (phản hồi), `rt` (toàn yêu cầu).
+Dấu `-` nghĩa là không có số liệu cho mốc đó.
+
+- Với 502/504 không có `uct`, kiểm tra DNS và kết nối từ nginx đến `api:8000`.
+  Có `uct` nhưng thiếu `uht` thì kiểm tra timeout và log API cùng thời điểm.
+  Có `uht` và `us=5xx` thì kiểm tra phản hồi lỗi từ API.
+- Với 429 tại `POST /oauth/token`, kiểm tra ngưỡng chung 120 yêu cầu/IP trong 60 giây
+  cho đổi code và refresh, kể cả yêu cầu lỗi. Nếu nhiều client cùng bị chặn, kiểm tra
+  ranh giới IP của LB theo `deploy/README.md` trước khi thay đổi ngưỡng.
+- Không hạ mức `crit` trong khối HTTP để chẩn đoán: error log có thể kèm query và Referer.
+  Lỗi tiến trình ngoài HTTP vẫn được ghi từ mức `error`.
+
 ## 4. Checklist người vận hành — Claude.ai (T14) và ChatGPT (T15)
 
 Mỗi host phải được xác minh độc lập bằng tài khoản thử nghiệm được phép; **không** suy từ host
