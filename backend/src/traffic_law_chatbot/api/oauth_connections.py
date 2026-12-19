@@ -10,15 +10,11 @@ from pydantic import BaseModel
 
 from traffic_law_chatbot.api.deps import require_oauth_account
 from traffic_law_chatbot.db.accounts import Account
-from traffic_law_chatbot.db.oauth_grants import (
-    OAuthConnectionForbidden,
-    OAuthConnectionNotFound,
-)
+from traffic_law_chatbot.db.oauth_grants import OAuthConnectionNotFound
 
 OAUTH_CONNECTIONS_PATH = "/oauth/account/connections"
 OAUTH_CONNECTION_BY_ID_PATH = "/oauth/account/connections/{grant_id}"
 CONNECTION_NOT_FOUND_DETAIL = "Không tìm thấy kết nối OAuth"
-CONNECTION_FORBIDDEN_DETAIL = "Không có quyền thu hồi kết nối này"
 
 router = APIRouter(tags=["oauth"])
 
@@ -81,6 +77,4 @@ async def revoke_connection(
         )
     except OAuthConnectionNotFound as exc:
         raise HTTPException(status_code=404, detail=CONNECTION_NOT_FOUND_DETAIL) from exc
-    except OAuthConnectionForbidden as exc:
-        raise HTTPException(status_code=403, detail=CONNECTION_FORBIDDEN_DETAIL) from exc
     return Response(status_code=204)

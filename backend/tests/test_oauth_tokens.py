@@ -126,10 +126,14 @@ def test_code_exchange_issues_hashed_pair_and_oauth_bearer_calls_mcp_tool(
         assert oauth_code_rows(seeded_database)[0]["used_at"] == fake_clock.now()
         assert grant["last_used_at"] == fake_clock.now()
 
+        fake_clock.advance(seconds=59)
         initialized = _mcp_initialize(client, pair.access_token)
         assert initialized.status_code == 200, initialized.text
+        assert oauth_grant_rows(seeded_database)[0]["last_used_at"] == grant["last_used_at"]
+        fake_clock.advance(seconds=1)
         called = oauth_mcp_post(client, pair.access_token, tools_call_body("list_documents", {}))
         assert called.status_code == 200, called.text
+        assert oauth_grant_rows(seeded_database)[0]["last_used_at"] == fake_clock.now()
         result = called.json()["result"]
         assert result["isError"] is False
         assert structured(result)["documents"]
@@ -194,20 +198,24 @@ def test_code_exchange_rejects_bad_verifier_client_callback_resource_scope_expir
         assert oauth_token_rows(test_database_url) == []
 
         reused_flow = issue_authorization_code(client, client_id=client_id, state="state-reuse")
-        exchange_authorization_code(client, reused_flow, client_id=client_id)
-        reused = post_token_form(
-            client,
-            {
-                "grant_type": "authorization_code",
-                "code": reused_flow.code,
-                "redirect_uri": DEFAULT_CLIENT_REDIRECT_URI,
-                "client_id": client_id,
-                "code_verifier": reused_flow.code_verifier,
-                "resource": OAUTH_RESOURCE,
-            },
-        )
+        pair = exchange_authorization_code(client, reused_flow, client_id=client_id)
+        form = {
+            "grant_type": "authorization_code",
+            "code": reused_flow.code,
+            "redirect_uri": DEFAULT_CLIENT_REDIRECT_URI,
+            "client_id": client_id,
+            "code_verifier": reused_flow.code_verifier,
+            "resource": OAUTH_RESOURCE,
+        }
+        invalid = post_token_form(client, {**form, "code_verifier": "Z" * 43})
+        assert invalid.status_code == 400
+        assert _mcp_initialize(client, pair.access_token).status_code == 200
+
+        reused = post_token_form(client, form)
         assert reused.status_code == 400
         assert reused.json()["error"] == "invalid_grant"
+        assert _mcp_initialize(client, pair.access_token).status_code == 401
+        assert oauth_token_rows(test_database_url)[0]["revoked_at"] == fake_clock.now()
         assert len(oauth_token_rows(test_database_url)) == 1
 
 
@@ -367,6 +375,17 @@ def test_refresh_respects_absolute_30_day_grant_and_rejects_scope_expansion(
         assert expired.status_code == 400
         assert expired.json()["error"] == "invalid_grant"
         assert expired.json().get("access_token") is None
+
+        assert client.portal is not None
+        cleanup = app.state.oauth_grant_repository.cleanup_expired
+        fake_clock.advance(days=29)
+        assert client.portal.call(cleanup, fake_clock.now()) == 0
+        assert len(oauth_token_rows(test_database_url)) == 2
+        fake_clock.advance(days=1)
+        assert client.portal.call(cleanup, fake_clock.now()) == 1
+        assert oauth_grant_rows(test_database_url) == []
+        assert oauth_code_rows(test_database_url) == []
+        assert oauth_token_rows(test_database_url) == []
 
 
 def test_concurrent_refresh_detects_replay_and_commits_grant_revocation(
