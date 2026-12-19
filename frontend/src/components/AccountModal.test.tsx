@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthModal, ProfileModal, SettingsModal } from "./AccountModal";
 import type { Account } from "../lib/account";
@@ -214,17 +214,41 @@ describe("cài đặt MCP trong Cài đặt tài khoản", () => {
     expect(screen.getByText("Chưa có kết nối OAuth MCP nào.")).toBeTruthy();
   });
 
-  it("OAuth tắt (404) thì ẩn toàn bộ cài đặt MCP và không gọi danh sách kết nối", async () => {
+  it("OAuth tắt (404) thì ẩn vùng MCP cả khi đang chờ lẫn sau phản hồi, không gọi danh sách kết nối", async () => {
+    let resolvePrefs!: (res: Response) => void;
     const sent = stubSettingsRoutes({
-      "GET /oauth/account/preferences": () => jsonResponse({ detail: "not found" }, 404),
+      "GET /oauth/account/preferences": () =>
+        new Promise<Response>((resolve) => {
+          resolvePrefs = resolve;
+        }),
     });
     openSettings();
 
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(screen.getByText("Đổi mật khẩu")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Cài đặt MCP" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Kết nối MCP" })).toBeNull();
+
+    await act(async () => {
+      resolvePrefs(jsonResponse({ detail: "not found" }, 404));
+    });
+    expect(screen.queryByRole("region", { name: "Cài đặt MCP" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Kết nối MCP" })).toBeNull();
     expect(screen.queryByRole("switch")).toBeNull();
     expect(screen.queryByText(/Kết nối OAuth MCP/)).toBeNull();
     expect(sent.some((c) => c.url.startsWith("/oauth/account/connections"))).toBe(false);
+  });
+
+  it("lỗi tải cài đặt MCP khác 404 vẫn hiện vùng và thông báo lỗi", async () => {
+    stubSettingsRoutes({
+      "GET /oauth/account/preferences": () => jsonResponse({ detail: "Lỗi máy chủ tạm thời" }, 500),
+    });
+    openSettings();
+
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.getByText("Lỗi máy chủ tạm thời")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Cài đặt MCP" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Kết nối MCP" })).toBeTruthy();
   });
 
   it("thu hồi bị từ chối thì giữ nguyên kết nối và báo lỗi", async () => {

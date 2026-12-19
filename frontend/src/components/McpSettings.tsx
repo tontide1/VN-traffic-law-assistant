@@ -14,7 +14,6 @@ import {
 export function McpSettings({ connectionsRefreshKey = 0 }: { connectionsRefreshKey?: number }) {
   const [prefs, setPrefs] = useState<McpPreferences | null>(null);
   const [prefsLoaded, setPrefsLoaded] = useState(false);
-  const [oauthOff, setOauthOff] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [connections, setConnections] = useState<OAuthConnection[] | null>(null);
   const [connectionsOff, setConnectionsOff] = useState(false);
@@ -34,10 +33,7 @@ export function McpSettings({ connectionsRefreshKey = 0 }: { connectionsRefreshK
       })
       .catch((err) => {
         if (!live) return;
-        if (err instanceof ApiError && err.status === 404) {
-          setOauthOff(true);
-          return;
-        }
+        if (err instanceof ApiError && err.status === 404) return;
         setLoadError(apiErrorMessage(err, "Không tải được cài đặt MCP."));
       });
     return () => {
@@ -99,7 +95,7 @@ export function McpSettings({ connectionsRefreshKey = 0 }: { connectionsRefreshK
     }
   };
 
-  if (oauthOff) return null;
+  if (!prefs && !loadError) return null;
 
   return (
     <section aria-label="Cài đặt MCP" className="flex flex-col gap-3 border-t border-line pt-4">
