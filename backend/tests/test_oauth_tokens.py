@@ -62,6 +62,25 @@ def _mcp_initialize(client: TestClient, access_token: str | None) -> httpx.Respo
     return client.post("/mcp", headers=oauth_mcp_headers(access_token), json=INITIALIZE_BODY)
 
 
+def test_token_limit_is_shared_by_grant_types_per_ip_and_expires(
+    test_database_url: str,
+    fake_clock: FakeClock,
+) -> None:
+    app = make_oauth_app(test_database_url, clock=fake_clock)
+    with oauth_http_client(app) as client:
+        for _ in range(120):
+            assert client.post("/oauth/token", data={"grant_type": "authorization_code"}).status_code == 400
+        refresh = {"grant_type": "refresh_token"}
+        limited = client.post("/oauth/token", data=refresh)
+        assert limited.status_code == 429
+        assert limited.json()["error"] == "rate_limited"
+        assert "no-store" in limited.headers["cache-control"]
+        other = client.post("/oauth/token", data=refresh, headers={"X-Real-IP": "203.0.113.50"})
+        assert other.status_code == 400
+        fake_clock.advance(seconds=61)
+        assert client.post("/oauth/token", data=refresh).status_code == 400
+
+
 def test_code_exchange_issues_hashed_pair_and_oauth_bearer_calls_mcp_tool(
     seeded_database: str,
     fake_clock: FakeClock,

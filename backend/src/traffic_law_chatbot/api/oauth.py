@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import secrets
+from datetime import timedelta
 from typing import Annotated
 from urllib.parse import urlencode
 
@@ -87,6 +88,8 @@ CONSENT_DECISION_EXPIRED_DETAIL = "Yêu cầu đã hết hạn hoặc đã đư�
 CONSENT_FORBIDDEN_DETAIL = "Không thể tiếp tục yêu cầu uỷ quyền này"
 OAUTH_AUTHORIZE_IP_LIMIT = 30
 OAUTH_AUTHORIZE_IP_WINDOW = OAUTH_CONSENT_TTL
+OAUTH_TOKEN_IP_LIMIT = 120
+OAUTH_TOKEN_IP_WINDOW = timedelta(minutes=1)
 
 router = APIRouter(tags=["oauth"])
 
@@ -411,8 +414,14 @@ def _require_token_param(params: dict[str, str], name: str) -> str:
 
 
 @router.post(OAUTH_TOKEN_PATH, include_in_schema=False)
-async def token_endpoint(request: Request) -> JSONResponse:
+async def token_endpoint(
+    request: Request,
+    ip_hash: Annotated[str, Depends(get_client_ip_hash)],
+) -> JSONResponse:
     state = request.app.state
+    limiter: RateLimiter = state.rate_limiter
+    if limiter.reserve(f"oauth-token-ip:{ip_hash}", OAUTH_TOKEN_IP_LIMIT, OAUTH_TOKEN_IP_WINDOW) is None:
+        return _error(429, "rate_limited", "Quá nhiều yêu cầu cấp token, thử lại sau.")
     settings = state.settings
     content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
     if content_type != "application/x-www-form-urlencoded":
