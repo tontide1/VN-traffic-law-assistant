@@ -15,6 +15,21 @@ Không ghi bí mật, khoá API, nội dung `.env`.
 
 ---
 
+## Phiên 2026-12-19 — Kiểm chứng cuối và review độc lập trước PR (Chặng 2 Remote MCP OAuth)
+
+- **Phạm vi**: Thực hiện kiểm chứng toàn diện (A) và review độc lập 5 mảng trên diff `4788c5f...807391c` (B) cho nhánh `integration/mcp-oauth` (`HEAD=807391c`, base `master=4788c5f`). Không sửa code nguồn, không commit/push/PR/merge, không thay đổi staging hay `corpus_v2/`. Báo cáo đầy đủ đặt tại `~/.herdr-orch/VN-traffic-law-assistant/task-mcp-preflight/agy.md`; đã cập nhật ticket cục bộ `.scratch/remote-mcp-server/issues/14-claude-staging.md` (`Status: resolved`) và thêm mục này để `pi` rà soát trước khi commit.
+- **Kiểm chứng tự chạy (19/12/2026 UTC+7, đã che bí mật)**:
+  - Backend: `cd backend && uv run ruff check` sạch; `TEST_DATABASE_URL=postgresql://<redacted>@127.0.0.1:5446/traffic_law_test_agy_preflight_20261219 uv run pytest -ra --tb=short` trên container PostgreSQL/`pgvector` thật (`vn-tl-mcp-t06-postgres-1`, `pgvector/pgvector:0.8.7-pg17`) → **574 passed, 1 warning** (0 failed, 0 skipped; đã xác nhận chạy và đạt `test_migrations.py` 10/10 gồm 0009–0012 round-trip, `test_api_contract.py` 3/3, `test_chat_sse.py` 37/37, `test_mcp_transport.py` 17/17, `test_docs_adr.py` 3/3 và 7 tệp `test_oauth_*.py` 79/79; DB test đã được fixture drop sạch sau phiên).
+  - Frontend: `cd frontend && bun run test && bun run build` → **22 tệp / 128 passed**, `tsc --noEmit` + build Chat và Admin sạch.
+  - Toàn vẹn corpus: `cd corpus_v2 && sha256sum -c MANIFEST.sha256` → **86/86 OK**.
+  - Diff hygiene: `git diff --check 4788c5f...807391c` → sạch (exit 0).
+- **Bằng chứng staging bàn giao (không do phiên này tự chạy live)**:
+  - T14 (Claude.ai, `.scratch/remote-mcp-server/issues/14-claude-staging.md`, `resolved`): người vận hành và `pi` xác nhận qua `staging.vntrafficlawbot.app` ngày 19/12/2026 UTC+7: discovery 200, DCR 201, đăng nhập/consent `mcp:read`, đủ 4 công cụ qua `mcp_calls`, sau `e8c4efc` đúng chú thích 36, sau `807391c` đúng 38/12; refresh tự nhiên 01:58:16 + `list_documents` 01:58:18 ok; thu hồi 2 grant Claude 02:00:29–02:00:32 → MCP 401, refresh 400, UI đòi xác thực lại; cấp grant mới 02:02:39 / token 02:02:41 → `search_traffic_law` và 2 `get_document` ok, token cũ vẫn bị thu hồi, ChatGPT không bị ảnh hưởng.
+  - T15 (ChatGPT, `.scratch/remote-mcp-server/issues/15-chatgpt-staging.md`, đã `resolved` từ trước): hoàn tất đủ 10 bước trên `staging.vntrafficlawbot.app` ngày 19/12/2026 UTC+7.
+- **Kết quả review độc lập 5 mảng**: **Verdict `pass-with-findings` — 0 blocker trước C**, 7 finding tùy chọn (3 medium: `POST /oauth/token` chưa có rate limit IP ở tầng app, `McpSettings` chưa báo khi `mcp.allow_rerank=false` ở `pipeline.toml`, lưu ý vận hành `error_log crit` của Nginx; 4 low: không thu hồi grant khi replay authorization code, tối ưu nhỏ ở quản lý/dọn bảng OAuth và ghi `last_used_at`, UI polish ở `ConsentPage`/`SettingsModal`, chi tiết nhỏ `Host $host` non-443 và `self.email` trong `_sensitive` của `t13-oauth-smoke.py`).
+- **Chưa kiểm / giới hạn & bước tiếp theo**: Phiên này không thăm dò hệ thống staging live, không chạy lại `deploy/t13-oauth-smoke.py` hay `docker compose up`/`nginx -t`. Tiếp theo: `pi` rà soát mục này và `agy.md`, commit cập nhật `HANDOFF.md` nếu đạt, sau đó có thể chuyển sang chặng C (push nhánh, mở PR `integration/mcp-oauth` → `master` theo chỉ đạo người dùng).
+- **Trạng thái git**: nhánh `integration/mcp-oauth` tại `807391c` (merge-base `master` = `4788c5f`); chỉ còn thay đổi chưa commit tại `HANDOFF.md` (cùng ticket gitignored `.scratch/remote-mcp-server/issues/14-claude-staging.md`).
+
 ## Phiên 2026-12-19 — MCP OAuth, Claude.ai và chú thích pháp lý
 
 - `integration/mcp-oauth` sạch tại `2c09ecb` trước bàn giao, chưa push/PR. T13: `python3 deploy/t13-oauth-smoke.py` qua HTTPS staging đạt 16/16, 4 công cụ, refresh và thu hồi. Cloudflare loại `X-Accel-Buffering`; T07 kiểm ở Nginx, T13 kiểm JSON. `uv run pytest -q tests/test_chat_sse.py tests/test_api_contract.py tests/test_mcp_transport.py`: 57 đạt.
