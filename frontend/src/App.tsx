@@ -27,7 +27,11 @@ const restore = () => loadHistory().map((c) => ({ ...c, turns: c.turns.map((t) =
 
 export function App() {
   const path = window.location.pathname;
-  if (path === "/mcp-consent" || path === "/mcp-consent/") return <ConsentPage />;
+  const isConsent = path === "/mcp-consent" || path === "/mcp-consent/";
+  useEffect(() => {
+    if (isConsent) applyTheme(initialTheme());
+  }, [isConsent]);
+  if (isConsent) return <ConsentPage />;
   return <ChatApp />;
 }
 

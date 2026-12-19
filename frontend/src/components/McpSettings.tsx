@@ -102,7 +102,7 @@ export function McpSettings({ connectionsRefreshKey = 0 }: { connectionsRefreshK
   if (oauthOff) return null;
 
   return (
-    <section aria-label="Cài đặt MCP" className="flex flex-col gap-3">
+    <section aria-label="Cài đặt MCP" className="flex flex-col gap-3 border-t border-line pt-4">
       <h3 className="font-bold text-ink">Kết nối MCP</h3>
       {loadError && <p role="alert" className="text-[13px] text-err">{loadError}</p>}
 
