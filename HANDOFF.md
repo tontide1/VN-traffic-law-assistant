@@ -15,6 +15,25 @@ Không ghi bí mật, khoá API, nội dung `.env`.
 
 ---
 
+## Phiên 2026-12-21 — Đồng bộ sau PR #12 và dọn dẹp môi trường
+
+- **Đã làm**:
+  - Fast-forward `master` lên `4b3f994` (PR #12 `fix/mcp-oauth-followup` sau PR #11 `cc6233d` `integration/mcp-oauth`), xoá nhánh local `fix/mcp-oauth-followup` đã merge, bỏ thay đổi chỉnh format cục bộ tại `backend/src/traffic_law_chatbot/config.py`.
+  - Xoá 4 container PostgreSQL test cũ `vn-tl-mcp-t0{2,4,5,6}-postgres-1` (cổng `5439`, `5441`, `5445`, `5446`) cùng 4 volume `vn-tl-mcp-t0{2,4,5,6}_pgdata`; giữ nguyên stack `vn-mcp-staging-*` (6 container).
+  - Xác nhận `.env.example` đã khai báo sẵn `EVAL_JUDGE_MODEL=anthropic/claude-sonnet-4.5` (ghi chú thiếu từ mục 2026-12-13 đã cũ), không sửa `.env.example`.
+- **Kiểm chứng trên `master` (`4b3f994`)**:
+  - Corpus: `cd corpus_v2 && sha256sum -c MANIFEST.sha256 --quiet` → **86/86 OK**.
+  - Frontend: `cd frontend && bun run test && bun run build` → **22 tệp / 130 passed**, `tsc --noEmit` + build Chat và Admin sạch.
+  - Embedding service: `cd embedding-service && uv run ruff check && uv run pytest -q` → ruff sạch, **17 passed, 1 deselected** (`model_gate`).
+  - Backend: `cd backend && uv run ruff check` sạch.
+  - CI GitHub-hosted trên `master` (`4b3f994`): [run 50655612355](https://github.com/tontide1/VN-traffic-law-assistant/actions/runs/50655612355) → **completed / success**.
+  - Ticket MCP: `.scratch/remote-mcp-server/issues/01..15` đều `resolved`.
+- **Chưa kiểm / còn lại**:
+  - Chưa chạy `backend` `pytest` local vì `.env` trỏ `127.0.0.1:5433` và hiện không có PostgreSQL dev lắng nghe ở cổng đó (CI đã xanh).
+  - Công việc chính còn lại để khép M4: **P7** (Golden Set / ngưỡng số / chạy `e2e` với provider thật / ablation) và 2 backlog ngoài phạm vi v1 trong `ROADMAP.md`.
+  - Hạ tầng production ngoài repo (TLS/HSTS/CSP, `COOKIE_SECURE`, `SETTINGS_KEY`, `ALLOWED_ORIGINS`) vẫn nằm ở phía triển khai.
+- **Trạng thái git**: `master` tại `4b3f994` khớp `origin/master`; commit cập nhật `HANDOFF.md` này là thay đổi duy nhất.
+
 ## Phiên 2026-12-19 — Kiểm chứng cuối và review độc lập trước PR (Chặng 2 Remote MCP OAuth)
 
 - **Phạm vi**: Thực hiện kiểm chứng toàn diện (A) và review độc lập 5 mảng trên diff `4788c5f...807391c` (B) cho nhánh `integration/mcp-oauth` (`HEAD=807391c`, base `master=4788c5f`). Không sửa code nguồn, không commit/push/PR/merge, không thay đổi staging hay `corpus_v2/`. Báo cáo đầy đủ đặt tại `~/.herdr-orch/VN-traffic-law-assistant/task-mcp-preflight/agy.md`; đã cập nhật ticket cục bộ `.scratch/remote-mcp-server/issues/14-claude-staging.md` (`Status: resolved`) và thêm mục này để `pi` rà soát trước khi commit.
