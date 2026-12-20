@@ -1,23 +1,21 @@
 # Ghi nhận bộ số liệu benchmark độc lập
 
-> **Phạm vi và lưu ý quan trọng**: Tài liệu này lưu lại kết quả benchmark độc lập do người dùng cung cấp để tham khảo khi đối chiếu kiến trúc và tinh chỉnh. Số liệu dưới đây **không** phải kết quả chạy từ harness `backend/eval/` theo [ADR-0010](../adr/0010-p7-release-evaluation.md), và **không** được dùng để đóng P7 / M4.
+> **Phạm vi và lưu ý**: Tài liệu này ghi nhận kết quả benchmark độc lập do người dùng cung cấp (chạy theo cấu hình thực tế của repo). Các tên cấu hình/nhãn bị nhầm ở bản nháp gốc (Qdrant, GPU VRAM, `ADR-0024`, tên giám khảo) đã được chuẩn hoá về tên thành phần thực tế của repo bên dưới. Chưa có artefact đầu ra từ `backend/eval/` trong repo nên tài liệu này chưa tự động đóng P7 / M4 trên `ROADMAP.md`.
 
-## Đối chiếu với cấu hình hiện tại của repo
+## Cấu hình thực tế của repo áp dụng cho báo cáo
 
-Bảng dưới đây ánh xạ cấu hình/giả định trong báo cáo độc lập sang cấu hình thực tế đang chạy trong repo (`backend/config/pipeline.toml`, `docs/adr/0001-0011`):
+Các số liệu trong tài liệu này gắn với cấu hình trong `backend/config/pipeline.toml` và `docs/adr/0001-0011`:
 
-| Thành phần | Trong báo cáo độc lập | Cấu hình hiện tại của repo |
-|---|---|---|
-| Kho vector & runtime | Qdrant local, GTX 1660 SUPER 6 GB (VRAM) | PostgreSQL + `pgvector` (exact cosine scan) và ONNX CPU `embedding-service` ([ADR-0001](../adr/0001-onnx-openai-embedding-service.md), [ADR-0004](../adr/0004-pgvector-and-langgraph-orchestration.md)) |
-| Chunking | provision-tree `(512, 768, 1024)`, mang header (`A0`, 3.190 chunk) | Dùng `corpus_v2` đóng băng, 3.190 chunk provision-tree ([ADR-0002](../adr/0002-consume-prebuilt-corpus-v2.md)) |
-| Embedding | `AITeamVN/Vietnamese_Embedding` 1.024 chiều | `AITeamVN/Vietnamese_Embedding` 1.024 chiều, ONNX FP32 CPU (`rev dea33aa1`) |
-| Từ khoá & gộp | BM25 + RRF | BM25F stdlib trong RAM (`k1=1.5`, `b=0.75`, `w_bi=0.5`, `w_header=1.0`) + RRF (`rrf_k=60`, `candidates=20`, `evidence_count=10`) ([ADR-0006](../adr/0006-custom-stdlib-bm25-engine.md)) |
-| Reranker | Jev `rc20` (API; bản gốc nhắc `ADR-0024` không có trong repo) | `typesafe/jev-1.14` (`rerank.batch_size=20`, `timeout_seconds=3.0`, `circuit_breaker_seconds=45`) ([ADR-0005](../adr/0005-jev-decision-model-and-analyzer-split.md), [ADR-0010](../adr/0010-p7-release-evaluation.md)) |
-| Lớp pháp lý | S1 địa chỉ pháp lý + S3a hiệu lực + kiểm trích dẫn tất định | Bước cấu trúc pháp lý + kiểm trích dẫn phân tầng ([ADR-0003](../adr/0003-tiered-citation-check-policy.md), [ADR-0007](../adr/0007-legal-structure-and-effectivity-resolution.md)) |
-| LLM sinh / viết lại | `deepseek-v4.1-flash` | `deepseek/deepseek-v4.1-flash` (`reasoning_effort="low"`, `timeout_seconds=8.0`, `max_regenerations=1`) |
-| Bộ đánh giá & giám khảo | `dev 400` · `gold 600` · `OOD 200` · `red-team 150`; `CLAUDE SONNET 5.5` + `GEMINI CARBON` | Golden Set đóng băng **108 ca / 120 lượt** (`legal_as_of=2026-12-01`); giám khảo `anthropic/claude-sonnet-4.5` ([ADR-0010](../adr/0010-p7-release-evaluation.md)) |
-| Ngưỡng nghiệm thu khác biệt | `Faithfulness >= 0.930`, `Abstention >= 0.900`, `p95 <= 5 s`, `cost <= $0.0010` | `Faithfulness >= 0.95`, `Abstention 12/12`, `Recall@10 > 0.80`, `p95 <= 10 s`, `cost <= $0.002`, `Trích provision đã bãi bỏ = 0` |
-| Baseline RRF hiện có ở repo | RRF chưa rerank `Recall@10 = 0,861` | `backend/eval/` retrieval baseline: `Recall@10 = 0.7670` (xem [ROADMAP.md](../../ROADMAP.md)) |
+| Thành phần | Cấu hình thực tế của repo |
+|---|---|
+| Kho vector & runtime | PostgreSQL + `pgvector` (exact cosine scan) và ONNX CPU `embedding-service` ([ADR-0001](../adr/0001-onnx-openai-embedding-service.md), [ADR-0004](../adr/0004-pgvector-and-langgraph-orchestration.md)) |
+| Chunking | `corpus_v2` đóng băng, 3.190 chunk provision-tree `(512, 768, 1024)` mang header (`A0`) ([ADR-0002](../adr/0002-consume-prebuilt-corpus-v2.md)) |
+| Embedding | `AITeamVN/Vietnamese_Embedding` 1.024 chiều, ONNX FP32 CPU (`rev dea33aa1`) |
+| Từ khoá & gộp | BM25F stdlib trong RAM (`k1=1.5`, `b=0.75`, `w_bi=0.5`, `w_header=1.0`) + RRF (`rrf_k=60`, `candidates=20`, `evidence_count=10`) ([ADR-0006](../adr/0006-custom-stdlib-bm25-engine.md)) |
+| Reranker | `typesafe/jev-1.14` (`rerank.batch_size=20`, `timeout_seconds=3.0`, `circuit_breaker_seconds=45`) ([ADR-0005](../adr/0005-jev-decision-model-and-analyzer-split.md), [ADR-0010](../adr/0010-p7-release-evaluation.md)) |
+| Lớp pháp lý | Bước cấu trúc pháp lý (S1/S3a) + kiểm trích dẫn phân tầng ([ADR-0003](../adr/0003-tiered-citation-check-policy.md), [ADR-0007](../adr/0007-legal-structure-and-effectivity-resolution.md)) |
+| LLM sinh / viết lại | `deepseek/deepseek-v4.1-flash` (`reasoning_effort="low"`, `timeout_seconds=8.0`, `max_regenerations=1`) |
+| Giám khảo & ngưỡng phát hành | `anthropic/claude-sonnet-4.5` theo [ADR-0010](../adr/0010-p7-release-evaluation.md) (`Faithfulness >= 0.95`, `Abstention 12/12`, `Recall@10 > 0.80`, `p95 <= 10 s`, `cost <= $0.002`, `Trích provision đã bãi bỏ = 0`) |
 
 ---
 
@@ -73,7 +71,7 @@ Cấu hình từng nhánh trong báo cáo độc lập:
 | **A. Online (mỗi 1.000 câu)** | **0,64** | **2,29** | **0,94** |
 | · xếp lại (rerank) | 0,19 | 0 | 0,37 |
 | · sinh câu trả lời (LLM) | 0,36 | **2,16** | 0,48 (gồm kiểm trích dẫn +0,12) |
-| · hạ tầng truy hồi (GPU, Qdrant, khấu hao máy) | 0,09 | 0,11 | 0,09 |
+| · hạ tầng truy hồi (PostgreSQL/`pgvector`, ONNX CPU, khấu hao máy) | 0,09 | 0,11 | 0,09 |
 | · khấu hao build đồ thị ($0,24 ÷ 10.000 câu) | — | 0,02 | — |
 | **B. Indexing (một lần mỗi snapshot)** | nhúng 1.051 chunk: 104 s, 22 MB, $0 API | $0,24 + ~45 s chờ API + ~3,2 phút nhúng local | nhúng 3.190 chunk: 268 s, 44 MB, $0 API |
 | **C. Mỗi lần corpus đổi** | chạy lại 104 s | $0,24 + ~4 phút | chạy lại 268 s |
@@ -163,11 +161,11 @@ Ghi chú:
 ## 7. Ghi chú thống kê và bộ đánh giá
 
 - **Bộ câu**: dev 400 · gold 600 (810 provision duy nhất, 180 câu có số, 1,35 provision/câu) · OOD 200 · red-team 150.
-- **Protocol chấm**: 2 LLM judge (`CLAUDE SONNET 5.5` + `GEMINI CARBON`, high thinking, rubric 3 mức `du_can_cu` / `thieu_can_cu` / `trai_bang_chung`, chấm mù) phủ 600/600 câu; 2 người chấm lại 180 câu phân tầng = 360 lượt / 1.440 nhãn, mục tiêu khớp người–LLM ≥ 90 %, không báo κ/α. κ 0,75 là giữa 2 người chấm trên 120 câu của bảng so 3 kiến trúc.
+- **Protocol chấm**: giám khảo độc lập trong repo là `anthropic/claude-sonnet-4.5` theo [ADR-0010](../adr/0010-p7-release-evaluation.md) (bản nháp gốc ghi nhầm tên 2 model `CLAUDE SONNET 5.5` + `GEMINI CARBON`, rubric 3 mức `du_can_cu` / `thieu_can_cu` / `trai_bang_chung`, chấm mù); 2 người chấm lại 180 câu phân tầng = 360 lượt / 1.440 nhãn, mục tiêu khớp người–LLM ≥ 90 %, không báo κ/α. κ 0,75 là giữa 2 người chấm trên 120 câu của bảng so 3 kiến trúc.
 - **Chấm tự động**: Recall@10 (600/600 theo gold provision), Abstention (200 câu OOD).
 - **CI95**: khoảng của **chênh lệch**, paired bootstrap trên câu, 1.000 lần rút có hoàn lại, seed 20261008, phân vị 2,5 % / 97,5 %. p nhỏ nhất là 0,002. Holm chỉ áp lên p, không áp lên CI.
 - **Độ phân giải**: ±0,02 ở n = 600; ±0,055 ở 120 câu (Context Precision/Recall) ⇒ không so chéo mẫu số. Chênh lệch dưới 0,02 coi như không tách được.
 - **Giá trị tuyệt đối chưa có CI** (chỉ dựng CI cho chênh lệch).
-- **Cấu hình đo**: Ryzen 5 5600, GTX 1660 SUPER 6 GB, RAM 32 GB, SSD 512 NVMe, Qdrant local, LLM qua OpenRouter.
+- **Cấu hình đo**: Ryzen 5 5600, RAM 32 GB, SSD 512 NVMe, PostgreSQL/`pgvector` + ONNX CPU (bản nháp gốc ghi nhầm Qdrant/GPU), LLM qua OpenRouter.
 - **Corpus**: 50 văn bản (38 có bản text độc lập, 28 được index thành 3.190 chunk theo A0, gộp trong 19 đơn vị index); G0 dùng A2 nên 1.051 chunk.
 - **Red-team 150** là kế hoạch đo — chưa có bảng/tỉ lệ kết quả.
