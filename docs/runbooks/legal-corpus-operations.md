@@ -48,6 +48,43 @@ soát lại ba vị trí trên trước khi phát hành.
   - **Sau mốc đóng băng `06/10/2026`:** rà soát định kỳ hiệu lực các văn bản nguồn (mục backlog
     trong `ROADMAP.md`) tối thiểu mỗi quý hoặc khi có văn bản mới.
 
+### 3.1. Tạo sổ theo kỳ
+
+Từ `backend/`, chạy `uv run python -m traffic_law_chatbot.corpus.offline review ../.scratch/legal-review`.
+Công cụ kiểm tra corpus trước khi tạo hai sổ CSV cho ngày hiện tại ở `Asia/Ho_Chi_Minh`:
+
+- `weekly-YYYY-MM-DD.csv`: lấy ngày thứ Hai làm tên kỳ, hạn Chủ nhật, 28 văn bản `index=true`.
+- `monthly-YYYY-MM.csv`: hạn cuối tháng, đủ 50 văn bản, kể cả bản chỉ có metadata. Đối chiếu thêm
+  `provenance/sources.md` và `provenance/effectivity_future.toml`; cuối quý rà thêm khoảng trống độ phủ.
+
+Chạy lại không ghi đè sổ đã có. Dùng `--date 2026-10-07` để tạo kỳ cũ, không dùng ngày kỳ
+thay cho ngày truy cập nguồn. Khi vận hành, lưu ở thư mục bền vững có phân quyền và sao lưu,
+không dùng `.scratch/` làm kho biên bản chính thức. Ví dụ cron chạy hằng ngày để không bỏ lỡ
+đầu tuần hoặc đầu tháng (thay đường dẫn, bảo đảm `uv` có trong PATH; chưa cài tự động):
+
+```cron
+0 8 * * * cd /path/to/repo/backend && uv run python -m traffic_law_chatbot.corpus.offline review /path/to/registers
+```
+
+`issued`, `effective`, `snapshot_status` là dữ liệu tại mốc `frozen_on`, **không phải kết quả tra cứu**.
+Người phụ trách điền `reviewer`, `source_url`, `checked_on`, `observed_status`, bằng chứng `evidence`,
+văn bản liên quan, ngày thay đổi và hướng xử lý. Nếu chưa xác minh được, ghi rõ và để trống phê duyệt.
+Người duyệt ghi `approved_by`, `approved_on` sau đối chiếu. Lọc các dòng quá `due` chưa duyệt để
+đôn đốc; xử lý dấu hiệu khẩn theo mục 4. Không có crawler, gửi thông báo hay cập nhật kho tự động.
+
+### 3.2. Kiểm duyệt bản cắt QCVN 41
+
+Từ `backend/`, chạy `uv run python -m traffic_law_chatbot.corpus.offline qcvn ../.scratch/qcvn-draft`
+với thư mục đầu ra mới. Đọc `report.json` trước khi duyệt `qcvn41.jsonl`. Đối chiếu `doc_id` và
+`start`–`end` (trường `order`, gồm cả hai đầu) với `data/provisions.jsonl`. `text` giữ nguyên dòng
+nguồn, nối bằng xuống dòng, tối đa 1.600 ký tự; `section` và `heading` là ngữ cảnh suy ra, không
+phải địa chỉ trích dẫn đã duyệt. Ranh giới các phần Công báo chỉ áp dụng cho manifest đã ghim.
+
+Trong 3.421 dòng `annex` của Thông tư 51, bỏ ba dòng “Xem tiếp Công báo”. Giữ thêm 878 dòng
+`preamble` ở phần tiếp nối, cần đối chiếu riêng (ví dụ P.118 và Vạch 4.1). Kiểm tra cả hình,
+bảng, số liệu rời và phần sau Hình K.5 vì nguồn không có phần 5. Không coi bản nháp là quy chuẩn
+đầy đủ, không nạp vào chỉ mục hoặc thay đổi tuyên bố độ phủ v1.
+
 ## 4. Sự kiện kích hoạt khẩn
 
 Kích hoạt kiểm tra và xử lý ngay trong ngày làm việc (hoặc ngay lập tức nếu đang có sự cố

@@ -184,5 +184,7 @@ Chạy nhanh trước hoặc song song P1 để khoá rủi ro ngoại vi trư�
 
 ## Nợ kỹ thuật ngoài phạm vi v1 (Backlog)
 
-- [ ] Xây chunker phụ lục để phủ QCVN 41 (`51/2024/TT-BGTVT`, 15.573 node annex — [ADR-0002](docs/adr/0002-consume-prebuilt-corpus-v2.md)).
-- [ ] Kiểm tra định kỳ hiệu lực văn bản nguồn sau mốc đóng băng `06/10/2026`.
+- [x] Cắt thử QCVN 41 ngoại tuyến: 430 chunk từ 3.418 dòng `annex` và 878 dòng `preamble` của `51/2024/TT-BGTVT` (`15.573` là số nút `annex` toàn kho). Kiểm tra ánh xạ nguồn tại `backend/tests/test_corpus_offline.py`.
+- [ ] Kiểm duyệt QCVN 41, bổ sung phần thiếu và đánh giá trước khi tích hợp tìm kiếm ([ADR-0002](docs/adr/0002-consume-prebuilt-corpus-v2.md)).
+- [x] Tạo lịch và sổ rà soát sau `06/10/2026`: xuất thử 28 dòng theo tuần, 50 dòng theo tháng ([runbook §3](docs/runbooks/legal-corpus-operations.md)).
+- [ ] Phân công, kích hoạt lịch và kiểm tra định kỳ hiệu lực văn bản nguồn trên nguồn chính thức.
