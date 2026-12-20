@@ -53,10 +53,37 @@ def test_qcvn_preserves_source_and_separates_signs_and_markings(corpus: CorpusDa
     assert by_start[3270]["item_start"] == 3151 and by_start[3270]["marking_codes"] == ["9.3"]
     assert "9.5.e" in by_start[3630]["marking_codes"]
     assert by_start[3649]["marking_codes"] == []
-    assert "table" in next(c for c in chunks if c["start"] <= 2753 <= c["end"])["review_flags"]
-    assert "encoding" in next(c for c in chunks if c["start"] <= 1413 <= c["end"])["review_flags"]
+    assert all(c["review_status"] == "pending" for c in chunks)
+    slope = next(c for c in chunks if c["start"] <= 1413 <= c["end"])
+    assert "encoding" in slope["review_flags"]
+    assert "30 m < R ≤ 100 m" in slope["review_text"]
+    assert "độ dốc ≥ 3%" in next(c for c in chunks if c["start"] <= 1417 <= c["end"])["review_text"]
+    assert "Ø40 - Ø50" in next(c for c in chunks if c["start"] <= 1607 <= c["end"])["review_text"]
+    assert by_start[2960]["review_text"].count("Hướng xe chạy") == 1
+    assert "Ghi chó" not in by_start[2960]["review_text"]
+    for chunk in chunks:
+        if "encoding" in chunk["review_flags"]:
+            assert not any("\ue000" <= char <= "\uf8ff" or char in "§¬Þ¹�" for char in chunk["review_text"])
+    tables = {t["id"]: t for t in json.loads((tmp_path / "tables.json").read_text())}
+    assert {key for c in chunks for key in c["table_ids"]} == tables.keys() - {"N", "O"}
+    assert "2" in by_start[297]["table_ids"] and "table" in by_start[297]["review_flags"]
+    assert tables["2"]["rows"][0][1:] == ["2", "1,8", "1,25", "1"]
+    assert tables["2"]["rows"][1] == ["Biển chỉ dẫn", "(**)", "2,0", "1,5", "1"]
+    assert "không áp dụng" in tables["2"]["note"]
+    assert ["80", "245"] in tables["G.1"]["rows"]
+    assert tables["K.1"]["rows"][-1] == ["z", "4,19", "53,53", "4,67"]
+    assert [row[0] for row in tables["N"]["rows"]] == [f"CT.{i:02}" for i in range(1, 23)]
+    assert ["O.c", "Đường tỉnh", "ĐT.909", "33", "120", "55", "2,4", "Trắng"] in tables["O"]["rows"]
+    assert tables["O"]["visual_only"] and tables["3"]["visual_only"]
+    assert all(len(row) == len(t["columns"]) for t in tables.values() for row in t["rows"])
     report = json.loads((tmp_path / "report.json").read_text())
     assert set(report["missing_annex_text"]) == {"M", "N", "O", "P"}
+    assert not report["part5"]["verified"]
+    sections = report["annex_sections"]
+    assert [s["pages"] for s in sections if s["id"] == "P.7"] == [[93, 94], [1, 3]]
+    assert [(s["part"], page) for s in sections for page in range(s["pages"][0], s["pages"][1] + 1)] == [
+        (part, page) for part, start, end in [(3, 44, 94), (4, 1, 94), (5, 1, 45)] for page in range(start, end + 1)
+    ]
     sign = by_start[1681]
     assert sign["end"] == 1684 and "Cấm đi ngược chiều" in sign["text"]
     for start, label, part in [(1761, "P.118", 2), (2911, "Vạch 4.1", 3)]:
@@ -64,6 +91,14 @@ def test_qcvn_preserves_source_and_separates_signs_and_markings(corpus: CorpusDa
         assert recovered["source_pdf"].endswith(f"-p{part}.pdf")
         assert recovered["kind"] == "preamble" and label in recovered["text"]
         assert "Ý nghĩa sử dụng" in recovered["text"] or "Để báo hạn chế" in recovered["text"]
+
+
+def test_qcvn_rejects_unverified_supplement(corpus: CorpusDataset, tmp_path: Path) -> None:
+    pdf = tmp_path / "part5.pdf"
+    pdf.write_bytes(b"%PDF-wrong edition")
+    with pytest.raises(ValueError, match="SHA-256"):
+        export_qcvn(corpus, tmp_path, part5=pdf)
+    assert not (tmp_path / "qcvn41.jsonl").exists()
 
 
 def test_register_periods_and_manual_evidence(corpus: CorpusDataset, tmp_path: Path) -> None:

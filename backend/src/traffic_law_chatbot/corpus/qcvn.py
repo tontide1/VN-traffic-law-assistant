@@ -8,29 +8,12 @@ from itertools import pairwise
 from pathlib import Path
 
 from traffic_law_chatbot.corpus.integrity import CorpusDataset
+from traffic_law_chatbot.corpus.qcvn_review import annex_review, font_review, review_tables
 
 DOC_ID = "51/2024/TT-BGTVT"
 MANIFEST = "af5044ed1c11a0e125d26995b02b7bcf7eee8020d699b557cb054c4eaf54bc39"
 # Theo order của bản đóng băng, gồm hai đầu. Phần tiếp trang có cả nội dung gắn nhãn preamble.
 SPANS = ((23, 1754), (1761, 2903), (2910, 4330))
-# Dòng rời trong bảng không mang nhãn; phải cảnh báo cả các đoạn tiếp nối.
-TABLES = (
-    (203, 273),
-    (274, 296),
-    (318, 336),
-    (779, 791),
-    (808, 1071),
-    (1081, 1117),
-    (1152, 1191),
-    (1208, 1220),
-    (1327, 1342),
-    (1448, 1473),
-    (1653, 1669),
-    (2740, 2776),
-    (3728, 3749),
-    (3761, 4034),
-    (4051, 4324),
-)
 SECTION = re.compile(r"^(?:Phụ lục [A-Z]$|PHẦN \d+|CHƯƠNG \d+)")
 HEADING = re.compile(
     r"^(?:Điều \d+\b|47\.\d+\. |[A-FIK]\.\d+(?:\.\d+)*[a-z]?\s|G\.?\d+(?:\.\d+)?\."
@@ -90,7 +73,7 @@ def _split(rows: dict[int, dict], first: int, last: int) -> Iterator[tuple[int, 
         start = stop
 
 
-def _chunks(rows: dict[int, dict], sources: list[str]) -> Iterator[dict]:
+def _chunks(rows: dict[int, dict], sources: list[str], tables: list[dict]) -> Iterator[dict]:
     section = ""
     for pdf, (first, last) in zip(sources[:3], SPANS, strict=True):
         starts = [first]
@@ -128,11 +111,15 @@ def _chunks(rows: dict[int, dict], sources: list[str]) -> Iterator[dict]:
                     flags.append("front_matter")
                 if rows[start]["kind"] == "preamble":
                     flags.append("preamble")
-                if any(a <= end and b >= start for a, b in TABLES):
+                table_ids = [
+                    t["id"] for t in tables if "orders" in t and t["orders"][0] <= end and t["orders"][1] >= start
+                ]
+                if table_ids:
                     flags.append("table")
-                # Ký tự font riêng có thể là dấu so sánh; không tự sửa giá trị pháp lý.
+                review = {}
                 if re.search(r"[\ue000-\uf8ff\ufffd§¬Þ¹]", text):
                     flags.append("encoding")
+                    review = font_review(rows, start, end)
                 if figures or re.search(r"(?m)^(?:[\d ,.]+\n){3}", text):
                     flags.append("visual")
                 yield {
@@ -150,17 +137,21 @@ def _chunks(rows: dict[int, dict], sources: list[str]) -> Iterator[dict]:
                     "sign_codes": signs,
                     "marking_codes": markings,
                     "figure_refs": figures,
+                    "table_ids": table_ids,
                     "review_flags": flags,
+                    "review_status": "pending",
+                    **review,
                     "text": text,
                 }
 
 
-def export_qcvn(corpus: CorpusDataset, output: Path) -> None:
+def export_qcvn(corpus: CorpusDataset, output: Path, *, part5: Path | None = None) -> None:
     if corpus.manifest_sha256 != MANIFEST:
         raise ValueError("Phải rà soát lại ranh giới Công báo khi thay corpus")
     rows = {r["order"]: r for r in corpus.provisions if r["doc_id"] == DOC_ID}
     sources = next(d["sources"] for d in corpus.documents if d["doc_id"] == DOC_ID)
-    chunks = list(_chunks(rows, sources))
+    tables = review_tables(rows, sources)
+    chunks = list(_chunks(rows, sources, tables))
     counts: Counter[str] = Counter()
     for chunk in chunks:
         counts[chunk["kind"]] += chunk["end"] - chunk["start"] + 1
@@ -175,12 +166,18 @@ def export_qcvn(corpus: CorpusDataset, output: Path) -> None:
         "inclusive_ranges": SPANS,
         "excluded_ranges": [(0, 22), (1755, 1760), (2904, 2909), (4331, 4336)],
         "missing_annex_text": ["M", "N", "O", "P"],
+        **annex_review(sources, part5),
+        "tables": len(tables),
+        "font_review_lines": sum(len(c.get("corrections", [])) for c in chunks),
         "review_required": [
-            "Đối chiếu preamble, bảng và hình với PDF; tham chiếu hình không thay thế hình gốc.",
-            "Phụ lục M có trang dạng ảnh sau Hình K.5: PDF phần 3 trang 44-94 và phần 4 trang 1-94.",
-            "Mục lục (order 47) còn N, O, P. Phần 4 chỉ sang Công báo 1367 + 1368; kho không có phần 5.",
+            "Chưa phê duyệt để lập chỉ mục. Đối chiếu preamble, bảng, hình và mọi sửa đổi với PDF.",
+            "M, P chỉ có chỉ dẫn trang; N, O có bảng nháp trong tables.json, không thuộc provisions.",
+            "Công thức (1) ở dòng 2881-2883 bị tách phân số; sửa dấu so sánh không khôi phục công thức.",
+            "Bảng 3 chỉ ghi nhãn; không suy ra biểu tượng, công thức hoặc kích thước từ thứ tự dòng.",
         ],
     }
+    with (output / "tables.json").open("x", encoding="utf-8") as file:
+        print(json.dumps(tables, ensure_ascii=False, indent=2), file=file)
     with (output / "qcvn41.jsonl").open("x", encoding="utf-8") as file:
         for chunk in chunks:
             print(json.dumps(chunk, ensure_ascii=False), file=file)

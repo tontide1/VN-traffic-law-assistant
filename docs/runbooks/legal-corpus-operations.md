@@ -97,10 +97,47 @@ không khớp liên tục trong lớp chữ PDF (`334`, `2964–2965`, `3165`, `
 trang 27–28) có số đo gắn với từng mũi tên. Không thể dùng thứ tự dòng làm thứ tự cột hoặc
 suy ra kích thước. Đây là kiểm tra kỹ thuật, không chứng nhận nội dung.
 
-**Khoảng trống:** mục lục (`order=47`) còn M, N, O, P nhưng không có thân các phụ lục này trong
-phần chữ đã cắt. Mẫu trang PDF cho thấy Phụ lục M ở phần 3 sau Hình K.5 (trang PDF 44–94) và
-phần 4 (1–94), chủ yếu dạng ảnh. Cuối phần 4 chỉ sang Công báo 1367 + 1368. Kho không có phần 5;
-không kết luận nội dung phần đó khi chưa có nguồn.
+#### Bản đọc và bảng đối chiếu
+
+Cả chunk lẫn bảng đều có `review_status=pending`. Công cụ không cập nhật chỉ mục, không tạo
+bản đã phê duyệt. Khi duyệt, dùng `order` và trang PDF (đếm từ 1, khác số in trên Công báo):
+
+- **Font:** 15 chunk có thêm `review_text` và `corrections`. Đối chiếu 6 dòng thay ký tự
+  (`>`, `≤`, `≥`, `Ø`) và 11 dòng bỏ nhãn hình lỗi trùng với chữ đúng bên cạnh
+  (`replacement=null`). Cờ `encoding` vẫn mô tả nguyên văn. Không dùng bản đọc để suy ra
+  công thức (1) tại dòng 2881–2883: tử và mẫu bị tách, phải xem phần 2 trang 93.
+- **Bảng:** tra `table_ids` trong `tables.json`, không đọc dãy số rời như hàng/cột.
+  15 nhóm bảng trong phần chữ liên quan 17 chunk, cộng hai bảng nháp N và O từ ảnh.
+  Mỗi hàng theo thứ tự `columns`; đọc cả `note` nếu có. Bảng 2 có ô cuối “1” dính với
+  ghi chú tại dòng 297; `(**)` không phải hệ số. Bảng 3 chỉ ghi vị trí và nhãn biểu tượng.
+  Với `visual_only`, luôn xem trang gốc. Bảng O tổng hợp 12 mẫu, không thay bản vẽ.
+  Không tự đồng nhất các chỗ khác nhau trong nguồn, ví dụ IE.472 ở Bảng 5 và mục 46.8,
+  hoặc “Chơn Thành” và “Nhơn Thành” trong cùng hàng CT.15 của N.
+
+#### Tra cứu phụ lục dạng ảnh
+
+`missing_annex_text` chỉ phần thiếu **trong provisions**. `annex_sections` định vị 190 trang
+theo mục; nhãn tra cứu không phải nguyên văn. Hai khoảng ghi cùng mã là các phần tiếp nối.
+
+| Phụ lục | Phần và trang PDF | Mức đã khôi phục |
+|---|---|---|
+| M | 3: 44–94; 4: 1–74 | M.1–M.5, chỉ dẫn trang; M.2 tiếp ở W.247 phần 4 |
+| N | 4: 75–76 | Bảng nháp CT.01–CT.22, có ghi chú |
+| O | 4: 77–80 | Mẫu cao tốc, quốc lộ, đường tỉnh, đường huyện; cần xem hình |
+| P | 4: 81–94; 5: 1–45 | P.1–P.26, chỉ dẫn trang; P.7 nối từ phần 4 sang phần 5 |
+
+Phần 5 **ngoài** `corpus_v2`. Trên [trang Công báo của Thông tư 51/2024/TT-BGTVT](https://congbao.chinhphu.vn/van-ban/thong-tu-so-51-2024-tt-bgtvt-43387/53152.htm),
+chọn PDF số **1367 + 1368** ngày 19/12/2024 (tệp 45 trang, đối chiếu ngày 21/12/2026).
+Lưu riêng và chạy từ `backend/`:
+
+```bash
+uv run python -m traffic_law_chatbot.corpus.offline qcvn ../.scratch/qcvn41-source-review \
+  --part5 ../.scratch/qcvn-sources/p5.pdf
+```
+
+`--part5` chỉ kiểm SHA-256 với bản đã xem, không tải mạng hay nhập PDF. Sai băm thì dừng;
+nếu bỏ qua, `part5.verified=false` và `source_pdf=null` ở các mục phần 5. Băm khớp không
+chứng nhận nội dung. M và P vẫn thiếu bản chép thông số/bảng từ hình, không dùng nhãn để trả lời.
 
 #### Đo token trước khi chấp nhận bản cắt
 
@@ -126,7 +163,9 @@ for context in (False, True):
             header = [row['standard'], row['section']]
             if row['start'] != row['item_start']:
                 header.append(row['heading'])
-            text = '\n'.join([*header, row['text']]) if context else row['text']
+            text = row.get('review_text', row['text'])  # Dùng row['text'] để đo nguyên văn.
+            if context:
+                text = '\n'.join([*header, text])
             counts[row['start']] = len(tokenizer.encode_batch([text])[0].ids)
     print('context:', context, 'chunks:', len(counts), 'max:', max(counts.values()),
           'over 512:', [k for k, v in counts.items() if v > 512])
