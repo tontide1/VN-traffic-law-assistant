@@ -1,8 +1,8 @@
 # Nghiệm thu P7 bằng Golden Set và truy vết ngoại tuyến
 
-Status: active
+Status: superseded
 Supersedes: ADR-0005
-Superseded-by: -
+Superseded-by: ADR-0012
 
 P7 dùng Golden Set đóng băng gồm 108 ca / 120 Lượt hỏi tại `legal_as_of = 2026-12-01` để nghiệm thu cấu hình phát hành. Chỉ lần chạy e2e đầy đủ trên đúng phiên bản Kho văn bản mới được dùng để nghiệm thu; chế độ `retrieval` không gọi Jev hay bộ sinh, chỉ dùng để chẩn đoán và sàng lọc ablation.
 

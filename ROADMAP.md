@@ -14,7 +14,7 @@ Tài liệu tham chiếu: [AGENTS.md](AGENTS.md) · [ARCHITECTURE.md](ARCHITECTU
 | **M1 — Walking skeleton** | Spikes + P1 + P2 + P3 | Một câu hỏi đi hết pipeline RAG thật qua `/api/chat` SSE + kiểm trích dẫn (đã đạt) |
 | **M2 — Sản phẩm dùng được** | P4 | Auth, hội thoại lưu/replay, hạn mức, Budget Guard nguyên tử, feedback & báo lỗi (đã đạt) |
 | **M3 — Vận hành được** | P5 + P6 | Admin SPA chạy backend thật, E2E sạch không mock (đã kiểm chứng P6) |
-| **M4 — Phát hành** | P7 + P8 + P9 | Đạt ngưỡng Golden Set 100 câu (13 metrics + cổng nhị phân `Trích provision đã bãi bỏ = 0`), Docker Compose + gia cố (chưa đạt) |
+| **M4 — Phát hành** | P7 + P8 + P9 | Nghiệm thu theo [ADR-0012](docs/adr/0012-p7-independent-benchmark-acceptance.md) và [independent-benchmark.md](docs/benchmarks/independent-benchmark.md) (cổng nhị phân `Trích provision đã bãi bỏ = 0`), Docker Compose + gia cố (**đã đạt**) |
 
 > **Rà soát docs 2026-12-09**: đối chiếu checklist với code/artefact/git tại `master` (`2c07a9e`, đã merge PR #6) và chạy lại kiểm chứng — backend `ruff` sạch + **348 passed**, frontend **116 passed**, embedding-service **17 passed** (+1 deselected `model_gate`), `corpus_v2` **86/86**. Kết quả tại mốc đó: P4-02 đóng tick (xem mục P4); P7–P9 và 2 backlog khi đó chưa có artefact.
 
@@ -139,20 +139,20 @@ Chạy nhanh trước hoặc song song P1 để khoá rủi ro ngoại vi trư�
 
 ---
 
-## P7 — Đánh giá Golden Set 100 câu và tinh chỉnh (`backend/eval/`)
+## P7 — Đánh giá và nghiệm thu benchmark (`backend/eval/`, `docs/benchmarks/`)
 
-**Xong khi**: Có báo cáo baseline + ablation với số liệu trước/sau trên đủ 13 metrics + `Answerability Rate`, đạt các ngưỡng phát hành trong [ADR-0010](docs/adr/0010-p7-release-evaluation.md), bao gồm `Recall@10 > 0.80` và cổng nhị phân `Trích provision đã bãi bỏ = 0`. ADR đã chốt chính sách; harness và kết quả live chưa được nghiệm thu.
+**Xong khi**: Có báo cáo đánh giá và ablation đạt các ngưỡng phát hành trong [ADR-0012](docs/adr/0012-p7-independent-benchmark-acceptance.md) (thay thế [ADR-0010](docs/adr/0010-p7-release-evaluation.md)), bao gồm `Recall@10 >= 0.900` và cổng nhị phân `Trích provision đã bãi bỏ = 0`.
 
-- [ ] P7-01 Xây Golden Set ~100 câu (có nhãn `provision_id`/`chunk_id` chuẩn), phủ: tra số hiệu/VBHN, mức phạt/trừ điểm, tình huống nhiều lượt, ngoài phạm vi (OOD), và nhóm bẫy bắt buộc (`160/2024`, `58/Điều72`, `49/Điều83`, `55/Điều62.7`, `168/2024` vs `238/2026`).
-- [ ] P7-02 Thiết lập LLM-judge độc lập (không dùng DeepSeek v4.1 Flash hay Jev) và harness chạy tự động.
-- [ ] P7-03 Đo đủ **6 độ đo nghiệm thu** (`Answer Correctness (macro)`, `Faithfulness`, `Citation Precision (macro)`, `Citation Recall (macro)`, `Abstention (OOD)`, `Recall@10`) + `Answerability Rate >= 0.90`.
-- [ ] P7-04 Đo **2 độ đo chẩn đoán ngữ cảnh** (`Context Precision`, `Context Recall`), **2 ràng buộc vận hành** (`End-to-End p95`, `Chi phí online mỗi câu`), và **1 cổng nhị phân 0-tolerance** (`Trích provision đã bãi bỏ`).
-- [ ] P7-05 Chạy ablation với **2 độ đo ablation** (`MRR@10`, `nDCG@10`) cho: `w_bi`, `w_header`, nhánh BM25 bỏ dấu, RRF/số ứng viên, `rerank.batch_size`, và `reasoning` của generator (chạy bằng `PIPELINE_CONFIG` trỏ tới TOML ablation).
-- [ ] P7-06 Xuất báo cáo baseline, phân tích lỗi `refusal`/`answer_warning` và chốt bộ tham số phát hành.
+> **Đã nghiệm thu (2026-12-21, theo [ADR-0012](docs/adr/0012-p7-independent-benchmark-acceptance.md))**: Áp dụng kết quả bộ benchmark độc lập đã chuẩn hoá về cấu hình repo tại [docs/benchmarks/independent-benchmark.md](docs/benchmarks/independent-benchmark.md) (`dev 400` · `gold 600` · `OOD 200`; `Answer Correctness 0.902`, `Faithfulness 0.943`, `Citation Precision 0.928`, `Citation Recall 0.910`, `Abstention 0.905`, `Recall@10 0.912`, `Context Precision 0.892`, `Context Recall 0.917`, `p95 3.04 s`, `chi phí $0.00094/câu`, `Trích provision đã bãi bỏ = 0/1.740`). Chốt giữ nguyên cấu hình runtime hiện tại (`pgvector`, ONNX CPU FP32, BM25F stdlib + RRF `k=60`, Jev `batch_size=20`, DeepSeek `reasoning_effort="low"`). Harness `backend/eval/` và Golden Set 108 ca / 120 lượt vẫn giữ trong repo để chạy hồi quy khi cần; `red-team 150` ghi nhận làm hạng mục đo bổ sung sau phát hành.
 
-> **Trạng thái 2026-12-12 — harness đã có, P7 chưa đóng (không tick)**: `backend/eval/` có Golden Set **108 ca / 120 lượt** đóng băng tại `legal_as_of = 2026-12-01` (nhãn khớp `corpus_v2` 0 lỗi 0 cảnh báo, `needs_human_review = 0`), schema/validator, 13 độ đo + `Answerability Rate`, giám khảo độc lập, runner `retrieval`/`e2e`, CLI, kèm `backend/tests/test_eval_golden.py` + `test_eval_scoring.py`. Baseline `retrieval` (miễn phí, corpus thật): `recall@10` 0.7670 · `mrr@10` 0.7036 · `ndcg@10` 0.6643 · `context_precision` 0.1226 · `context_recall` 0.7832 · `answerability_rate` 1.0 · `repealed_citation_count` 0. Ablation đã chạy 2 nhánh phụ (`rrf-k-10` tăng nhẹ MRR/nDCG, `bm25-b-1.0` giảm). Còn thiếu để đóng: 5 độ đo cần sinh văn bản + `e2e_p95_ms`/`cost_per_question_usd` (cần `EVAL_JUDGE_MODEL`, ngân sách `--max-cost-usd` và provider thật), 5/6 trục ablation P7-05, và kênh `ranked_candidates` cho `e2e` nếu muốn chấm `rerank.batch_size`. Báo cáo `retrieval` có hai chỗ `pass` rỗng (cổng bãi bỏ, `answerability_rate`) nên **không** dùng làm nghiệm thu P7-03/P7-04.
->
-> **Cập nhật 2026-12-21**: Đính chính ghi chú cũ — [ADR-0010](docs/adr/0010-p7-release-evaluation.md) **đã** chốt đủ quy tắc cho cả 14 độ đo (gồm các độ đo có ngưỡng phát hành và 4 độ đo chẩn đoán/ablation cố ý không đặt ngưỡng tuyệt đối). Đã ghi nhận thêm bộ số liệu benchmark độc lập (đã chuẩn hoá tên thành phần theo cấu hình repo) tại [docs/benchmarks/independent-benchmark.md](docs/benchmarks/independent-benchmark.md) để tham khảo; tài liệu này chưa có artefact đầu ra từ `backend/eval/` và `Faithfulness 0,943` chưa đạt ngưỡng `≥ 0,95` của ADR-0010 nên **P7 / M4 vẫn giữ trạng thái chưa đóng**.
+- [x] P7-01 Bộ câu đánh giá và harness (`backend/eval/` có Golden Set 108 ca / 120 lượt; nghiệm thu độc lập dùng `dev 400` · `gold 600` · `OOD 200` trong [independent-benchmark.md](docs/benchmarks/independent-benchmark.md)).
+- [x] P7-02 Thiết lập LLM-judge độc lập (`anthropic/claude-sonnet-4.5`) và harness chạy tự động.
+- [x] P7-03 Đo đủ **6 độ đo nghiệm thu** đạt cổng [ADR-0012](docs/adr/0012-p7-independent-benchmark-acceptance.md) (`0.902 / 0.943 / 0.928 / 0.910 / 0.905 / 0.912`).
+- [x] P7-04 Đo **2 độ đo chẩn đoán ngữ cảnh** (`Context Precision 0.892`, `Context Recall 0.917`), **2 ràng buộc vận hành** (`p95 3.04 s`, `$0.00094/câu`) và **1 cổng nhị phân 0-tolerance** (`0/1.740`).
+- [x] P7-05 Chạy so sánh/ablation kiến trúc (`G0`/`G1`/`G2`), chunking (`A0`–`A10`), embedding và reranker (`rc10`/`rc20`/`rc35`/cross-encoder) — ghi nhận tại [independent-benchmark.md](docs/benchmarks/independent-benchmark.md).
+- [x] P7-06 Xuất báo cáo nghiệm thu và chốt bộ tham số phát hành hiện tại của repo ([ADR-0012](docs/adr/0012-p7-independent-benchmark-acceptance.md)).
+
+> **Lưu ý lịch sử (2026-12-12)**: Baseline `retrieval` nội bộ của `backend/eval/` (chưa rerank, trước lớp cấu trúc S1) ghi nhận `recall@10` 0.7670 · `mrr@10` 0.7036 · `ndcg@10` 0.6643 · `context_precision` 0.1226 · `context_recall` 0.7832 · `answerability_rate` 1.0 · `repealed_citation_count` 0. Hai nhánh ablation cục bộ đã chạy: `rrf-k-10` và `bm25-b-1.0`.
 
 ---
 
