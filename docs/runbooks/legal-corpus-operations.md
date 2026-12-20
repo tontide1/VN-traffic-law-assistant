@@ -74,16 +74,66 @@ Người duyệt ghi `approved_by`, `approved_on` sau đối chiếu. Lọc các
 
 ### 3.2. Kiểm duyệt bản cắt QCVN 41
 
-Từ `backend/`, chạy `uv run python -m traffic_law_chatbot.corpus.offline qcvn ../.scratch/qcvn-draft`
-với thư mục đầu ra mới. Đọc `report.json` trước khi duyệt `qcvn41.jsonl`. Đối chiếu `doc_id` và
-`start`–`end` (trường `order`, gồm cả hai đầu) với `data/provisions.jsonl`. `text` giữ nguyên dòng
-nguồn, nối bằng xuống dòng, tối đa 1.600 ký tự; `section` và `heading` là ngữ cảnh suy ra, không
-phải địa chỉ trích dẫn đã duyệt. Ranh giới các phần Công báo chỉ áp dụng cho manifest đã ghim.
+Từ `backend/`, chạy `uv run python -m traffic_law_chatbot.corpus.offline qcvn ../.scratch/qcvn41-review`
+với thư mục đầu ra mới. Đọc `report.json` trước khi duyệt `qcvn41.jsonl`. Không nạp bản nháp vào
+chỉ mục v1. Các ranh giới Công báo và bảng chỉ áp dụng cho manifest đã ghim.
 
-Trong 3.421 dòng `annex` của Thông tư 51, bỏ ba dòng “Xem tiếp Công báo”. Giữ thêm 878 dòng
-`preamble` ở phần tiếp nối, cần đối chiếu riêng (ví dụ P.118 và Vạch 4.1). Kiểm tra cả hình,
-bảng, số liệu rời và phần sau Hình K.5 vì nguồn không có phần 5. Không coi bản nháp là quy chuẩn
-đầy đủ, không nạp vào chỉ mục hoặc thay đổi tuyên bố độ phủ v1.
+- Đối chiếu `doc_id`, `start`–`end` (`order` gồm cả hai đầu) với `data/provisions.jsonl` và
+  `source_pdf` trong kho. `text` giữ nguyên dòng nguồn, nối bằng xuống dòng, tối đa 1.600 ký tự.
+  Bỏ ba dòng “Xem tiếp Công báo” trong 3.421 dòng `annex`; giữ 878 dòng `preamble` tiếp trang.
+- Đọc các đoạn cùng `item_start` theo thứ tự để xem trọn mục, kể cả ngoại lệ. `section`, `heading`,
+  `sign_codes` và `marking_codes` là ngữ cảnh suy ra cho **cả mục**, không phải trích dẫn đã duyệt.
+  Ví dụ B.7, B.7a và B.7b độc lập, nhưng D.1a dùng chung cho R.301a–h. Giữ cả cách viết `9.5.e`.
+- `review_flags` có thể trùng nhau: `front_matter` (bìa, mục lục), `preamble` (tiếp trang),
+  `table` (mất cấu trúc cột), `visual` (tham chiếu hình hoặc dãy số), `encoding` (lỗi font, có thể
+  ảnh hưởng dấu so sánh). `figure_refs` không chứa ảnh. Không suy ra thông số từ dãy số rời hoặc
+  tự sửa ký tự. Không có cờ cũng không có nghĩa là đã được phê duyệt.
+
+**Đối chiếu bản `af5044ed1c11`** bằng `pdftotext -layout` trên từng phần, bỏ dòng đầu trang
+chứa `CÔNG BÁO/Số` và khoảng trắng khi so khớp. Tìm thấy đủ 376 tiêu đề không rỗng; 7 dòng
+không khớp liên tục trong lớp chữ PDF (`334`, `2964–2965`, `3165`, `3228`, `3239`, `3300`)
+đều thuộc bảng hoặc hình. Kiểm tra ảnh trang PDF xác nhận Bảng 3 (phần 1, trang 18) có nhãn
+ở nhiều cột; Hình G.41 (phần 3, trang 9) có chú thích bị lỗi font khi trích; G.73–74 (phần 3,
+trang 27–28) có số đo gắn với từng mũi tên. Không thể dùng thứ tự dòng làm thứ tự cột hoặc
+suy ra kích thước. Đây là kiểm tra kỹ thuật, không chứng nhận nội dung.
+
+**Khoảng trống:** mục lục (`order=47`) còn M, N, O, P nhưng không có thân các phụ lục này trong
+phần chữ đã cắt. Mẫu trang PDF cho thấy Phụ lục M ở phần 3 sau Hình K.5 (trang PDF 44–94) và
+phần 4 (1–94), chủ yếu dạng ảnh. Cuối phần 4 chỉ sang Công báo 1367 + 1368. Kho không có phần 5;
+không kết luận nội dung phần đó khi chưa có nguồn.
+
+#### Đo token trước khi chấp nhận bản cắt
+
+Trần ký tự không thay cho trần token. Từ `embedding-service/`, dùng `tokenizer.json` ONNX đã ghim,
+không cần khởi động model hay gọi mạng. Đo cả `text` nguyên văn và phương án thêm ngữ cảnh cho
+đoạn tiếp nối. Xem lại các mục vượt trần mềm 512, dừng nếu vượt 768 (`corpus_v2/SCHEMA.md` §4).
+
+```bash
+uv run python - /path/to/onnx/tokenizer.json ../.scratch/qcvn41-review/qcvn41.jsonl <<'PY'
+import json, sys
+from pathlib import Path
+from embedding_service.encoder import build_tokenizer
+from embedding_service.model_store import PINNED_SHA256, sha256_file
+
+path = Path(sys.argv[1])
+if sha256_file(path) != PINNED_SHA256['tokenizer.json']:
+    raise SystemExit('Sai tokenizer')
+tokenizer = build_tokenizer(path)
+for context in (False, True):
+    counts = {}
+    with Path(sys.argv[2]).open(encoding='utf-8') as file:
+        for row in map(json.loads, file):
+            header = [row['standard'], row['section']]
+            if row['start'] != row['item_start']:
+                header.append(row['heading'])
+            text = '\n'.join([*header, row['text']]) if context else row['text']
+            counts[row['start']] = len(tokenizer.encode_batch([text])[0].ids)
+    print('context:', context, 'chunks:', len(counts), 'max:', max(counts.values()),
+          'over 512:', [k for k, v in counts.items() if v > 512])
+    if max(counts.values()) > 768:
+        raise SystemExit('Vượt trần token')
+PY
+```
 
 ## 4. Sự kiện kích hoạt khẩn
 

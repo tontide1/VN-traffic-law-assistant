@@ -29,10 +29,39 @@ def test_qcvn_preserves_source_and_separates_signs_and_markings(corpus: CorpusDa
         assert chunk["text"] == "\n".join(source[i]["text"] for i in span)
         assert len(chunk["text"]) <= 1600
     assert orders == [*range(23, 1755), *range(1761, 2904), *range(2910, 4331)]
-    sign = next(c for c in chunks if c["start"] == 1681)
+    by_start = {c["start"]: c for c in chunks}
+    # Kiểm tất cả tiêu đề biển theo dòng nguồn, không chỉ các ví dụ đã từng bị gộp.
+    for row in source:
+        if 1674 <= row["order"] <= 2641 and row["text"].startswith(("B.", "C.", "D.", "E.", "F.")):
+            item = by_start[row["order"]]
+            assert item["heading"] == row["text"] and item["sign_codes"]
+    assert by_start[1255]["sign_codes"] == ["IE.457a", "IE.457b"]
+    assert by_start[1703]["end"] == 1705
+    assert by_start[1706]["end"] == 1709
+    assert by_start[1706]["sign_codes"] == ["P.107a"]
+    assert by_start[1706]["figure_refs"] == ["B.7a"]
+    assert by_start[2136]["sign_codes"] == ["R.122"]
+    assert by_start[2143]["sign_codes"] == [f"R.301{x}" for x in "abcdefgh"]
+    assert by_start[1787]["sign_codes"] == [f"P.124{x}" for x in "abcdef"]
+    assert by_start[1825]["sign_codes"] == ["P.127a"]
+    assert by_start[1830]["sign_codes"] == ["P.127b"]
+    assert by_start[1838]["sign_codes"] == ["DP.127", "DP.127a", "DP.127b", "DP.127c"]
+    assert by_start[2844]["marking_codes"] == ["3.4"]
+    assert by_start[2911]["marking_codes"] == ["4.1"]
+    assert by_start[2923]["marking_codes"] == ["4.1", "4.2"]
+    assert by_start[3116]["marking_codes"] == ["8.3"]
+    assert by_start[3270]["item_start"] == 3151 and by_start[3270]["marking_codes"] == ["9.3"]
+    assert "9.5.e" in by_start[3630]["marking_codes"]
+    assert by_start[3649]["marking_codes"] == []
+    assert "table" in next(c for c in chunks if c["start"] <= 2753 <= c["end"])["review_flags"]
+    assert "encoding" in next(c for c in chunks if c["start"] <= 1413 <= c["end"])["review_flags"]
+    report = json.loads((tmp_path / "report.json").read_text())
+    assert set(report["missing_annex_text"]) == {"M", "N", "O", "P"}
+    sign = by_start[1681]
     assert sign["end"] == 1684 and "Cấm đi ngược chiều" in sign["text"]
-    for start, label in [(1761, "P.118"), (2911, "Vạch 4.1")]:
-        recovered = next(c for c in chunks if c["start"] == start)
+    for start, label, part in [(1761, "P.118", 2), (2911, "Vạch 4.1", 3)]:
+        recovered = by_start[start]
+        assert recovered["source_pdf"].endswith(f"-p{part}.pdf")
         assert recovered["kind"] == "preamble" and label in recovered["text"]
         assert "Ý nghĩa sử dụng" in recovered["text"] or "Để báo hạn chế" in recovered["text"]
 
