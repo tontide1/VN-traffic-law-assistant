@@ -167,9 +167,7 @@ export function SettingsModal({ account, onClose, onLogout }: { account: Account
           {note && <p role="status" className={`text-[13px] ${note.ok ? "text-ok" : "text-err"}`}>{note.text}</p>}
           <button type="submit" disabled={busy} className={primary}>Lưu mật khẩu mới</button>
         </form>
-        <div className="border-t border-line pt-4">
-          <McpSettings connectionsRefreshKey={connectionsRefreshKey} />
-        </div>
+        <McpSettings connectionsRefreshKey={connectionsRefreshKey} />
       </div>
       <div className="px-5 py-4 border-t border-line flex justify-end shrink-0">
         <button type="button" onClick={onLogout} className="h-10 px-5 rounded-xl border-[1.5px] border-line-3 hover:border-brand-400 text-ink text-[14px] font-semibold transition-colors">Đăng xuất</button>

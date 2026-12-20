@@ -338,6 +338,13 @@ tầng HTTPS/domain và tài khoản thử nghiệm được phép; không suy k
 
 ## Vòng đời, dữ liệu và log
 
+- Ở chế độ OAuth, API dọn tối đa 500 grant mỗi giờ, bắt đầu sau vòng dọn đầu tiên
+  (khoảng một phút sau khởi động). Giữ grant thêm 30 ngày sau hạn tuyệt đối, kể cả khi
+  đã thu hồi sớm. Xoá grant sẽ xoá code và mọi thế hệ token tương ứng, không xoá
+  `mcp_calls`. Lần dùng gần nhất qua `/mcp` được cập nhật tối đa một lần mỗi phút.
+- Nếu dùng cổng HTTPS không chuẩn, ví dụ `mcp.example.vn:8443`, TLS proxy phải giữ
+  nguyên `Host` gồm cả cổng để `/mcp` đối chiếu với `MCP_ALLOWED_HOSTS`.
+
 | Lệnh | Hành vi |
 | --- | --- |
 | `$DC restart api` | Khởi động lại API với **nguyên mount/env hiện tại** — dùng sau khi đổi cấu hình bên trong mount (ví dụ nạp corpus bằng `load-corpus` trực tiếp) để dựng lại BM25/`doc_aliases`. Đổi `CORPUS_DIR_HOST` thì phải `$DC up -d --wait` (recreate), xem mục Nâng `corpus_vX`. |

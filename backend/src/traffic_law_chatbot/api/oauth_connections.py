@@ -10,15 +10,13 @@ from pydantic import BaseModel
 
 from traffic_law_chatbot.api.deps import require_oauth_account
 from traffic_law_chatbot.db.accounts import Account
-from traffic_law_chatbot.db.oauth_grants import (
-    OAuthConnectionForbidden,
-    OAuthConnectionNotFound,
-)
+from traffic_law_chatbot.db.oauth_grants import OAuthConnectionNotFound
 
 OAUTH_CONNECTIONS_PATH = "/oauth/account/connections"
 OAUTH_CONNECTION_BY_ID_PATH = "/oauth/account/connections/{grant_id}"
 CONNECTION_NOT_FOUND_DETAIL = "Không tìm thấy kết nối OAuth"
-CONNECTION_FORBIDDEN_DETAIL = "Không có quyền thu hồi kết nối này"
+MAX_BIGINT_ID = 2**63 - 1
+MAX_GRANT_ID_DIGITS = len(str(MAX_BIGINT_ID))
 
 router = APIRouter(tags=["oauth"])
 
@@ -36,10 +34,10 @@ class OAuthConnectionsOut(BaseModel):
 
 
 def _parse_grant_id(raw: str) -> int:
-    if not raw.isascii() or not raw.isdigit():
+    if not raw.isascii() or not raw.isdigit() or len(raw) > MAX_GRANT_ID_DIGITS:
         raise HTTPException(status_code=404, detail=CONNECTION_NOT_FOUND_DETAIL)
     value = int(raw)
-    if value <= 0 or value > 2**63 - 1:
+    if value <= 0 or value > MAX_BIGINT_ID:
         raise HTTPException(status_code=404, detail=CONNECTION_NOT_FOUND_DETAIL)
     return value
 
@@ -81,6 +79,4 @@ async def revoke_connection(
         )
     except OAuthConnectionNotFound as exc:
         raise HTTPException(status_code=404, detail=CONNECTION_NOT_FOUND_DETAIL) from exc
-    except OAuthConnectionForbidden as exc:
-        raise HTTPException(status_code=403, detail=CONNECTION_FORBIDDEN_DETAIL) from exc
     return Response(status_code=204)

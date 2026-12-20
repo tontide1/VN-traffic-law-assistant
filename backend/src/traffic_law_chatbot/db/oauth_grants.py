@@ -3,18 +3,17 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 
+OAUTH_GRANT_RETENTION = timedelta(days=30)
+OAUTH_GRANT_CLEANUP_BATCH_SIZE = 500
+
 
 class OAuthConnectionNotFound(Exception):
-    """Grant không tồn tại; tầng API đổi thành 404."""
-
-
-class OAuthConnectionForbidden(Exception):
-    """Grant thuộc tài khoản khác; tầng API đổi thành 403."""
+    """Không tìm thấy grant của tài khoản hiện tại."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,6 +69,20 @@ class OAuthGrantRepository:
     def __init__(self, pool: AsyncConnectionPool) -> None:
         self._pool = pool
 
+    async def cleanup_expired(self, now: datetime) -> int:
+        # Giữ thêm 30 ngày sau hạn tuyệt đối; FK CASCADE dọn cả code và các thế hệ token.
+        async with self._pool.connection() as conn:
+            result = await conn.execute(
+                """
+                DELETE FROM oauth_grants WHERE id IN (
+                    SELECT id FROM oauth_grants WHERE expires_at <= %s
+                    ORDER BY id LIMIT %s FOR UPDATE SKIP LOCKED
+                )
+                """,
+                (now - OAUTH_GRANT_RETENTION, OAUTH_GRANT_CLEANUP_BATCH_SIZE),
+            )
+            return result.rowcount
+
     async def list_active_connections(self, account_id: int, *, now: datetime) -> list[OAuthConnection]:
         async with self._pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
             await cur.execute(
@@ -96,12 +109,10 @@ class OAuthGrantRepository:
             # Khoá tài khoản trước rồi mới grant, cùng thứ tự với đổi token và thao tác bảo mật tài khoản.
             await cur.execute("SELECT id FROM accounts WHERE id = %s FOR UPDATE", (account_id,))
             await cur.execute(
-                "SELECT account_id FROM oauth_grants WHERE id = %s FOR UPDATE",
-                (grant_id,),
+                "SELECT id FROM oauth_grants WHERE id = %s AND account_id = %s FOR UPDATE",
+                (grant_id, account_id),
             )
             row = await cur.fetchone()
             if row is None:
                 raise OAuthConnectionNotFound
-            if int(row["account_id"]) != account_id:
-                raise OAuthConnectionForbidden
             await revoke_grant_artifacts(cur, grant_id=grant_id, now=now)

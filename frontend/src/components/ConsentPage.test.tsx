@@ -7,6 +7,8 @@ import { ConsentPage } from "./ConsentPage";
 
 afterEach(() => {
   cleanup();
+  localStorage.removeItem("tlc.theme");
+  delete document.documentElement.dataset.theme;
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   window.history.replaceState({}, "", "/");
@@ -59,7 +61,9 @@ describe("màn hình Cho phép kết nối MCP", () => {
       "POST /oauth/authorize": () => json({ redirect_url: callback }),
     });
 
+    localStorage.setItem("tlc.theme", "dark");
     const { container } = render(<App />);
+    expect(document.documentElement.dataset.theme).toBe("dark");
     fireEvent.change(await screen.findByLabelText("Email"), { target: { value: "a@b.co" } });
     fireEvent.change(screen.getByLabelText("Mật khẩu"), { target: { value: "matkhau1" } });
     fireEvent.click(screen.getByRole("button", { name: "Đăng nhập" }));

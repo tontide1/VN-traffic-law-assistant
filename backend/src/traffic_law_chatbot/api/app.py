@@ -62,6 +62,7 @@ from traffic_law_chatbot.security.passwords import PasswordHasher
 from traffic_law_chatbot.security.rate_limit import RateLimiter
 
 DB_PROBE_TIMEOUT_SECONDS = 2.0
+OAUTH_GRANT_CLEANUP_INTERVAL_SECONDS = 3600
 LOGGER = logging.getLogger(__name__)
 
 
@@ -91,6 +92,8 @@ async def _release_orphan_mcp_calls(app: FastAPI) -> int:
 
 async def _orphan_cleanup_loop(app: FastAPI) -> None:
     """Mỗi vòng bọc `try/except` + log để lỗi DB không làm chết task dọn dẹp."""
+    loop = asyncio.get_running_loop()
+    next_grant_cleanup = loop.time()
     while True:
         await asyncio.sleep(BUDGET_CLEANUP_INTERVAL_SECONDS)
         try:
@@ -105,6 +108,12 @@ async def _orphan_cleanup_loop(app: FastAPI) -> None:
             raise
         except Exception:
             LOGGER.exception("dọn Lượt gọi MCP mồ côi thất bại")
+        if app.state.settings.mcp_auth_mode == "oauth" and loop.time() >= next_grant_cleanup:
+            next_grant_cleanup = loop.time() + OAUTH_GRANT_CLEANUP_INTERVAL_SECONDS
+            try:
+                await app.state.oauth_grant_repository.cleanup_expired(app.state.clock.now())
+            except Exception:
+                LOGGER.exception("dọn grant OAuth hết hạn thất bại")
 
 
 async def _bootstrap_super_admin(app: FastAPI) -> bool:

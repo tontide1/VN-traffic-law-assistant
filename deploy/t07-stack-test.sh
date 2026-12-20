@@ -193,7 +193,7 @@ values = {
     "ALLOWED_ORIGINS": f"https://localhost:{port},https://127.0.0.1:{port}",
     "MCP_AUTH_MODE": "static_token",
     "MCP_STATIC_TOKEN": token,
-    "MCP_ALLOWED_HOSTS": "localhost,127.0.0.1",
+    "MCP_ALLOWED_HOSTS": f"localhost:{port},127.0.0.1:{port}",
     "MCP_IP_HOURLY_QUOTA": "60",
     "MCP_ACCOUNT_DAILY_QUOTA": "120",
     "MAX_CONCURRENT_MCP": "10",
@@ -430,8 +430,9 @@ if any(value == "none" for value in api_env.values()):
     fail("không được publish MCP_AUTH_MODE=none")
 if api_env.get("MCP_STATIC_TOKEN") != token or len(token) < 32 or any(char.isspace() for char in token) or len(set(token)) < 8:
     fail("MCP_STATIC_TOKEN (phải sinh cho lần chạy, đủ mạnh)")
-if api_env.get("MCP_ALLOWED_HOSTS") != "localhost,127.0.0.1":
-    fail("MCP_ALLOWED_HOSTS")
+expected_hosts = f"localhost:{port},127.0.0.1:{port}"
+if api_env.get("MCP_ALLOWED_HOSTS") != expected_hosts:
+    fail("MCP_ALLOWED_HOSTS (phải kèm cổng tường minh)")
 if api_env.get("MCP_IP_HOURLY_QUOTA") != "60" or api_env.get("MAX_CONCURRENT_MCP") != "10":
     fail("quota/trần đồng thời MCP")
 if api_env.get("MCP_DAILY_BUDGET_USD") != "1.00" or api_env.get("COOKIE_SECURE") != "false":

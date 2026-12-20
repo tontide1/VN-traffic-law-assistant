@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 
+from traffic_law_chatbot.db.oauth_grants import revoke_grant_artifacts
 from traffic_law_chatbot.oauth.consent import generate_oauth_token, hash_oauth_secret
 from traffic_law_chatbot.oauth.tokens import (
     OAUTH_ACCESS_TTL,
@@ -18,6 +19,7 @@ from traffic_law_chatbot.oauth.tokens import (
 )
 
 _GRANT_COLUMNS = "id, account_id, client_id, resource, scope, expires_at, revoked_at"
+OAUTH_LAST_USED_UPDATE_INTERVAL = timedelta(minutes=1)
 
 
 class OAuthTokenRepository:
@@ -74,9 +76,6 @@ class OAuthTokenRepository:
                 raise OAuthTokenError("invalid_grant", "Authorization code không hợp lệ")
             if int(code_row["account_id"]) != account_id or int(code_row["grant_id"]) != grant_id:
                 raise OAuthTokenError("invalid_grant", "Authorization code không hợp lệ")
-            if code_row["used_at"] is not None or code_row["expires_at"] <= now:
-                raise OAuthTokenError("invalid_grant", "Authorization code đã dùng hoặc đã hết hạn")
-
             await cur.execute(
                 "SELECT client_id, redirect_uris, token_endpoint_auth_method "
                 "FROM oauth_clients WHERE client_id = %s",
@@ -105,6 +104,14 @@ class OAuthTokenRepository:
                 raise OAuthTokenError("invalid_grant", "scope của grant không khớp authorization code")
             if grant["revoked_at"] is not None or grant["expires_at"] <= now:
                 raise OAuthTokenError("invalid_grant", "Grant đã hết hạn hoặc bị thu hồi")
+
+            if code_row["used_at"] is not None:
+                # Chỉ thu hồi khi đúng client và PKCE; commit trước khi trả lỗi để tránh rollback.
+                await revoke_grant_artifacts(cur, grant_id=grant_id, now=now)
+                await conn.commit()
+                raise OAuthTokenError("invalid_grant", "Authorization code đã được sử dụng")
+            if code_row["expires_at"] <= now:
+                raise OAuthTokenError("invalid_grant", "Authorization code đã hết hạn")
 
             await cur.execute(
                 "UPDATE oauth_codes SET used_at = %s WHERE code_hash = %s AND used_at IS NULL",
@@ -209,14 +216,7 @@ class OAuthTokenRepository:
 
             if token_row["used_at"] is not None:
                 # Replay refresh token đã xoay: thu hồi toàn bộ grant và commit trước khi trả lỗi.
-                await cur.execute(
-                    "UPDATE oauth_grants SET revoked_at = COALESCE(revoked_at, %s) WHERE id = %s",
-                    (now, grant_id),
-                )
-                await cur.execute(
-                    "UPDATE oauth_tokens SET revoked_at = COALESCE(revoked_at, %s) WHERE grant_id = %s",
-                    (now, grant_id),
-                )
+                await revoke_grant_artifacts(cur, grant_id=grant_id, now=now)
                 replay_detected = True
             else:
                 if token_row["revoked_at"] is not None:
@@ -282,6 +282,7 @@ class OAuthTokenRepository:
                        g.client_id,
                        g.resource,
                        g.scope,
+                       g.last_used_at,
                        g.expires_at AS grant_expires_at,
                        g.revoked_at AS grant_revoked_at,
                        a.locked
@@ -305,7 +306,15 @@ class OAuthTokenRepository:
                 return None
             if required_scope not in str(row["scope"]).split():
                 raise OAuthAccessInsufficientScope
-            await cur.execute("UPDATE oauth_grants SET last_used_at = %s WHERE id = %s", (now, row["grant_id"]))
+            cutoff = now - OAUTH_LAST_USED_UPDATE_INTERVAL
+            if row["last_used_at"] is None or row["last_used_at"] <= cutoff:
+                await cur.execute(
+                    """
+                    UPDATE oauth_grants SET last_used_at = %s
+                    WHERE id = %s AND (last_used_at IS NULL OR last_used_at <= %s)
+                    """,
+                    (now, row["grant_id"], cutoff),
+                )
             return OAuthAccessContext(
                 token_id=int(row["token_id"]),
                 grant_id=int(row["grant_id"]),

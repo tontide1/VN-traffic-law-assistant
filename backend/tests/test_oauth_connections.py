@@ -224,8 +224,9 @@ def test_connections_endpoint_enforces_cookie_origin_ownership_and_returns_contr
         # Tài khoản khác không thu hồi được grant của chủ sở hữu.
         _use_session(client, other_session)
         foreign = client.delete(f"{CONNECTIONS_PATH}/{first_id}", headers={"Origin": OAUTH_TEST_ORIGIN})
-        assert foreign.status_code == 403
-        assert foreign.json()["detail"] == "Không có quyền thu hồi kết nối này"
+        missing = client.delete(f"{CONNECTIONS_PATH}/999999", headers={"Origin": OAUTH_TEST_ORIGIN})
+        assert foreign.status_code == missing.status_code == 404
+        assert foreign.json() == missing.json()
         assert _mcp_initialize(client, owner_first.access_token).status_code == 200
 
         _use_session(client, owner_session)
@@ -240,13 +241,10 @@ def test_connections_endpoint_enforces_cookie_origin_ownership_and_returns_contr
         assert _mcp_initialize(client, owner_second.access_token).status_code == 200
         assert _mcp_initialize(client, other_pair.access_token).status_code == 200
 
-        assert (
-            client.delete(f"{CONNECTIONS_PATH}/999999", headers={"Origin": OAUTH_TEST_ORIGIN}).status_code == 404
-        )
-        assert (
-            client.delete(f"{CONNECTIONS_PATH}/khong-phai-so", headers={"Origin": OAUTH_TEST_ORIGIN}).status_code
-            == 404
-        )
+        for bad_id in ("khong-phai-so", "0", str(2**63), "1" * 5000):
+            invalid_id = client.delete(f"{CONNECTIONS_PATH}/{bad_id}", headers={"Origin": OAUTH_TEST_ORIGIN})
+            assert invalid_id.status_code == 404, bad_id[:32]
+            assert invalid_id.json() == missing.json()
 
 
 def test_revoking_grant_invalidates_all_token_generations_and_unused_code_without_touching_sibling_grant(

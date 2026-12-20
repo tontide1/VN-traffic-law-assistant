@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+from datetime import timedelta
 from typing import Any
+from unittest.mock import AsyncMock, Mock
 
 import httpx
 import psycopg
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from tests.fakes import FakeDecisionClient, FakeEmbeddingClient
@@ -36,6 +39,7 @@ from tests.oauth_support import (
     register_oauth_client,
 )
 from tests.support import FakeClock
+from traffic_law_chatbot.api import app as app_module
 from traffic_law_chatbot.config import load_pipeline_config
 from traffic_law_chatbot.oauth.consent import OAUTH_CODE_TTL
 from traffic_law_chatbot.oauth.tokens import OAUTH_ACCESS_TTL
@@ -126,10 +130,14 @@ def test_code_exchange_issues_hashed_pair_and_oauth_bearer_calls_mcp_tool(
         assert oauth_code_rows(seeded_database)[0]["used_at"] == fake_clock.now()
         assert grant["last_used_at"] == fake_clock.now()
 
+        fake_clock.advance(seconds=59)
         initialized = _mcp_initialize(client, pair.access_token)
         assert initialized.status_code == 200, initialized.text
+        assert oauth_grant_rows(seeded_database)[0]["last_used_at"] == grant["last_used_at"]
+        fake_clock.advance(seconds=1)
         called = oauth_mcp_post(client, pair.access_token, tools_call_body("list_documents", {}))
         assert called.status_code == 200, called.text
+        assert oauth_grant_rows(seeded_database)[0]["last_used_at"] == fake_clock.now()
         result = called.json()["result"]
         assert result["isError"] is False
         assert structured(result)["documents"]
@@ -194,20 +202,29 @@ def test_code_exchange_rejects_bad_verifier_client_callback_resource_scope_expir
         assert oauth_token_rows(test_database_url) == []
 
         reused_flow = issue_authorization_code(client, client_id=client_id, state="state-reuse")
-        exchange_authorization_code(client, reused_flow, client_id=client_id)
-        reused = post_token_form(
-            client,
-            {
-                "grant_type": "authorization_code",
-                "code": reused_flow.code,
-                "redirect_uri": DEFAULT_CLIENT_REDIRECT_URI,
-                "client_id": client_id,
-                "code_verifier": reused_flow.code_verifier,
-                "resource": OAUTH_RESOURCE,
-            },
-        )
+        pair = exchange_authorization_code(client, reused_flow, client_id=client_id)
+        reused_grant_id = _token_grant_id(test_database_url, pair.access_token)
+        form = {
+            "grant_type": "authorization_code",
+            "code": reused_flow.code,
+            "redirect_uri": DEFAULT_CLIENT_REDIRECT_URI,
+            "client_id": client_id,
+            "code_verifier": reused_flow.code_verifier,
+            "resource": OAUTH_RESOURCE,
+        }
+        invalid = post_token_form(client, {**form, "code_verifier": "Z" * 43})
+        assert invalid.status_code == 400
+        assert _mcp_initialize(client, pair.access_token).status_code == 200
+        reused_grant = next(row for row in oauth_grant_rows(test_database_url) if row["id"] == reused_grant_id)
+        assert reused_grant["revoked_at"] is None
+
+        reused = post_token_form(client, form)
         assert reused.status_code == 400
         assert reused.json()["error"] == "invalid_grant"
+        assert _mcp_initialize(client, pair.access_token).status_code == 401
+        reused_grant = next(row for row in oauth_grant_rows(test_database_url) if row["id"] == reused_grant_id)
+        assert reused_grant["revoked_at"] == fake_clock.now()
+        assert oauth_token_rows(test_database_url)[0]["revoked_at"] == fake_clock.now()
         assert len(oauth_token_rows(test_database_url)) == 1
 
 
@@ -367,6 +384,17 @@ def test_refresh_respects_absolute_30_day_grant_and_rejects_scope_expansion(
         assert expired.status_code == 400
         assert expired.json()["error"] == "invalid_grant"
         assert expired.json().get("access_token") is None
+
+        assert client.portal is not None
+        cleanup = app.state.oauth_grant_repository.cleanup_expired
+        fake_clock.advance(days=29)
+        assert client.portal.call(cleanup, fake_clock.now()) == 0
+        assert len(oauth_token_rows(test_database_url)) == 2
+        fake_clock.advance(days=1)
+        assert client.portal.call(cleanup, fake_clock.now()) == 1
+        assert oauth_grant_rows(test_database_url) == []
+        assert oauth_code_rows(test_database_url) == []
+        assert oauth_token_rows(test_database_url) == []
 
 
 def test_concurrent_refresh_detects_replay_and_commits_grant_revocation(
@@ -632,3 +660,100 @@ def test_oauth_concurrent_last_account_quota_slot_admits_one_across_grants(
     assert len(calls) == 1
     assert calls[0]["status"] == "ok"
     assert calls[0]["principal_kind"] == "account"
+
+
+def test_grant_cleanup_respects_batch_limit_preserves_early_revoked_and_keeps_mcp_calls(
+    seeded_database: str,
+    fake_clock: FakeClock,
+) -> None:
+    app = make_oauth_app(seeded_database, clock=fake_clock)
+    with oauth_http_client(app) as client:
+        client_id = register_oauth_client(client)
+        login_oauth_account(client, email="oauth-cleanup@example.com")
+        pair = issue_oauth_tokens(client, client_id=client_id, state="state-early-revoke")
+        called = oauth_mcp_post(client, pair.access_token, tools_call_body("list_documents", {}))
+        assert called.status_code == 200, called.text
+        assert len(mcp_call_rows(seeded_database)) == 1
+
+        early_grant = oauth_grant_rows(seeded_database)[0]
+        early_grant_id = int(early_grant["id"])
+        account_id = int(early_grant["account_id"])
+        early_expires_at = early_grant["expires_at"]
+        revoked_at = fake_clock.now()
+        retention = timedelta(days=30)
+        expired_cutoff = revoked_at - retention - timedelta(seconds=1)
+        with psycopg.connect(seeded_database) as conn:
+            conn.execute(
+                "UPDATE oauth_grants SET revoked_at = %s WHERE id = %s",
+                (revoked_at, early_grant_id),
+            )
+            conn.execute(
+                """
+                INSERT INTO oauth_grants (account_id, client_id, resource, scope, created_at, expires_at)
+                SELECT %s, %s, %s, 'mcp:read', %s, %s
+                FROM generate_series(1, %s)
+                """,
+                (
+                    account_id,
+                    client_id,
+                    OAUTH_RESOURCE,
+                    expired_cutoff - timedelta(days=30),
+                    expired_cutoff,
+                    501,
+                ),
+            )
+            conn.commit()
+
+        assert client.portal is not None
+        cleanup = app.state.oauth_grant_repository.cleanup_expired
+        # Đợt 1 chỉ xoá tối đa 500 grant đã hết hạn quá hạn giữ; grant thu hồi sớm vẫn còn.
+        assert client.portal.call(cleanup, revoked_at) == 500
+        remaining_ids = {int(row["id"]) for row in oauth_grant_rows(seeded_database)}
+        assert early_grant_id in remaining_ids
+        assert len(remaining_ids) == 2
+
+        # Ngay trước mốc 30 ngày sau hạn tuyệt đối: grant thu hồi sớm vẫn được giữ, grant quá hạn thứ 501 bị xoá.
+        just_before = early_expires_at + retention - timedelta(seconds=1)
+        assert client.portal.call(cleanup, just_before) == 1
+        assert [int(row["id"]) for row in oauth_grant_rows(seeded_database)] == [early_grant_id]
+        assert len(mcp_call_rows(seeded_database)) == 1
+
+        # Đúng mốc 30 ngày sau hạn tuyệt đối: grant thu hồi sớm mới bị xoá, mcp_calls không mất.
+        at_retention = early_expires_at + retention
+        assert client.portal.call(cleanup, at_retention) == 1
+        assert oauth_grant_rows(seeded_database) == []
+        assert len(mcp_call_rows(seeded_database)) == 1
+
+
+@pytest.mark.parametrize(("mode", "expected"), [("oauth", [60, 3660]), ("static_token", [])])
+def test_orphan_cleanup_loop_schedules_oauth_grant_cleanup_hourly(
+    monkeypatch: pytest.MonkeyPatch,
+    fake_clock: FakeClock,
+    mode: str,
+    expected: list[int],
+) -> None:
+    app = FastAPI()
+    app.state.settings = Mock(mcp_auth_mode=mode)
+    app.state.clock = fake_clock
+    app.state.oauth_grant_repository = AsyncMock()
+    start = fake_clock.now()
+    elapsed = 0
+
+    async def advance(seconds: int) -> None:
+        nonlocal elapsed
+        if seconds <= 0 or elapsed >= 3660:
+            raise asyncio.CancelledError
+        elapsed += seconds
+        fake_clock.advance(seconds=seconds)
+
+    # Chỉ thay đồng hồ trong module ứng dụng, không sửa vòng lặp asyncio của tiến trình.
+    scheduler = Mock(sleep=advance, CancelledError=asyncio.CancelledError)
+    scheduler.get_running_loop.return_value.time.side_effect = lambda: elapsed
+    monkeypatch.setattr(app_module, "asyncio", scheduler)
+    monkeypatch.setattr(app_module, "_release_orphan_reservations", AsyncMock())
+    monkeypatch.setattr(app_module, "_release_orphan_mcp_calls", AsyncMock())
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(app_module._orphan_cleanup_loop(app))
+
+    calls = app.state.oauth_grant_repository.cleanup_expired.await_args_list
+    assert [call.args[0] for call in calls] == [start + timedelta(seconds=s) for s in expected]
