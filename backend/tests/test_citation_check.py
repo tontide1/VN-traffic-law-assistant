@@ -213,3 +213,66 @@ def test_sentinel_abstains_without_citation_errors() -> None:
     assert outcome.status == "refusal"
     assert outcome.abstained is True
     assert outcome.hard_errors == ()
+
+
+def test_length_units_do_not_match_across_groups_or_auto_convert() -> None:
+    mm_evidence = [chunk(1, "Chiều cao chữ 33 mm.")]
+    meter_evidence = [chunk(1, "Khoảng cách 1 m.")]
+
+    wrong_unit = check_citations("Kết luận: Chiều cao chữ 33 cm [1].", mm_evidence)
+    no_auto_convert = check_citations("Kết luận: Khoảng cách 100 cm [1].", meter_evidence)
+    exact_match = check_citations("Kết luận: Chiều cao chữ 33 mm [1].", mm_evidence)
+
+    assert wrong_unit.status == "answer_warning"
+    assert [(e.kind, e.text) for e in wrong_unit.soft_errors] == [("con_so_khong_khop", "33")]
+    assert no_auto_convert.status == "answer_warning"
+    assert [(e.kind, e.text) for e in no_auto_convert.soft_errors] == [("con_so_khong_khop", "100")]
+    assert exact_match.status == "answer"
+    assert exact_match.hard_errors == ()
+    assert exact_match.soft_errors == ()
+
+
+def test_attached_length_units_are_checked_and_avoid_non_length_collisions() -> None:
+    evidence = [chunk(1, "- Nếu B ≤ 30cm thì a = 10cm.")]
+    outcome = check_citations("Kết luận: Nếu B ≤ 31cm thì a = 11cm [1].", evidence)
+
+    assert outcome.status == "answer_warning"
+    assert [(e.kind, e.text) for e in outcome.soft_errors] == [
+        ("con_so_khong_khop", "31"),
+        ("con_so_khong_khop", "11"),
+    ]
+    for error in outcome.soft_errors:
+        assert outcome.normalized_text[error.start : error.end] == error.text
+
+    parsed = extract_legal_numbers("30cm, 50mm, 3m, 100 ml, 25 mg, 5 mA, 12 m2, 4.000.000 đồng, 1.500 m")
+    assert [(n.value, n.group) for n in parsed] == [
+        (30.0, "length_cm"),
+        (50.0, "length_mm"),
+        (3.0, "length_m"),
+        (25.0, "alcohol"),
+        (5.0, None),
+        (12.0, None),
+        (4_000_000.0, "money"),
+        (1500.0, "length_m"),
+    ]
+
+
+def test_decimal_zero_prefix_and_formula_coefficients() -> None:
+    formula_line = "hoặc L = 0.625V.W (khi V > 60 km/h) (2)"
+    parsed = extract_legal_numbers(formula_line)
+    assert [(n.value, n.group) for n in parsed] == [
+        (0.625, None),
+        (60.0, "speed"),
+        (2.0, None),
+    ]
+    assert [(n.value, n.group) for n in extract_legal_numbers("0.625")] == [(0.625, None)]
+
+    mismatch = check_citations("Kết luận: L = 0.999V.W [1].", [chunk(1, formula_line)])
+    exact = check_citations("Kết luận: L = 0.625V.W [1].", [chunk(1, formula_line)])
+
+    assert mismatch.status == "answer_warning"
+    assert [(e.kind, e.text) for e in mismatch.soft_errors] == [("con_so_khong_khop", "0.999")]
+    assert mismatch.normalized_text[mismatch.soft_errors[0].start : mismatch.soft_errors[0].end] == "0.999"
+    assert exact.status == "answer"
+    assert exact.soft_errors == ()
+    assert exact.hard_errors == ()

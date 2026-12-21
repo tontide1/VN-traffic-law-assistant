@@ -1,8 +1,8 @@
 # Áp dụng chính sách Kiểm trích dẫn phân tầng thay vì từ chối toàn bộ
 
-Status: active
+Status: superseded
 Supersedes: -
-Superseded-by: -
+Superseded-by: ADR-0013
 
 Khi bước Kiểm trích dẫn tất định phát hiện lỗi ở bản nháp đầu tiên, đường ống cho phép sinh lại tối đa 1 lần kèm các vị trí lỗi cụ thể đưa ngược vào prompt. Nếu sau lần sinh lại vẫn còn lỗi, hệ thống phân tầng xử lý: các vi phạm nghiêm trọng — bịa chỉ số trích dẫn (`trich_dan_ngoai_bang_chung`), câu khẳng định pháp lý thiếu `[n]` (`cau_khong_trich_dan`), câu trả lời không có trích dẫn hợp lệ nào, hoặc trích điều khoản đã bãi bỏ ngoài tra cứu lịch sử tường minh — bắt buộc trả về Từ chối trả lời (`Refusal`, `reason = "khong_dat_cong"`); còn các sai lệch hoặc thiếu trích dẫn con số cục bộ còn sót (`con_so_khong_khop`, `con_so_khong_trich_dan`) được trả về dưới dạng Trả lời có cảnh báo (`answer_warning`) kèm vị trí ký tự `start`/`end` chính xác để người dùng tự đối chiếu với Bằng chứng nguyên văn.
 

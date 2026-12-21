@@ -22,12 +22,30 @@ from traffic_law_chatbot.pipeline.types import (
 
 SENTINEL = "KHONG_DU_CAN_CU"
 
-# Nhóm đơn vị khoá ở ADR-0003; `None` là số chưa xác định được nhóm.
-UnitGroup = Literal["money", "points", "month", "day", "year", "age", "speed", "alcohol", "percent"]
+# Nhóm đơn vị khoá ở ADR-0013 (thay thế ADR-0003); `None` là số chưa xác định được nhóm.
+UnitGroup = Literal[
+    "money",
+    "points",
+    "month",
+    "day",
+    "year",
+    "age",
+    "speed",
+    "alcohol",
+    "percent",
+    "length_mm",
+    "length_cm",
+    "length_m",
+]
 
 _CITE = re.compile(r"\[(\d+)\]")
 _HEADING = re.compile(r"(?m)^#{1,6}\s*")
-_NUMBER = re.compile(r"(?<![\w/])\d+(?:[.,]\d+)*(?![\w/])")
+# Cho phép số dính đơn vị chiều dài (`30cm`) và hệ số thập phân trước biến công thức (`0.625V.W`).
+_LENGTH_ATTACHED = r"(?:mm|cm|m|milimét|xentimét|mét)(?![\w/])"
+_NUMBER = re.compile(
+    rf"(?<![\w/])(?:\d+(?:[.,]\d+)+(?=[A-Za-z]\b|[A-Za-z][.\u00b7\u00d7*])|\d+(?:[.,]\d+)*(?={_LENGTH_ATTACHED}|(?![\w/])))",
+    re.IGNORECASE,
+)
 _ANY_DIGIT = re.compile(r"\d")
 _BULLET = re.compile(r"^\s*[-*•]\s+")
 _LABEL = re.compile(r"^(Kết luận|Chi tiết)\s*:\s*")
@@ -52,6 +70,9 @@ _UNIT_PATTERNS: tuple[tuple[UnitGroup, re.Pattern[str], float], ...] = (
     ("speed", re.compile(r"^\s*km\s*/\s*(?:h|giờ)\b", re.IGNORECASE), 1.0),
     ("alcohol", re.compile(r"^\s*(?:miligam|mg)\b", re.IGNORECASE), 1.0),
     ("percent", re.compile(r"^\s*(?:%|phần\s+trăm\b)", re.IGNORECASE), 1.0),
+    ("length_mm", re.compile(r"^\s*(?:mm|milimét)(?![\w/])", re.IGNORECASE), 1.0),
+    ("length_cm", re.compile(r"^\s*(?:cm|xentimét)(?![\w/])", re.IGNORECASE), 1.0),
+    ("length_m", re.compile(r"^\s*(?:m|mét)(?![\w/])", re.IGNORECASE), 1.0),
 )
 
 
@@ -74,7 +95,8 @@ def sanitize_answer_text(raw: str) -> str:
 
 
 def _parse_number(raw: str) -> float:
-    if re.fullmatch(r"\d{1,3}(?:\.\d{3})+", raw):
+    # Số hàng nghìn Việt Nam không bắt đầu bằng `0` (tránh đọc `0.625` thành `625.0`).
+    if re.fullmatch(r"[1-9]\d{0,2}(?:\.\d{3})+", raw):
         return float(raw.replace(".", ""))
     if "," in raw and "." in raw:
         integer, _, fraction = raw.rpartition(",")
