@@ -265,14 +265,65 @@ def test_decimal_zero_prefix_and_formula_coefficients() -> None:
         (60.0, "speed"),
         (2.0, None),
     ]
-    assert [(n.value, n.group) for n in extract_legal_numbers("0.625")] == [(0.625, None)]
+    assert [(n.value, n.group) for n in extract_legal_numbers("0.625, 0.5a, 1.25x")] == [
+        (0.625, None),
+        (0.5, None),
+        (1.25, None),
+    ]
 
     mismatch = check_citations("Kết luận: L = 0.999V.W [1].", [chunk(1, formula_line)])
+    prefix_mismatch = check_citations("Kết luận: Hệ số 0.999V.W [1].", [chunk(1, formula_line)])
     exact = check_citations("Kết luận: L = 0.625V.W [1].", [chunk(1, formula_line)])
 
     assert mismatch.status == "answer_warning"
     assert [(e.kind, e.text) for e in mismatch.soft_errors] == [("con_so_khong_khop", "0.999")]
     assert mismatch.normalized_text[mismatch.soft_errors[0].start : mismatch.soft_errors[0].end] == "0.999"
+    assert prefix_mismatch.status == "answer_warning"
+    assert [(e.kind, e.text) for e in prefix_mismatch.soft_errors] == [("con_so_khong_khop", "0.999")]
     assert exact.status == "answer"
     assert exact.soft_errors == ()
     assert exact.hard_errors == ()
+
+
+def test_leading_zero_thousands_and_multilevel_headings_do_not_crash_or_misparse() -> None:
+    money_exact = check_citations("Kết luận: 04.000.000 đồng [1].", [chunk(1, "4.000.000 đồng")])
+    money_small = check_citations("Kết luận: 04.000 đồng [1].", [chunk(1, "4.000 đồng")])
+    money_wrong = check_citations("Kết luận: 04.000 đồng [1].", [chunk(1, "4 đồng")])
+    heading_chunk = chunk(1, "4.1.1. Hiệu lệnh của người điều khiển.\nVạch 1.2.3a.")
+    heading_answer = check_citations("Kết luận: Vạch 1.2.3a và 30cm [1].", [heading_chunk, chunk(2, "30 cm")])
+
+    assert money_exact.status == "answer"
+    assert money_small.status == "answer"
+    assert money_wrong.status == "answer_warning"
+    assert [(e.kind, e.text) for e in money_wrong.soft_errors] == [("con_so_khong_khop", "04.000")]
+    assert heading_answer.status == "answer_warning"
+    assert [(e.kind, e.text) for e in heading_answer.soft_errors] == [("con_so_khong_khop", "30")]
+
+
+def test_marking_codes_do_not_fabricate_decimal_evidence() -> None:
+    evidence = [chunk(1, "Vạch 3.1a là vạch đơn; Vạch 3.1b là vạch đôi. Tỷ lệ L1/L2 = 1:1.")]
+    outcome = check_citations("Kết luận: Tỷ lệ L1/L2 = 3,1 [1].", evidence)
+
+    assert outcome.status == "answer_warning"
+    assert [(e.kind, e.text) for e in outcome.soft_errors] == [("con_so_khong_khop", "3,1")]
+
+
+def test_length_units_do_not_cross_newlines_compound_units_or_untyped_values() -> None:
+    ocr_split = [chunk(1, "B\n50\nm\na\nt")]
+    wrong_m = check_citations("Kết luận: Chiều rộng 50 m [1].", ocr_split)
+    wrong_mm = check_citations("Kết luận: Chiều rộng 50 mm [1].", ocr_split)
+    compound = check_citations("Kết luận: 10 mm / s [1].", [chunk(1, "10 mm")])
+    compound_attached = check_citations("Kết luận: 10mm / s [1].", [chunk(1, "10 mm")])
+    long_name_match = check_citations("Kết luận: Rộng 30cm [1].", [chunk(1, "Rộng 30 xentimét.")])
+    untyped_to_m = check_citations("Kết luận: Dài 3 m [1].", [chunk(1, "Dài 3.")])
+    m_to_untyped = check_citations("Kết luận: Dài 3 [1].", [chunk(1, "Dài 3 m.")])
+    param_prefix = check_citations("Kết luận: Thông số 31cm [1].", [chunk(1, "B ≤ 30cm")])
+
+    assert wrong_m.status == "answer_warning"
+    assert wrong_mm.status == "answer_warning"
+    assert compound.status == "answer_warning"
+    assert compound_attached.status == "answer_warning"
+    assert long_name_match.status == "answer"
+    assert untyped_to_m.status == "answer_warning"
+    assert m_to_untyped.status == "answer_warning"
+    assert [(e.kind, e.text) for e in param_prefix.soft_errors] == [("con_so_khong_khop", "31")]

@@ -97,7 +97,7 @@ Bộ sinh nhận đúng số đoạn trích bằng chứng đã chốt, kèm rub
 
 ### 4.6. Kiểm trích dẫn
 
-Câu trả lời nháp được đối chiếu **tất định** (deterministic) với chỉ mục, không dùng một mô hình thứ hai để phán đoán ([ADR-0003](docs/adr/0003-tiered-citation-check-policy.md)):
+Câu trả lời nháp được đối chiếu **tất định** (deterministic) với chỉ mục, không dùng một mô hình thứ hai để phán đoán ([ADR-0013](docs/adr/0013-citation-check-length-units-and-formulas.md), kế thừa [ADR-0003](docs/adr/0003-tiered-citation-check-policy.md)):
 
 - Mỗi câu khẳng định pháp lý phải có chỉ số trích dẫn `[n]` hợp lệ, trỏ đúng đoạn trích có trong ngữ cảnh (không bịa chỉ số, không trích điều khoản đã bãi bỏ ngoài tra cứu lịch sử).
 - Số tiền và con số pháp lý phải khớp điều khoản được trích (có chuẩn hoá số học có kiểm soát như số 0 đứng đầu, dấu phân cách nghìn/thập phân và đơn vị tiền tệ tường minh).
@@ -166,7 +166,8 @@ Mỗi ADR khai trạng thái trong header (`Status: active | superseded | withdr
 - Từ điển miền: [GLOSSARY.md](GLOSSARY.md)
 - [ADR-0001](docs/adr/0001-onnx-openai-embedding-service.md) — Dịch vụ Embedding ONNX CPU chuẩn OpenAI `/v1/embeddings` (`AITeamVN/Vietnamese_Embedding`, CLS pooling + L2 normalize)
 - [ADR-0002](docs/adr/0002-consume-prebuilt-corpus-v2.md) — Tiêu thụ trực tiếp bộ dữ liệu dựng sẵn `corpus_v2` và giới hạn độ phủ phụ lục QCVN 41
-- [ADR-0003](docs/adr/0003-tiered-citation-check-policy.md) — Chính sách Kiểm trích dẫn phân tầng (`refusal` vs `answer_warning`)
+- [ADR-0003](docs/adr/0003-tiered-citation-check-policy.md) — *(superseded bởi ADR-0013)* Chính sách Kiểm trích dẫn phân tầng (`refusal` vs `answer_warning`)
+- [ADR-0013](docs/adr/0013-citation-check-length-units-and-formulas.md) — Mở rộng Kiểm trích dẫn phân tầng cho đơn vị chiều dài (`mm`/`cm`/`m`), số dính đơn vị, hàng nghìn đệm `0` và hệ số thập phân công thức
 - [ADR-0004](docs/adr/0004-pgvector-and-langgraph-orchestration.md) — `PostgreSQL + pgvector` (exact scan) và điều phối `LangGraph` không dùng wrapper nặng của LangChain
 - [ADR-0005](docs/adr/0005-jev-decision-model-and-analyzer-split.md) — Phân vai model quyết định `typesafe/jev-1.14` (`/api/alpha/decisions`) với `deepseek/deepseek-v4.1-flash` và cơ chế fallback Input Gate
 - [ADR-0006](docs/adr/0006-custom-stdlib-bm25-engine.md) — Engine BM25 Python thuần (tách unigram/bigram, nhánh phụ không dấu có điều kiện)

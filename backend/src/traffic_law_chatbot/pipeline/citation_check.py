@@ -1,4 +1,4 @@
-"""Kiểm trích dẫn tất định phân tầng (P3-07, ADR-0003).
+"""Kiểm trích dẫn tất định phân tầng (P3-07, ADR-0013 kế thừa ADR-0003).
 
 Bộ kiểm này chỉ soi cấu trúc và con số, không suy diễn ngữ nghĩa. Mọi offset `start`/`end`
 được tính trên `normalized_text` sau `sanitize_answer_text`; vì văn bản đã loại ký tự ngoài
@@ -40,10 +40,11 @@ UnitGroup = Literal[
 
 _CITE = re.compile(r"\[(\d+)\]")
 _HEADING = re.compile(r"(?m)^#{1,6}\s*")
-# Cho phép số dính đơn vị chiều dài (`30cm`) và hệ số thập phân trước biến công thức (`0.625V.W`).
+# Cho phép số dính đơn vị chiều dài (`30cm`) và hệ số thập phân 1 dấu trước biến (`0.625V.W`).
 _LENGTH_ATTACHED = r"(?:mm|cm|m|milimét|xentimét|mét)(?![\w/])"
+_THOUSANDS_DOT = re.compile(r"\d{1,3}(?:\.\d{3})+")
 _NUMBER = re.compile(
-    rf"(?<![\w/])(?:\d+(?:[.,]\d+)+(?=[A-Za-z]\b|[A-Za-z][.\u00b7\u00d7*])|\d+(?:[.,]\d+)*(?={_LENGTH_ATTACHED}|(?![\w/])))",
+    rf"(?<![\w/])(?:\d+[.,]\d+(?=[A-Za-z]\b|[A-Za-z][.\u00b7\u00d7*])|\d+(?:[.,]\d+)*(?={_LENGTH_ATTACHED}|(?![\w/])))",
     re.IGNORECASE,
 )
 _ANY_DIGIT = re.compile(r"\d")
@@ -51,8 +52,12 @@ _BULLET = re.compile(r"^\s*[-*•]\s+")
 _LABEL = re.compile(r"^(Kết luận|Chi tiết)\s*:\s*")
 _ONLY_CITES = re.compile(r"^(?:\s*\[\d+\]\s*)+$")
 _SENTENCE_END = re.compile(r"[.!?]+(?=\s|$)")
-# Số đứng sau các từ này là số hiệu/địa chỉ/ngày, không phải con số pháp lý cần so khớp.
-_PREFIX_EXCLUDE = re.compile(r"(?:Điều|Khoản|Điểm|ngày|tháng|năm|số|mục|chương|phần)\s*$", re.IGNORECASE)
+# Loại địa chỉ/ngày/mã hiệu nhưng giữ trị số sau `hệ số`/`thông số`/`chỉ số`/`tỷ số`/`tỉ số`.
+_PREFIX_EXCLUDE = re.compile(
+    r"(?:Điều|Khoản|Điểm|ngày|tháng|năm|mục|chương|phần|"
+    r"(?<!hệ\s)(?<!thông\s)(?<!chỉ\s)(?<!tỷ\s)(?<!tỉ\s)số|vạch(?:\s+số)?)\s*$",
+    re.IGNORECASE,
+)
 # Mẫu số của nồng độ cồn (`1 lít`, `100 mililít`) không phải giá trị cần trích dẫn.
 _DENOMINATOR_TAIL = re.compile(r"^\s*(?:lít|mililít|ml|máu)\b", re.IGNORECASE)
 _RANGE_MONEY_TAIL = re.compile(
@@ -70,9 +75,10 @@ _UNIT_PATTERNS: tuple[tuple[UnitGroup, re.Pattern[str], float], ...] = (
     ("speed", re.compile(r"^\s*km\s*/\s*(?:h|giờ)\b", re.IGNORECASE), 1.0),
     ("alcohol", re.compile(r"^\s*(?:miligam|mg)\b", re.IGNORECASE), 1.0),
     ("percent", re.compile(r"^\s*(?:%|phần\s+trăm\b)", re.IGNORECASE), 1.0),
-    ("length_mm", re.compile(r"^\s*(?:mm|milimét)(?![\w/])", re.IGNORECASE), 1.0),
-    ("length_cm", re.compile(r"^\s*(?:cm|xentimét)(?![\w/])", re.IGNORECASE), 1.0),
-    ("length_m", re.compile(r"^\s*(?:m|mét)(?![\w/])", re.IGNORECASE), 1.0),
+    # Đơn vị chiều dài không nhảy qua dòng mới và loại đơn vị ghép kiểu `mm / s`.
+    ("length_mm", re.compile(r"^[ \t]*(?:mm|milimét)(?![\w/]|[ \t]*/)", re.IGNORECASE), 1.0),
+    ("length_cm", re.compile(r"^[ \t]*(?:cm|xentimét)(?![\w/]|[ \t]*/)", re.IGNORECASE), 1.0),
+    ("length_m", re.compile(r"^[ \t]*(?:m|mét)(?![\w/]|[ \t]*/)", re.IGNORECASE), 1.0),
 )
 
 
@@ -94,15 +100,18 @@ def sanitize_answer_text(raw: str) -> str:
     return _HEADING.sub("", text)
 
 
-def _parse_number(raw: str) -> float:
-    # Số hàng nghìn Việt Nam không bắt đầu bằng `0` (tránh đọc `0.625` thành `625.0`).
-    if re.fullmatch(r"[1-9]\d{0,2}(?:\.\d{3})+", raw):
+def _parse_number(raw: str) -> float | None:
+    # Chỉ `0.xxx` (đúng 1 dấu chấm) là số thập phân; `04.000.000` và `04.000` vẫn là hàng nghìn đệm 0.
+    if _THOUSANDS_DOT.fullmatch(raw) and not (raw.startswith("0.") and raw.count(".") == 1):
         return float(raw.replace(".", ""))
     if "," in raw and "." in raw:
         integer, _, fraction = raw.rpartition(",")
         return float(integer.replace(".", "") + "." + fraction)
     if "," in raw:
         return float(raw.replace(",", "."))
+    if raw.count(".") >= 2:
+        # Đề mục đa cấp (vd `4.1.1`, `1.2.3`) không phải con số pháp lý.
+        return None
     return float(raw)
 
 
@@ -125,12 +134,14 @@ def extract_legal_numbers(text: str, start: int = 0, end: int | None = None) -> 
         token_start, token_end = match.span()
         if text[token_start - 1 : token_start] == "[" and text[token_end : token_end + 1] == "]":
             continue
-        prefix = text[max(start, token_start - 12) : token_start]
+        prefix = text[max(start, token_start - 20) : token_start]
         if _PREFIX_EXCLUDE.search(prefix):
             continue
         if _DENOMINATOR_TAIL.match(text[token_end : token_end + 12]):
             continue
         value = _parse_number(match.group())
+        if value is None:
+            continue
         group, multiplier = _unit_at(text, token_end)
         if group is None:
             range_tail = _RANGE_MONEY_TAIL.match(text[token_end : token_end + 40])
@@ -304,7 +315,7 @@ def check_citations(
     allowed_repealed_chunk_ids: Collection[str] = (),
     check_mode: CheckMode = "normal",
 ) -> CitationCheckOutcome:
-    """Chạy vị ngữ phân tầng ADR-0003 và trả lỗi nặng/mềm kèm offset trên văn bản chuẩn hoá."""
+    """Chạy vị ngữ phân tầng ADR-0013 (kế thừa ADR-0003) và trả lỗi nặng/mềm kèm offset chuẩn hoá."""
     normalized = sanitize_answer_text(text)
 
     if check_mode == "metadata_only":
