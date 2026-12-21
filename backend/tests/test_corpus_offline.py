@@ -84,6 +84,24 @@ def test_qcvn_preserves_source_and_separates_signs_and_markings(corpus: CorpusDa
     assert [(s["part"], page) for s in sections for page in range(s["pages"][0], s["pages"][1] + 1)] == [
         (part, page) for part, start, end in [(3, 44, 94), (4, 1, 94), (5, 1, 45)] for page in range(start, end + 1)
     ]
+    assert {s["coverage"] for s in sections if s["id"].startswith("P.")} == {"draft_table"}
+    annex_p = json.loads((tmp_path / "annex_p.json").read_text())
+    assert len(annex_p) == report["annex_p_tables"] == 68
+    assert report["annex_p_visual_only"] == 2
+    assert all(t["review_status"] == "pending" for t in annex_p)
+    assert all(len(row) == len(t["columns"]) for t in annex_p for row in t["rows"])
+    assert {t["section"] for t in annex_p} == {f"P.{i}" for i in range(1, 27)}
+    by_p_id = {t["id"]: t for t in annex_p}
+    assert by_p_id["P.9.3"]["rows"][1] == ["Loại A", "75,0", "2,0", "13,2", "52,6", "5,0"]
+    assert "79,0" in by_p_id["P.9.3"]["note"]
+    assert by_p_id["P.13.9"]["rows"][1][-1] == "50"
+    assert by_p_id["P.24.IE.472d"]["rows"][0][-1] == "Đơn vị: mm"
+    assert by_p_id["P.21.IE.469"]["rows"][1] == ["Loại A", "60", "80", "30", "40", "2,0", "2,0"]
+    assert by_p_id["P.1.IE.450a"]["source_pdf"].endswith("-p4.pdf")
+    assert not any(t["source_pdf"] for t in annex_p if t["part"] == 5)
+    # Phủ đủ 59 trang P (p4:81-94 và p5:1-45), không sót trang nào.
+    covered_p = {(t["part"], page) for t in annex_p for page in range(t["pages"][0], t["pages"][1] + 1)}
+    assert covered_p == {(4, p) for p in range(81, 95)} | {(5, p) for p in range(1, 46)}
     sign = by_start[1681]
     assert sign["end"] == 1684 and "Cấm đi ngược chiều" in sign["text"]
     for start, label, part in [(1761, "P.118", 2), (2911, "Vạch 4.1", 3)]:
