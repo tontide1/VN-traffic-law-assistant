@@ -144,7 +144,7 @@ Các ràng buộc dưới đây giữ cho hai làn khớp nhau; vi phạm một 
 - **Không trộn hai lần dựng chỉ mục**: mã phiên bản dữ liệu của chỉ mục từ khoá và chỉ mục vector phải trùng nhau.
 - **Kiểm trích dẫn không phụ thuộc mô hình**: cùng đầu vào luôn cho cùng kết luận.
 - **Trần bằng chứng là cứng**: bộ sinh không nhận quá số đoạn trích đã chốt, kể cả khi bước cấu trúc trả về nhiều ứng viên.
-- **Không bao giờ trả lời dựa trên trích dẫn bịa hoặc điều khoản đã bãi bỏ**: hết số lần sinh lại mà còn trích dẫn ngoài bằng chứng, câu khẳng định không căn cứ hoặc điều khoản bị bãi bỏ thì bắt buộc chặn (`refusal`); chỉ các sai lệch con số cục bộ còn sót mới được phép phát dưới dạng `answer_warning` kèm đánh dấu vị trí để người đọc đối chiếu nguyên văn ([ADR-0003](docs/adr/0003-tiered-citation-check-policy.md)).
+- **Không bao giờ trả lời dựa trên trích dẫn bịa hoặc điều khoản đã bãi bỏ**: hết số lần sinh lại mà còn trích dẫn ngoài bằng chứng, câu khẳng định không căn cứ hoặc điều khoản bị bãi bỏ thì bắt buộc chặn (`refusal`); chỉ các sai lệch con số cục bộ còn sót mới được phép phát dưới dạng `answer_warning` kèm đánh dấu vị trí để người đọc đối chiếu nguyên văn ([ADR-0013](docs/adr/0013-citation-check-length-units-and-formulas.md), kế thừa [ADR-0003](docs/adr/0003-tiered-citation-check-policy.md)).
 
 ## 8. Điểm cắm để thay thế
 

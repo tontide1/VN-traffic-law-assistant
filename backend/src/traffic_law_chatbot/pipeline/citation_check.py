@@ -42,7 +42,10 @@ _CITE = re.compile(r"\[(\d+)\]")
 _HEADING = re.compile(r"(?m)^#{1,6}\s*")
 # Cho phép số dính đơn vị chiều dài (`30cm`) và hệ số thập phân 1 dấu trước biến (`0.625V.W`).
 _LENGTH_ATTACHED = r"(?:mm|cm|m|milimét|xentimét|mét)(?![\w/])"
-_THOUSANDS_DOT = re.compile(r"\d{1,3}(?:\.\d{3})+")
+_WS = re.compile(r"\s+")
+_INT = re.compile(r"\d+")
+_SINGLE_SEP = re.compile(r"\d+[.,]\d+")
+_THOUSANDS_DOT = re.compile(r"\d{1,3}(?:\.\d{3})+(?:,\d+)?")
 _NUMBER = re.compile(
     rf"(?<![\w/])(?:\d+[.,]\d+(?=[A-Za-z]\b|[A-Za-z][.\u00b7\u00d7*])|\d+(?:[.,]\d+)*(?={_LENGTH_ATTACHED}|(?![\w/])))",
     re.IGNORECASE,
@@ -55,7 +58,12 @@ _SENTENCE_END = re.compile(r"[.!?]+(?=\s|$)")
 # Loại địa chỉ/ngày/mã hiệu nhưng giữ trị số sau `hệ số`/`thông số`/`chỉ số`/`tỷ số`/`tỉ số`.
 _PREFIX_EXCLUDE = re.compile(
     r"(?:Điều|Khoản|Điểm|ngày|tháng|năm|mục|chương|phần|"
-    r"(?<!hệ\s)(?<!thông\s)(?<!chỉ\s)(?<!tỷ\s)(?<!tỉ\s)số|vạch(?:\s+số)?)\s*$",
+    r"(?<!hệ )(?<!thông )(?<!chỉ )(?<!tỷ )(?<!tỉ )số)\s*$",
+    re.IGNORECASE,
+)
+# Chỉ loại mã vạch không đơn vị đứng sau `vạch`/`vạch số` (kể cả liệt kê `Vạch 3.1a và 3.1b`).
+_MARKING_PREFIX_EXCLUDE = re.compile(
+    r"\bvạch(?:\s+số)?(?:\s+(?:\d+(?:\.\d+)*[a-z]?(?:\s*,\s*|\s*/\s*|\s+(?:và|hay|hoặc)\s+))*|\s*)$",
     re.IGNORECASE,
 )
 # Mẫu số của nồng độ cồn (`1 lít`, `100 mililít`) không phải giá trị cần trích dẫn.
@@ -100,19 +108,34 @@ def sanitize_answer_text(raw: str) -> str:
     return _HEADING.sub("", text)
 
 
-def _parse_number(raw: str) -> float | None:
-    # Chỉ `0.xxx` (đúng 1 dấu chấm) là số thập phân; `04.000.000` và `04.000` vẫn là hàng nghìn đệm 0.
-    if _THOUSANDS_DOT.fullmatch(raw) and not (raw.startswith("0.") and raw.count(".") == 1):
+def _parse_single_number(raw: str) -> float | None:
+    if _INT.fullmatch(raw):
+        return float(raw)
+    # Chỉ `0.xxx` (đúng 1 dấu chấm, không `,`) là số thập phân; `04.000.000` và `04.000` vẫn là hàng nghìn đệm 0.
+    if _THOUSANDS_DOT.fullmatch(raw) and not (raw.startswith("0.") and raw.count(".") == 1 and "," not in raw):
+        if "," in raw:
+            integer, _, fraction = raw.rpartition(",")
+            return float(integer.replace(".", "") + "." + fraction)
         return float(raw.replace(".", ""))
-    if "," in raw and "." in raw:
-        integer, _, fraction = raw.rpartition(",")
-        return float(integer.replace(".", "") + "." + fraction)
-    if "," in raw:
+    if _SINGLE_SEP.fullmatch(raw):
         return float(raw.replace(",", "."))
-    if raw.count(".") >= 2:
-        # Đề mục đa cấp (vd `4.1.1`, `1.2.3`) không phải con số pháp lý.
-        return None
-    return float(raw)
+    return None
+
+
+def _parse_number_parts(raw: str, base_start: int) -> list[tuple[float, int, int]]:
+    single = _parse_single_number(raw)
+    if single is not None:
+        return [(single, base_start, base_start + len(raw))]
+    if "," not in raw:
+        return []
+    parts: list[tuple[float, int, int]] = []
+    cursor = base_start
+    for piece in raw.split(","):
+        value = _parse_single_number(piece)
+        if value is not None:
+            parts.append((value, cursor, cursor + len(piece)))
+        cursor += len(piece) + 1
+    return parts
 
 
 def _unit_at(text: str, end: int) -> tuple[UnitGroup | None, float]:
@@ -134,13 +157,11 @@ def extract_legal_numbers(text: str, start: int = 0, end: int | None = None) -> 
         token_start, token_end = match.span()
         if text[token_start - 1 : token_start] == "[" and text[token_end : token_end + 1] == "]":
             continue
-        prefix = text[max(start, token_start - 20) : token_start]
+        # Chuẩn hoá khoảng trắng trên bản sao tiền tố để không lệch offset gốc.
+        prefix = _WS.sub(" ", text[max(start, token_start - 40) : token_start])
         if _PREFIX_EXCLUDE.search(prefix):
             continue
         if _DENOMINATOR_TAIL.match(text[token_end : token_end + 12]):
-            continue
-        value = _parse_number(match.group())
-        if value is None:
             continue
         group, multiplier = _unit_at(text, token_end)
         if group is None:
@@ -148,7 +169,10 @@ def extract_legal_numbers(text: str, start: int = 0, end: int | None = None) -> 
             if range_tail:
                 group = "money"
                 multiplier = _MULTIPLIER.get((range_tail.group(1) or "").casefold(), 1.0)
-        numbers.append(LegalNumber(value=value * multiplier, group=group, start=token_start, end=token_end))
+        if group is None and _MARKING_PREFIX_EXCLUDE.search(prefix):
+            continue
+        for value, part_start, part_end in _parse_number_parts(match.group(), token_start):
+            numbers.append(LegalNumber(value=value * multiplier, group=group, start=part_start, end=part_end))
     return numbers
 
 
