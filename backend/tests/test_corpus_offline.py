@@ -86,12 +86,62 @@ def test_qcvn_preserves_source_and_separates_signs_and_markings(corpus: CorpusDa
     ]
     assert {s["coverage"] for s in sections if s["id"].startswith("P.")} == {"draft_table"}
     annex_p = json.loads((tmp_path / "annex_p.json").read_text())
-    assert len(annex_p) == report["annex_p_tables"] == 68
+    by_p_id = {t["id"]: t for t in annex_p}
+    assert len(by_p_id) == len(annex_p) == report["annex_p_tables"] == 68
+    assert {t["id"] for t in annex_p if t.get("visual_only")} == {"P.3.phan-lan-toc-do", "P.4.IE.453c"}
     assert report["annex_p_visual_only"] == 2
+    assert sum(len(t["rows"]) for t in annex_p) == 185
+    assert sum(len(t["rows"]) for t in annex_p if not t.get("visual_only")) == 182
     assert all(t["review_status"] == "pending" for t in annex_p)
     assert all(len(row) == len(t["columns"]) for t in annex_p for row in t["rows"])
     assert {t["section"] for t in annex_p} == {f"P.{i}" for i in range(1, 27)}
-    by_p_id = {t["id"]: t for t in annex_p}
+    section_ranges = {(s["id"], s["part"]): range(s["pages"][0], s["pages"][1] + 1) for s in sections}
+    for table in annex_p:
+        allowed = section_ranges[(table["section"], table["part"])]
+        assert all(page in allowed for page in range(table["pages"][0], table["pages"][1] + 1))
+    # Kiểm đơn vị theo phạm vi nguồn: bảng d không có nhãn chung phía trên (nhãn cm thuộc bảng c).
+    assert "unit" not in by_p_id["P.24.IE.472d"]
+    assert "unit" not in by_p_id["P.3.phan-lan-toc-do"] and "unit" not in by_p_id["P.4.IE.453c"]
+    assert {t["id"] for t in annex_p if t.get("unit") == "mm"} == {
+        "P.11.IE.459b",
+        "P.12.IE.461a",
+        "P.12.IE.461b",
+        "P.12.IE.461cd",
+        "P.15.IE.463a",
+        "P.16.IE.464b",
+    }
+    assert all(
+        t.get("unit") == "cm"
+        for t in annex_p
+        if t["id"]
+        not in {
+            "P.3.phan-lan-toc-do",
+            "P.4.IE.453c",
+            "P.24.IE.472d",
+            "P.11.IE.459b",
+            "P.12.IE.461a",
+            "P.12.IE.461b",
+            "P.12.IE.461cd",
+            "P.15.IE.463a",
+            "P.16.IE.464b",
+        }
+    )
+    # Phân biệt ô gộp thật và ô trống có đường kẻ ngang ở hai cột từng bị điền thừa.
+    assert by_p_id["P.1.IE.450a"]["rows"][1][3] == by_p_id["P.1.IE.450a"]["rows"][0][3]
+    for blank_style_id in (
+        "P.6.IE.455",
+        "P.6.bieu-tuong-loi-ra",
+        "P.7.IE.456a",
+        "P.7.IE.456b",
+        "P.7.IE.456c",
+        "P.7.bieu-tuong-tram-dung-nghi",
+    ):
+        bg_row = next(r for r in by_p_id[blank_style_id]["rows"] if r[0] == "Nền")
+        assert bg_row[3] == ""
+    assert by_p_id["P.15.IE.463b"]["rows"][2][2] != ""
+    for blank_material_id in ("P.11.IE.459b", "P.12.IE.461b"):
+        arrow_row = next(r for r in by_p_id[blank_material_id]["rows"] if r[0] == "Mũi tên")
+        assert arrow_row[2] == ""
     assert by_p_id["P.9.3"]["rows"][1] == ["Loại A", "75,0", "2,0", "13,2", "52,6", "5,0"]
     assert "79,0" in by_p_id["P.9.3"]["note"]
     assert by_p_id["P.13.9"]["rows"][1][-1] == "50"
@@ -117,6 +167,7 @@ def test_qcvn_rejects_unverified_supplement(corpus: CorpusDataset, tmp_path: Pat
     with pytest.raises(ValueError, match="SHA-256"):
         export_qcvn(corpus, tmp_path, part5=pdf)
     assert not (tmp_path / "qcvn41.jsonl").exists()
+    assert not (tmp_path / "annex_p.json").exists()
 
 
 def test_register_periods_and_manual_evidence(corpus: CorpusDataset, tmp_path: Path) -> None:

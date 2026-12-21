@@ -101,10 +101,10 @@ sign_codes = ["IE.452"]
 visual_only = true
 columns = ["Mẫu", "Rộng tổng", "Cao tổng", "Đường kính biển tốc độ", "Bán kính góc", "Ghi chú"]
 rows = [
-  ["2 làn (120 / 60)", "4130", "2810", "1200", "R100", "Biển phân làn 120 và 60 kèm mũi tên chỉ làn xuống"],
-  ["2 làn chung biển (100 / 60)", "3550", "2810", "1200", "R100", "Biển 100 và 60 kèm mũi tên chỉ làn xuống ở giữa"],
+  ["120 / 60", "4130", "2810", "1200", "R100", "Mẫu trên: hai mũi tên chỉ xuống"],
+  ["100 / 60", "3550", "2810", "1200", "R100", "Mẫu dưới: một mũi tên chỉ xuống ở giữa"],
 ]
-note = "Trang chỉ có bản vẽ, không có bảng thông số và không ghi đơn vị tường minh (tổng 4130x2810 và 3550x2810; xem bản vẽ gốc để đối chiếu mũi tên và khoảng cách chi tiết)."
+note = "Trang chỉ có bản vẽ, không có bảng thông số và không ghi đơn vị tường minh (tổng 4130x2810 và 3550x2810; không in chữ '2 làn chung biển', xem bản vẽ gốc để đối chiếu khoảng cách chi tiết)."
 
 [[tables]]
 id = "P.4.IE.453a"
@@ -138,7 +138,7 @@ rows = [
   ["Biểu tượng kết thúc đường cao tốc", "Nền xanh lá cây, hình vẽ trắng, vạch đỏ", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "100 x 70", ""],
   ["Mã đường cao tốc", "Nền vàng huỳnh quang, chữ số đen", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "55 x 120", ""],
 ]
-note = "Trên hình: a, b, c khoảng cách căn giữa; k₁'=H₁'; k₂=H₂; k₂'=H₂'. Nguồn ghi 'Mã đường cao tốc' (IE.453a ghi 'Mã hiệu đường cao tốc') và bảng ghi k₂=H₂'=25."
+note = "Trên hình: a, b, c khoảng cách căn giữa; k₁'=H₁'; k₂=H₂; k₂'=H₂'. Cảnh báo nguồn: bảng ghi k₂=H₂'=25 dù chú thích hình ghi k₂'=H₂'; nhãn ghi 'Mã đường cao tốc' (IE.453a ghi 'Mã hiệu đường cao tốc')."
 
 [[tables]]
 id = "P.4.IE.453c"
@@ -182,7 +182,7 @@ columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích t
 rows = [
   ["Tên nút giao", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; H₂=33", ""],
   ["Số km", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₁=H₁=40; H₂=33", ""],
-  ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₁=H₁=40; H₂=33", ""],
+  ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
   ["Biểu tượng lối ra", "Nền vàng huỳnh quang, chữ đen", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "120 x 150; gt1; H₂=33; H₂'=25", ""],
 ]
 note = "Hình IE.455a (2 nút giao) và IE.455b (3 nút giao) ở trang 91, bảng chung ở trang 92. Trên hình: a khoảng cách căn giữa; k₁=H₁."
@@ -198,7 +198,7 @@ unit = "cm"
 columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
 rows = [
   ["Nội dung", "Đen", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt1; H₁=33; H₁'=25", ""],
-  ["Nền", "Vàng huỳnh quang", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt1; H₁=33; H₁'=25", ""],
+  ["Nền", "Vàng huỳnh quang", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
 ]
 note = "Trên hình: rộng 150, cao 120, bo góc R3, khoảng cách giữa LỐI RA và EXIT là 14."
 
@@ -214,7 +214,7 @@ columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích t
 rows = [
   ["Tên trạm dừng nghỉ", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₂=H₂=33", ""],
   ["Số m", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; H₁=40; h₂=25", ""],
-  ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; H₁=40; h₂=25", ""],
+  ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
   ["Biểu tượng dịch vụ công cộng", "Nền trắng, hình vẽ đen", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "75 x 75", ""],
 ]
 note = "Hình IE.456a (3 dịch vụ và 4 dịch vụ) ở trang 93, bảng ở trang 94. Khung cao 140 / 115 / 100; hộp biểu tượng trạm dừng nghỉ 250x100."
@@ -230,7 +230,7 @@ unit = "cm"
 columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
 rows = [
   ["Tên trạm dừng nghỉ", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₁=H₁=33", ""],
-  ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₁=H₁=33", ""],
+  ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
   ["Biểu tượng dịch vụ công cộng", "Nền trắng, hình vẽ đen", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "75 x 75", ""],
 ]
 note = "Bắt đầu ở cuối phần 4 trang 94 (mẫu 3 dịch vụ), tiếp phần 5 trang 1 (mẫu 4 dịch vụ và bảng). Mũi tên hướng lên phải cao 63; khung cao 140 / 115 / 100."
@@ -246,7 +246,7 @@ unit = "cm"
 columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
 rows = [
   ["Tên trạm dừng nghỉ", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₁=H₁=33", ""],
-  ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₁=H₁=33", ""],
+  ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
   ["Biểu tượng dịch vụ công cộng", "Nền trắng, hình vẽ đen", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "75 x 75", ""],
 ]
 note = "Hình IE.456c (3 và 4 dịch vụ) ở trang 2, bảng ở trang 3. Khung cao 140 / 115."
@@ -262,7 +262,7 @@ unit = "cm"
 columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
 rows = [
   ["Nội dung", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt1; H₁=33; H₁'=25", ""],
-  ["Nền", "Xanh lam", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt1; H₁=33; H₁'=25", ""],
+  ["Nền", "Xanh lam", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
 ]
 note = "Hình in mờ nhẹ ở bản gốc Công báo (rộng 250, cao 100, bo góc R3, khoảng cách giữa hai dòng chữ 13). Nên đối chiếu lại khi duyệt."
 
@@ -453,7 +453,7 @@ rows = [
   ["Tên khu du lịch", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₁=H₁=400", ""],
   ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
   ["Biểu tượng khu du lịch", "Nền xanh lam, chữ trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "1 000 x 1 800", ""],
-  ["Mũi tên", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+  ["Mũi tên", "Trắng", "", "", ""],
 ]
 note = "Đơn vị nguồn là mm (khác IE.459a dùng cm). Trên hình: a, b khoảng cách căn giữa; k₁=H₁; khung cao 1 400 / 1 000; mũi tên cao 630; hộp biểu tượng 1 800x1 000."
 
@@ -501,7 +501,7 @@ rows = [
   ["Chữ", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₁=H₁=330", ""],
   ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
   ["Biểu tượng", "Nền trắng, hình vẽ đen", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "750 x 750", ""],
-  ["Mũi tên", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+  ["Mũi tên", "Trắng", "", "", ""],
 ]
 note = "Đơn vị nguồn là mm. Trên hình: a khoảng cách căn giữa; u=0.5 x H₁; k₁=H₁; khung dưới cao 1000."
 
@@ -677,7 +677,7 @@ rows = [
   ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
   ["Mũi tên", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
 ]
-note = "Cảnh báo nguồn: bảng ghi 'Đơn vị: cm' và dùng ký hiệu k₁/H₁/k₁'/H₁', trong khi hình vẽ vẫn ghi 1 490, 1 000, 300 (mm) và nhãn k₂/H₂/k₂'/H₂'. Giữ nguyên nguồn."
+note = "Cảnh báo nguồn: bảng ghi 'Đơn vị: cm' và dùng ký hiệu k₁/H₁/k₁'/H₁', trong khi hình vẽ không in đơn vị và ghi 1 490, 1 000, 300 cùng nhãn k₂/H₂/k₂'/H₂' (so với IE.463a vốn ghi mm và cùng trị số). Giữ nguyên nguồn."
 
 [[tables]]
 id = "P.15.IE.463c"
@@ -692,7 +692,7 @@ rows = [
   ["Chữ", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₁=H₁=33; k₁'=H₁'=25", ""],
   ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
 ]
-note = "Cảnh báo nguồn: bảng ghi 'Đơn vị: cm', nhưng đầu mũi nhọn trên hình ghi góc 120° cùng số 250 và 85 (mm ở IE.461c/d). Giữ nguyên nguồn."
+note = "Cảnh báo nguồn: bảng ghi 'Đơn vị: cm', nhưng đầu mũi nhọn trên hình không ghi đơn vị và in góc 120° cùng số 250 và 85 (so với IE.461c/d vốn ghi cùng trị số với đơn vị bảng mm). Giữ nguyên nguồn."
 
 [[tables]]
 id = "P.16.IE.464a"
@@ -931,13 +931,12 @@ title = "Biển số IE.472d (Rút thẻ) — Thông số kỹ thuật yêu cầ
 part = 5
 pages = [42, 42]
 sign_codes = ["IE.472d"]
-unit = "cm"
 columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
 rows = [
   ["Chữ", "Đen", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt1; H₁=33; H₁'=25", "Đơn vị: mm"],
   ["Nền", "Vàng huỳnh quang", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
 ]
-note = "Cảnh báo nguồn: cột Ghi chú hàng Chữ in 'Đơn vị: mm' trong khi trị số H₁=33, H₁'=25 trùng với IE.472c và IE.472e (đều ghi cm). Trên hình: rộng 160, cao 100, biên 5 và 6."
+note = "Cảnh báo nguồn (chưa giải quyết): bảng d không có nhãn đơn vị chung phía trên (nhãn 'Đơn vị: cm' phía trên trang thuộc bảng IE.472c); chỉ cột Ghi chú hàng Chữ in 'Đơn vị: mm' trong khi trị số H₁=33, H₁'=25 trùng với IE.472c và IE.472e (đều ghi cm). Không gán unit chung cho bảng. Trên hình: rộng 160, cao 100, biên 5 và 6."
 
 [[tables]]
 id = "P.24.IE.472e"

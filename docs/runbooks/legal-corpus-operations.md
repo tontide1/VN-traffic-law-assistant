@@ -124,7 +124,7 @@ theo mục; nhãn tra cứu không phải nguyên văn. Hai khoảng ghi cùng m
 | M | 3: 44–94; 4: 1–74 | M.1–M.5, chỉ dẫn trang; M.2 tiếp ở W.247 phần 4 |
 | N | 4: 75–76 | Bảng nháp CT.01–CT.22, có ghi chú |
 | O | 4: 77–80 | Mẫu cao tốc, quốc lộ, đường tỉnh, đường huyện; cần xem hình |
-| P | 4: 81–94; 5: 1–45 | 68 mục trong `annex_p.json` (66 bảng thông số + 2 bản vẽ `visual_only`), P.7 nối từ phần 4 sang phần 5 |
+| P | 4: 81–94; 5: 1–45 | 68 mục trong `annex_p.json` (66 bảng thông số + 2 bản vẽ `visual_only`; 185 hàng gồm 3 hàng tóm tắt bản vẽ), P.7 nối từ phần 4 sang phần 5 |
 
 Phần 5 **ngoài** `corpus_v2`. Trên [trang Công báo của Thông tư 51/2024/TT-BGTVT](https://congbao.chinhphu.vn/van-ban/thong-tu-so-51-2024-tt-bgtvt-43387/53152.htm),
 chọn PDF số **1367 + 1368** ngày 19/12/2024 (tệp 45 trang, đối chiếu ngày 21/12/2026).
@@ -137,8 +137,9 @@ uv run python -m traffic_law_chatbot.corpus.offline qcvn ../.scratch/qcvn41-sour
 
 `--part5` chỉ kiểm SHA-256 với bản đã xem, không tải mạng hay nhập PDF. Sai băm thì dừng;
 nếu bỏ qua, `part5.verified=false` và `source_pdf=null` ở các mục phần 5. Băm khớp không
-chứng nhận nội dung. P đã có bảng nháp `pending` (cần người duyệt kiểm tra các sai lệch
-đã đánh dấu như `P.9.3`, `P.13.9`, `P.15.2`, `P.15.3`, `P.16.1`, `P.24.d`); M vẫn thiếu
+chứng nhận nội dung. P đã có bảng nháp `pending` (`annex_p_tables=68` trong `report.json` đếm cả
+2 bản vẽ `visual_only`; cần người duyệt kiểm tra các sai lệch đã đánh dấu như `P.4.IE.453b`,
+`P.9.3`, `P.13.9`, `P.15.IE.463b`, `P.15.IE.463c`, `P.16.IE.464a`, `P.24.IE.472d`); M vẫn thiếu
 bản chép thông số/bảng từ hình, không dùng nhãn để trả lời. Công thức (1) dòng `2881–2883`
 đối chiếu ảnh phần 2 trang 93 là $L = V^2 W / 155$ khi $V \le 60$ km/h (và công thức (2)
 $L = 0.625 V \cdot W$ khi $V > 60$ km/h).
