@@ -138,8 +138,8 @@ uv run python -m traffic_law_chatbot.corpus.offline qcvn ../.scratch/qcvn41-sour
 `--part5` chỉ kiểm SHA-256 với bản đã xem, không tải mạng hay nhập PDF. Sai băm thì dừng;
 nếu bỏ qua, `part5.verified=false` và `source_pdf=null` ở các mục phần 5. Băm khớp không
 chứng nhận nội dung. P đã có bảng nháp `pending` (`annex_p_tables=68` trong `report.json` đếm cả
-2 bản vẽ `visual_only`; cần người duyệt kiểm tra các sai lệch đã đánh dấu như `P.4.IE.453b`,
-`P.9.3`, `P.13.9`, `P.15.IE.463b`, `P.15.IE.463c`, `P.16.IE.464a`, `P.24.IE.472d`); M vẫn thiếu
+2 bản vẽ `visual_only`; cần người duyệt kiểm tra các sai lệch đã đánh dấu như `P.9.3`,
+`P.13.9`, `P.15.IE.463b`, `P.15.IE.463c`, `P.16.IE.464a`, `P.24.IE.472d`); M vẫn thiếu
 bản chép thông số/bảng từ hình, không dùng nhãn để trả lời. Công thức (1) dòng `2881–2883`
 đối chiếu ảnh phần 2 trang 93 là $L = V^2 W / 155$ khi $V \le 60$ km/h (và công thức (2)
 $L = 0.625 V \cdot W$ khi $V > 60$ km/h).

@@ -97,8 +97,10 @@ def test_qcvn_preserves_source_and_separates_signs_and_markings(corpus: CorpusDa
     assert {t["section"] for t in annex_p} == {f"P.{i}" for i in range(1, 27)}
     section_ranges = {(s["id"], s["part"]): range(s["pages"][0], s["pages"][1] + 1) for s in sections}
     for table in annex_p:
+        first_page, last_page = table["pages"]
+        assert first_page <= last_page
         allowed = section_ranges[(table["section"], table["part"])]
-        assert all(page in allowed for page in range(table["pages"][0], table["pages"][1] + 1))
+        assert all(page in allowed for page in range(first_page, last_page + 1))
     # Kiểm đơn vị theo phạm vi nguồn: bảng d không có nhãn chung phía trên (nhãn cm thuộc bảng c).
     assert "unit" not in by_p_id["P.24.IE.472d"]
     assert "unit" not in by_p_id["P.3.phan-lan-toc-do"] and "unit" not in by_p_id["P.4.IE.453c"]
@@ -127,7 +129,8 @@ def test_qcvn_preserves_source_and_separates_signs_and_markings(corpus: CorpusDa
         }
     )
     # Phân biệt ô gộp thật và ô trống có đường kẻ ngang ở hai cột từng bị điền thừa.
-    assert by_p_id["P.1.IE.450a"]["rows"][1][3] == by_p_id["P.1.IE.450a"]["rows"][0][3]
+    assert by_p_id["P.1.IE.450a"]["rows"][0][3] == "gt2; H₁=40; k₂=H₂=33; h₂=25"
+    assert by_p_id["P.1.IE.450a"]["rows"][1][3] == "gt2; H₁=40; k₂=H₂=33; h₂=25"
     for blank_style_id in (
         "P.6.IE.455",
         "P.6.bieu-tuong-loi-ra",
@@ -138,10 +141,17 @@ def test_qcvn_preserves_source_and_separates_signs_and_markings(corpus: CorpusDa
     ):
         bg_row = next(r for r in by_p_id[blank_style_id]["rows"] if r[0] == "Nền")
         assert bg_row[3] == ""
-    assert by_p_id["P.15.IE.463b"]["rows"][2][2] != ""
+    assert by_p_id["P.15.IE.463b"]["rows"][2][2] == "Màng phản quang loại VIII, IX, XI cấu trúc kim cương"
     for blank_material_id in ("P.11.IE.459b", "P.12.IE.461b"):
         arrow_row = next(r for r in by_p_id[blank_material_id]["rows"] if r[0] == "Mũi tên")
         assert arrow_row[2] == ""
+    # Khóa dấu phẩy trên sau k ở 5 bảng P.2-P.4 (tránh nhầm k₁/k₂ giữa trị số 33 và 25/30).
+    for prime_id in ("P.2.IE.451a", "P.2.IE.451b", "P.4.IE.453a", "P.4.IE.453b"):
+        for row_idx in (0, 1):
+            cell = by_p_id[prime_id]["rows"][row_idx][3]
+            assert "k₁'=H₁'=30" in cell and "k₂=H₂=33" in cell and "k₂'=H₂'=25" in cell
+    for row_idx in (0, 1):
+        assert by_p_id["P.3.IE.452"]["rows"][row_idx][3] == "gt2; k₁=H₁=33; k₁'=H₁'=25"
     assert by_p_id["P.9.3"]["rows"][1] == ["Loại A", "75,0", "2,0", "13,2", "52,6", "5,0"]
     assert "79,0" in by_p_id["P.9.3"]["note"]
     assert by_p_id["P.13.9"]["rows"][1][-1] == "50"
