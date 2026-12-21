@@ -287,16 +287,19 @@ def test_decimal_zero_prefix_and_formula_coefficients() -> None:
 
 def test_leading_zero_thousands_and_multilevel_headings_do_not_crash_or_misparse() -> None:
     money_exact = check_citations("Kết luận: 04.000.000 đồng [1].", [chunk(1, "4.000.000 đồng")])
-    money_decimal_comma = check_citations("Kết luận: 1.200.000,5 đồng [1].", [chunk(1, "1.200.000,5 đồng")])
+    money_decimal_comma = check_citations("Kết luận: 1.200.000,5 đồng [1].", [chunk(1, "1200000,5 đồng")])
+    money_decimal_wrong = check_citations("Kết luận: 1.200.000,5 đồng [1].", [chunk(1, "1200000 đồng")])
     money_small = check_citations("Kết luận: 04.000 đồng [1].", [chunk(1, "4.000 đồng")])
     money_wrong = check_citations("Kết luận: 04.000 đồng [1].", [chunk(1, "4 đồng")])
     heading_chunk = chunk(1, "4.1.1. Hiệu lệnh của người điều khiển.\nVạch 1.2.3a.")
     heading_answer = check_citations("Kết luận: Vạch 1.2.3a và 30cm [1].", [heading_chunk, chunk(2, "30 cm")])
     heading_list = check_citations("Kết luận: Tại 4.1.1,4.1.2 [1].", [heading_chunk])
     width_list = check_citations("Kết luận: Khoảng bề rộng 10,20,30cm [1].", [chunk(1, "Rộng 15 cm.")])
+    width_list_match = check_citations("Kết luận: Bề rộng 10,20,30cm [1].", [chunk(1, "Rộng 10 cm, 20 cm, 30 cm.")])
 
     assert money_exact.status == "answer"
     assert money_decimal_comma.status == "answer"
+    assert [(e.kind, e.text) for e in money_decimal_wrong.soft_errors] == [("con_so_khong_khop", "1.200.000,5")]
     assert money_small.status == "answer"
     assert money_wrong.status == "answer_warning"
     assert [(e.kind, e.text) for e in money_wrong.soft_errors] == [("con_so_khong_khop", "04.000")]
@@ -309,25 +312,46 @@ def test_leading_zero_thousands_and_multilevel_headings_do_not_crash_or_misparse
         ("con_so_khong_khop", "20"),
         ("con_so_khong_khop", "30"),
     ]
+    assert width_list_match.status == "answer"
 
 
 def test_marking_codes_do_not_fabricate_decimal_evidence() -> None:
     marking_code_evidence = [chunk(1, "Vạch 3.1a là vạch đơn; Vạch 3.1b là vạch đôi. Tỷ lệ L1/L2 = 1:1.")]
     ratio_mismatch = check_citations("Kết luận: Tỷ lệ L1/L2 = 3,1 [1].", marking_code_evidence)
     listed_codes = check_citations("Kết luận: Vạch 3.1a và 3.1b [1].", marking_code_evidence)
+    comma_codes = check_citations("Kết luận: Vạch 3.1a, 3.1b; 3.1a [1].", marking_code_evidence)
     width_evidence = [chunk(1, "Vạch 2.2 là vạch đơn, liền nét, màu trắng, bề rộng vạch 15 cm.")]
     width_wrong_spaced = check_citations("Kết luận: Bề rộng vạch 25 cm [1].", width_evidence)
     width_wrong_attached = check_citations("Kết luận: Bề rộng vạch 25cm [1].", width_evidence)
     width_exact = check_citations("Kết luận: Vạch rộng 15 cm [1].", width_evidence)
+    single_30 = [chunk(1, "Vạch 2.3 là vạch đơn, màu trắng, bề rộng vạch 30 cm.")]
+    spaced_list = check_citations("Kết luận: Bề rộng vạch 10, 20, 30cm [1].", single_30)
+    and_list = check_citations("Kết luận: Bề rộng vạch 10, 20 và 30 cm [1].", single_30)
+    range_evidence = [chunk(1, "Bề rộng vạch 15 cm \u2013 20 cm.")]
+    range_wrong = check_citations("Kết luận: Bề rộng vạch 10\u201320 cm [1].", range_evidence)
+    range_wrong_word = check_citations("Kết luận: Bề rộng vạch 10 đến 20 cm [1].", range_evidence)
+    range_exact = check_citations("Kết luận: Bề rộng vạch 15\u201320 cm [1].", range_evidence)
 
     assert ratio_mismatch.status == "answer_warning"
     assert [(e.kind, e.text) for e in ratio_mismatch.soft_errors] == [("con_so_khong_khop", "3,1")]
     assert listed_codes.status == "answer"
+    assert comma_codes.status == "answer"
     assert width_wrong_spaced.status == "answer_warning"
     assert [(e.kind, e.text) for e in width_wrong_spaced.soft_errors] == [("con_so_khong_khop", "25")]
     assert width_wrong_attached.status == "answer_warning"
     assert [(e.kind, e.text) for e in width_wrong_attached.soft_errors] == [("con_so_khong_khop", "25")]
     assert width_exact.status == "answer"
+    assert [(e.kind, e.text) for e in spaced_list.soft_errors] == [
+        ("con_so_khong_khop", "10"),
+        ("con_so_khong_khop", "20"),
+    ]
+    assert [(e.kind, e.text) for e in and_list.soft_errors] == [
+        ("con_so_khong_khop", "10"),
+        ("con_so_khong_khop", "20"),
+    ]
+    assert [(e.kind, e.text) for e in range_wrong.soft_errors] == [("con_so_khong_khop", "10")]
+    assert [(e.kind, e.text) for e in range_wrong_word.soft_errors] == [("con_so_khong_khop", "10")]
+    assert range_exact.status == "answer"
 
 
 def test_length_units_do_not_cross_newlines_compound_units_or_untyped_values() -> None:
