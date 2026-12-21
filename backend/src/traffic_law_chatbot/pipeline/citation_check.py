@@ -61,24 +61,23 @@ _PREFIX_EXCLUDE = re.compile(
     r"(?<!hệ )(?<!thông )(?<!chỉ )(?<!tỷ )(?<!tỉ )số)\s*$",
     re.IGNORECASE,
 )
-# Chỉ loại mã vạch dạng có dấu chấm (`3.1a`, `4.2`) không đơn vị đứng sau `vạch`/`vạch số`
-# (kể cả liệt kê `Vạch 3.1a, 3.1b; 3.1a` / `Vạch 3.1a và 3.1b`). Số nguyên trần sau `vạch` luôn là số đo.
+_LENGTH_GROUPS: frozenset[UnitGroup] = frozenset({"length_mm", "length_cm", "length_m"})
+# Chỉ loại mã vạch dạng có dấu chấm (`3.1a`, `4.2`) đứng sau `vạch`/`vạch số` khi không nằm
+# trong danh sách số đo có đơn vị chiều dài ở ngữ cảnh đo (`bề rộng vạch`, `mép vạch`, ...).
 _MARKING_PREFIX_EXCLUDE = re.compile(
     r"\bvạch(?:\s+số)?(?:\s+(?:\d+(?:\.\d+)+[a-z]?(?:\s*[,;/]\s*|\s+(?:và|hay|hoặc)\s+))*|\s*)$",
     re.IGNORECASE,
 )
-_RANGE_LENGTH_TAIL = re.compile(
-    r"^[ \t]*(?:đến|tới|-|\u2013|\u2014)[ \t]*\d+(?:[.,]\d+)?[ \t]*(mm|cm|m|milimét|xentimét|mét)(?![\w/]|[ \t]*/)",
+_MEASUREMENT_BEFORE_VACH = re.compile(
+    r"(?:bề\s+rộng|chiều\s+(?:rộng|dài|cao|dày|sâu)|kích\s+thước|độ\s+(?:dày|rộng|dài|cao)|"
+    r"khoảng\s+cách|mép|bán\s+kính|đường\s+kính|cự\s+ly)\s*$",
     re.IGNORECASE,
 )
-_LENGTH_GROUP_BY_UNIT = {
-    "mm": "length_mm",
-    "milimét": "length_mm",
-    "cm": "length_cm",
-    "xentimét": "length_cm",
-    "m": "length_m",
-    "mét": "length_m",
-}
+# Chỉ lan truyền đơn vị chiều dài ngược qua liên từ danh sách/khoảng trên cùng một dòng.
+_LENGTH_LIST_SEP = re.compile(
+    r"^(?:[ \t]*,[ \t]*|[ \t]+(?:và|hay|hoặc|đến|tới)[ \t]+|[ \t]*(?:-|\u2013|\u2014)[ \t]*)$",
+    re.IGNORECASE,
+)
 # Mẫu số của nồng độ cồn (`1 lít`, `100 mililít`) không phải giá trị cần trích dẫn.
 _DENOMINATOR_TAIL = re.compile(r"^\s*(?:lít|mililít|ml|máu)\b", re.IGNORECASE)
 _RANGE_MONEY_TAIL = re.compile(
@@ -111,6 +110,17 @@ class LegalNumber:
     group: UnitGroup | None
     start: int
     end: int
+
+
+@dataclass(slots=True)
+class _NumberCandidate:
+    raw: str
+    start: int
+    end: int
+    group: UnitGroup | None
+    multiplier: float
+    is_marking_code: bool
+    in_measurement_vach_context: bool
 
 
 def sanitize_answer_text(raw: str) -> str:
@@ -165,7 +175,7 @@ def _unit_at(text: str, end: int) -> tuple[UnitGroup | None, float]:
 def extract_legal_numbers(text: str, start: int = 0, end: int | None = None) -> list[LegalNumber]:
     """Trích con số pháp lý trong `text[start:end]`, loại số hiệu/ngày/địa chỉ/`[n]`."""
     stop = len(text) if end is None else end
-    numbers: list[LegalNumber] = []
+    candidates: list[_NumberCandidate] = []
     for match in _NUMBER.finditer(text, start, stop):
         token_start, token_end = match.span()
         if text[token_start - 1 : token_start] == "[" and text[token_end : token_end + 1] == "]":
@@ -182,14 +192,50 @@ def extract_legal_numbers(text: str, start: int = 0, end: int | None = None) -> 
             if range_tail:
                 group = "money"
                 multiplier = _MULTIPLIER.get((range_tail.group(1) or "").casefold(), 1.0)
-            else:
-                length_tail = _RANGE_LENGTH_TAIL.match(text[token_end : token_end + 40])
-                if length_tail:
-                    group = _LENGTH_GROUP_BY_UNIT[length_tail.group(1).casefold()]
-        if group is None and "." in match.group() and _MARKING_PREFIX_EXCLUDE.search(prefix):
+        raw = match.group()
+        marking_match = _MARKING_PREFIX_EXCLUDE.search(prefix) if (group is None and "." in raw) else None
+        is_marking_code = marking_match is not None
+        in_measurement_vach_context = bool(
+            marking_match and _MEASUREMENT_BEFORE_VACH.search(prefix[: marking_match.start()])
+        )
+        candidates.append(
+            _NumberCandidate(
+                raw=raw,
+                start=token_start,
+                end=token_end,
+                group=group,
+                multiplier=multiplier,
+                is_marking_code=is_marking_code,
+                in_measurement_vach_context=in_measurement_vach_context,
+            )
+        )
+
+    # Lan truyền đơn vị chiều dài từ phần tử cuối về các phần tử trước trong cùng danh sách/khoảng.
+    for index in range(len(candidates) - 2, -1, -1):
+        prev = candidates[index]
+        curr = candidates[index + 1]
+        if prev.group is not None or curr.group not in _LENGTH_GROUPS:
             continue
-        for value, part_start, part_end in _parse_number_parts(match.group(), token_start):
-            numbers.append(LegalNumber(value=value * multiplier, group=group, start=part_start, end=part_end))
+        if not _LENGTH_LIST_SEP.fullmatch(text[prev.end : curr.start]):
+            continue
+        if prev.is_marking_code and not prev.in_measurement_vach_context:
+            continue
+        prev.group = curr.group
+        prev.is_marking_code = False
+
+    numbers: list[LegalNumber] = []
+    for candidate in candidates:
+        if candidate.is_marking_code:
+            continue
+        for value, part_start, part_end in _parse_number_parts(candidate.raw, candidate.start):
+            numbers.append(
+                LegalNumber(
+                    value=value * candidate.multiplier,
+                    group=candidate.group,
+                    start=part_start,
+                    end=part_end,
+                )
+            )
     return numbers
 
 
