@@ -340,6 +340,24 @@ def test_marking_codes_do_not_fabricate_decimal_evidence() -> None:
     range_exact = check_citations("Kết luận: Bề rộng vạch 15\u201320 cm [1].", range_evidence)
     and_pair_exact = check_citations("Kết luận: Bề rộng vạch 15 và 20 cm [1].", range_evidence)
     and_list_ratio = check_citations("Kết luận: Bề rộng vạch 1, 15 và 20 cm [1].", range_evidence)
+    ratio_wrong_and_width = check_citations(
+        "Kết luận: Tỷ lệ L1/L2 và bề rộng vạch lần lượt là 1:15 và 20 cm [1].",
+        range_evidence,
+    )
+    ratio_exact_and_width = check_citations(
+        "Kết luận: Tỷ lệ L1/L2 và bề rộng vạch lần lượt là 1:1 và 20 cm [1].",
+        range_evidence,
+    )
+    ratio_comma_source = check_citations(
+        "Kết luận: Bề rộng vạch 1 cm [1].",
+        [chunk(1, "Tỷ lệ L1/L2 = 1:1, 20 cm là bề rộng vạch.")],
+    )
+    figure_code_and_width = check_citations(
+        "Kết luận: Bề rộng vạch 12 cm [1].",
+        [chunk(1, "Hình G.12 và 30 cm là bề rộng vạch.")],
+    )
+    of_vach_range_dash = check_citations("Kết luận: Bề rộng của vạch 10.5\u201320 cm [1].", range_evidence)
+    of_vach_range_word = check_citations("Kết luận: Bề rộng của vạch 10.5 đến 20 cm [1].", range_evidence)
     label_dash_evidence = [chunk(1, "Vạch 4.2: bề rộng vạch 20 cm.")]
     label_dash = check_citations("Kết luận: Vạch 4.2 \u2013 20 cm [1].", label_dash_evidence)
     width_dash_range = check_citations("Kết luận: Bề rộng vạch 4.2\u201320 cm [1].", label_dash_evidence)
@@ -378,6 +396,17 @@ def test_marking_codes_do_not_fabricate_decimal_evidence() -> None:
     assert and_pair_exact.status == "answer"
     assert and_list_ratio.status == "answer_warning"
     assert [(e.kind, e.text) for e in and_list_ratio.soft_errors] == [("con_so_khong_khop", "1")]
+    assert ratio_wrong_and_width.status == "answer_warning"
+    assert [(e.kind, e.text) for e in ratio_wrong_and_width.soft_errors] == [("con_so_khong_khop", "15")]
+    assert ratio_exact_and_width.status == "answer"
+    assert ratio_comma_source.status == "answer_warning"
+    assert [(e.kind, e.text) for e in ratio_comma_source.soft_errors] == [("con_so_khong_khop", "1")]
+    assert figure_code_and_width.status == "answer_warning"
+    assert [(e.kind, e.text) for e in figure_code_and_width.soft_errors] == [("con_so_khong_khop", "12")]
+    assert of_vach_range_dash.status == "answer_warning"
+    assert [(e.kind, e.text) for e in of_vach_range_dash.soft_errors] == [("con_so_khong_khop", "10.5")]
+    assert of_vach_range_word.status == "answer_warning"
+    assert [(e.kind, e.text) for e in of_vach_range_word.soft_errors] == [("con_so_khong_khop", "10.5")]
     assert label_dash.status == "answer"
     assert width_dash_range.status == "answer_warning"
     assert [(e.kind, e.text) for e in width_dash_range.soft_errors] == [("con_so_khong_khop", "4.2")]
@@ -409,6 +438,7 @@ def test_length_units_do_not_cross_newlines_compound_units_or_untyped_values() -
         [chunk(1, "Rộng 15\u201320 M\u0130L\u0130M\u00c9T.")],
     )
     compound_list = check_citations("Kết luận: 10, 20 mm / s [1].", [chunk(1, "10 mm")])
+    comma_newline_split = check_citations("Kết luận: Bề rộng vạch 10 cm [1].", [chunk(1, "10,\n20 cm")])
 
     assert wrong_m.status == "answer_warning"
     assert wrong_mm.status == "answer_warning"
@@ -425,3 +455,5 @@ def test_length_units_do_not_cross_newlines_compound_units_or_untyped_values() -
         ("con_so_khong_khop", "10"),
         ("con_so_khong_khop", "20"),
     ]
+    assert comma_newline_split.status == "answer_warning"
+    assert [(e.kind, e.text) for e in comma_newline_split.soft_errors] == [("con_so_khong_khop", "10")]

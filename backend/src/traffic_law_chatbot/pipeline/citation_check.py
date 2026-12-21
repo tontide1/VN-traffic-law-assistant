@@ -70,7 +70,12 @@ _MARKING_PREFIX_EXCLUDE = re.compile(
 )
 _MEASUREMENT_BEFORE_VACH = re.compile(
     r"(?:bề\s+rộng|chiều\s+(?:rộng|dài|cao|dày|sâu)|kích\s+thước|độ\s+(?:dày|rộng|dài|cao)|"
-    r"khoảng\s+cách|mép|bán\s+kính|đường\s+kính|cự\s+ly)\s*$",
+    r"khoảng\s+cách|mép|bán\s+kính|đường\s+kính|cự\s+ly)(?:\s+của)?\s*$",
+    re.IGNORECASE,
+)
+# Không lan truyền đơn vị chiều dài ngược vào mẫu số tỷ lệ (`1:15`) hoặc số hiệu (`G.12`, `Hình 12`).
+_STRUCTURED_NUMBER_PREFIX = re.compile(
+    r"(?:\d\s*:\s*|[A-Za-z]\.|\b(?:hình|bảng|biển)\s+)$",
     re.IGNORECASE,
 )
 # Chỉ lan truyền đơn vị chiều dài ngược qua liên từ danh sách/khoảng trên cùng một dòng.
@@ -121,6 +126,7 @@ class _NumberCandidate:
     multiplier: float
     is_marking_code: bool
     in_measurement_vach_context: bool
+    can_inherit_length: bool
 
 
 def sanitize_answer_text(raw: str) -> str:
@@ -207,6 +213,7 @@ def extract_legal_numbers(text: str, start: int = 0, end: int | None = None) -> 
                 multiplier=multiplier,
                 is_marking_code=is_marking_code,
                 in_measurement_vach_context=in_measurement_vach_context,
+                can_inherit_length=_STRUCTURED_NUMBER_PREFIX.search(prefix) is None,
             )
         )
 
@@ -214,7 +221,7 @@ def extract_legal_numbers(text: str, start: int = 0, end: int | None = None) -> 
     for index in range(len(candidates) - 2, -1, -1):
         prev = candidates[index]
         curr = candidates[index + 1]
-        if prev.group is not None or curr.group not in _LENGTH_GROUPS:
+        if not prev.can_inherit_length or prev.group is not None or curr.group not in _LENGTH_GROUPS:
             continue
         if not _LENGTH_LIST_SEP.fullmatch(text[prev.end : curr.start]):
             continue
