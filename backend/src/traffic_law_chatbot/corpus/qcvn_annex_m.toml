@@ -1,0 +1,526 @@
+# Chỉ mục hình biển báo và bảng trị số z(mm) Phụ lục M (p3: 44–94, p4: 1–74)
+# phục vụ kiểm duyệt, không thay thế Công báo.
+# - Mọi hình vẽ lưới tỉ lệ z đều gắn visual_only = true (không đo pixel, không suy kích thước thật).
+# - Mỗi bảng z(mm) chỉ gộp khi tiêu đề cột, giá trị và phạm vi section khớp 100%.
+# - Mã biển giữ nguyên theo bản in Công báo (kể cả R.E,9a, S.G,12a, 419b, SH.3a, DP.133, W.201c trùng).
+
+# --- Chỉ mục từng hình biển báo / biến thể (visual_only = true) ---
+signs = [
+  # M.1 — Biển báo cấm (p3: 44–66)
+  { id = "M.1.P.101", section = "M.1", part = 3, page = 44, order = 1, code = "P.101", title = "Đường cấm", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.102", section = "M.1", part = 3, page = 44, order = 2, code = "P.102", title = "Cấm đi ngược chiều", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.103a", section = "M.1", part = 3, page = 44, order = 3, code = "P.103a", title = "Cấm xe ôtô", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.103b", section = "M.1", part = 3, page = 45, order = 1, code = "P.103b", title = "Cấm xe ôtô rẽ phải", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.103c", section = "M.1", part = 3, page = 45, order = 2, code = "P.103c", title = "Cấm xe ôtô rẽ trái", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.104", section = "M.1", part = 3, page = 45, order = 3, code = "P.104", title = "Cấm xe môtô", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.105", section = "M.1", part = 3, page = 46, order = 1, code = "P.105", title = "Cấm xe ôtô và xe môtô", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.106a", section = "M.1", part = 3, page = 46, order = 2, code = "P.106a", title = "Cấm xe ôtô tải", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.106b", section = "M.1", part = 3, page = 46, order = 3, code = "P.106b", title = "Cấm xe ôtô tải", table_id = "M.1.z.140", visual_only = true, note = "Cùng tiêu đề với P.106a; hình mẫu ghi 2,5 t." },
+  { id = "M.1.P.106c", section = "M.1", part = 3, page = 47, order = 1, code = "P.106c", title = "Cấm xe chở hàng nguy hiểm", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.107", section = "M.1", part = 3, page = 47, order = 2, code = "P.107", title = "Cấm xe ôtô khách và xe ôtô tải", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.107a", section = "M.1", part = 3, page = 47, order = 3, code = "P.107a", title = "Cấm xe ôtô khách", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.107b", section = "M.1", part = 3, page = 48, order = 1, code = "P.107b", title = "Cấm xe ôtô taxi", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.108", section = "M.1", part = 3, page = 48, order = 2, code = "P.108", title = "Cấm xe kéo rơ-moóc", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.108a", section = "M.1", part = 3, page = 49, order = 1, code = "P.108a", title = "Cấm xe sơ-mi-rơ-moóc", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.109", section = "M.1", part = 3, page = 49, order = 2, code = "P.109", title = "Cấm máy kéo", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.110a", section = "M.1", part = 3, page = 49, order = 3, code = "P.110a", title = "Cấm xe đạp", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.110b", section = "M.1", part = 3, page = 50, order = 1, code = "P.110b", title = "Cấm xe đạp thồ", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.111a", section = "M.1", part = 3, page = 50, order = 2, code = "P.111a", title = "Cấm xe gắn máy", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.111b", section = "M.1", part = 3, page = 50, order = 3, code = "P.111b", title = "Cấm xe ba bánh loại có động cơ", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.111c", section = "M.1", part = 3, page = 51, order = 1, code = "P.111c", title = "Cấm xe ba bánh loại có động cơ", table_id = "M.1.z.140", visual_only = true, note = "Cùng tiêu đề với P.111b (hình khác mẫu xe)." },
+  { id = "M.1.P.111d", section = "M.1", part = 3, page = 51, order = 2, code = "P.111d", title = "Cấm xe ba bánh loại không có động cơ", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.112", section = "M.1", part = 3, page = 51, order = 3, code = "P.112", title = "Cấm người đi bộ", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.113", section = "M.1", part = 3, page = 52, order = 1, code = "P.113", title = "Cấm xe người kéo, đẩy", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.114", section = "M.1", part = 3, page = 52, order = 2, code = "P.114", title = "Cấm xe vật nuôi kéo", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.115", section = "M.1", part = 3, page = 52, order = 3, code = "P.115", title = "Hạn chế tải trọng toàn bộ xe", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.116", section = "M.1", part = 3, page = 53, order = 1, code = "P.116", title = "Hạn chế tải trọng trên trục xe", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.117", section = "M.1", part = 3, page = 53, order = 2, code = "P.117", title = "Hạn chế chiều cao", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.118", section = "M.1", part = 3, page = 53, order = 3, code = "P.118", title = "Hạn chế chiều ngang xe", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.119", section = "M.1", part = 3, page = 54, order = 1, code = "P.119", title = "Hạn chế chiều dài xe", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.120", section = "M.1", part = 3, page = 54, order = 2, code = "P.120", title = "Hạn chế chiều dài xe ôtô, máy kéo moóc hoặc sơ-mi-rơ moóc", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.121", section = "M.1", part = 3, page = 54, order = 3, code = "P.121", title = "Cự ly tối thiểu giữa hai xe", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.123a", section = "M.1", part = 3, page = 55, order = 1, code = "P.123a", title = "Cấm rẽ trái", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.123b", section = "M.1", part = 3, page = 55, order = 2, code = "P.123b", title = "Cấm rẽ phải", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.124a", section = "M.1", part = 3, page = 55, order = 3, code = "P.124a", title = "Cấm quay đầu xe", table_id = "M.1.z.140", visual_only = true, note = "Gồm hai mẫu vẽ ('hoặc')." },
+  { id = "M.1.P.124b", section = "M.1", part = 3, page = 56, order = 1, code = "P.124b", title = "Cấm ô tô quay đầu xe", table_id = "M.1.z.140", visual_only = true, note = "Gồm hai mẫu vẽ ('hoặc')." },
+  { id = "M.1.P.124c", section = "M.1", part = 3, page = 56, order = 2, code = "P.124c", title = "Cấm rẽ trái và quay đầu xe", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.124d", section = "M.1", part = 3, page = 56, order = 3, code = "P.124d", title = "Cấm rẽ phải và quay đầu xe", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.124e", section = "M.1", part = 3, page = 57, order = 1, code = "P.124e", title = "Cấm ô tô rẽ trái và quay đầu xe", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.124f", section = "M.1", part = 3, page = 57, order = 2, code = "P.124f", title = "Cấm ô tô rẽ phải và quay đầu xe", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.125", section = "M.1", part = 3, page = 58, order = 1, code = "P.125", title = "Cấm vượt", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.126", section = "M.1", part = 3, page = 58, order = 2, code = "P.126", title = "Cấm ô tô tải vượt", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.127", section = "M.1", part = 3, page = 58, order = 3, code = "P.127", title = "Tốc độ tối đa cho phép", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.127a", section = "M.1", part = 3, page = 59, order = 1, code = "P.127a", title = "Tốc độ tối đa cho phép về ban đêm", table_id = "M.1.z.p127a", visual_only = true },
+  { id = "M.1.P.127b", section = "M.1", part = 3, page = 59, order = 2, code = "P.127b", title = "Biển gộp tốc độ tối đa cho phép theo làn đường đặt bên đường hoặc trên cột cần vươn", table_id = "M.1.z.90", visual_only = true },
+  { id = "M.1.P.127c", section = "M.1", part = 3, page = 60, order = 1, code = "P.127c", title = "Biển gộp tốc độ tối đa cho phép theo phương tiện trên từng làn đường", table_id = "M.1.z.90", visual_only = true },
+  { id = "M.1.DP.127a", section = "M.1", part = 3, page = 60, order = 2, code = "DP.127a", title = "Biển hết hạn chế tốc độ tối đa cho phép theo biển ghép", table_id = "M.1.z.90", visual_only = true },
+  { id = "M.1.DP.127b", section = "M.1", part = 3, page = 61, order = 1, code = "DP.127b", title = "Biển hết hạn chế tốc độ tối đa cho phép theo biển ghép", table_id = "M.1.z.90", visual_only = true },
+  { id = "M.1.DP.127c", section = "M.1", part = 3, page = 61, order = 2, code = "DP.127c", title = "Biển hết hạn chế tốc độ tối đa cho phép theo biển ghép", table_id = "M.1.z.90", visual_only = true, note = "Cảnh báo nguồn: trên cả hình bên trái và hình lưới bên phải chỉ có một vạch gạch chéo cắt qua vòng 50 bên phải (vòng 60 và vòng 50 ở giữa không có vạch gạch chéo)." },
+  { id = "M.1.P.128", section = "M.1", part = 3, page = 62, order = 1, code = "P.128", title = "Cấm sử dụng còi", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.129", section = "M.1", part = 3, page = 62, order = 2, code = "P.129", title = "Kiểm tra", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.130", section = "M.1", part = 3, page = 62, order = 3, code = "P.130", title = "Cấm dừng xe và đỗ xe", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.131a", section = "M.1", part = 3, page = 63, order = 1, code = "P.131a", title = "Cấm đỗ xe", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.131b", section = "M.1", part = 3, page = 63, order = 2, code = "P.131b", title = "Cấm đỗ xe vào ngày lẻ", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.131c", section = "M.1", part = 3, page = 63, order = 3, code = "P.131c", title = "Cấm đỗ xe vào ngày chẵn", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.132", section = "M.1", part = 3, page = 64, order = 1, code = "P.132", title = "Nhường đường cho xe cơ giới đi ngược chiều qua đường hẹp", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.DP.133", section = "M.1", part = 3, page = 64, order = 2, code = "DP.133", title = "Hết cấm vượt", table_id = "M.1.z.140", visual_only = true, note = "Tiêu đề nguồn in 'Biển DP.133' (không có chữ 'số')." },
+  { id = "M.1.DP.134", section = "M.1", part = 3, page = 64, order = 3, code = "DP.134", title = "Hết hạn chế tốc độ tối đa", table_id = "M.1.z.140", visual_only = true, note = "Tiêu đề nguồn in 'Biển DP.134' (không có chữ 'số')." },
+  { id = "M.1.DP.135", section = "M.1", part = 3, page = 65, order = 1, code = "DP.135", title = "Hết tất cả các lệnh cấm", table_id = "M.1.z.140", visual_only = true, note = "Tiêu đề nguồn in 'Biển DP.135' (không có chữ 'số')." },
+  { id = "M.1.P.136", section = "M.1", part = 3, page = 65, order = 2, code = "P.136", title = "Cấm đi thẳng", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.137", section = "M.1", part = 3, page = 65, order = 3, code = "P.137", title = "Cấm rẽ trái, rẽ phải", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.138", section = "M.1", part = 3, page = 66, order = 1, code = "P.138", title = "Cấm đi thẳng, rẽ trái", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.139", section = "M.1", part = 3, page = 66, order = 2, code = "P.139", title = "Cấm đi thẳng, rẽ phải", table_id = "M.1.z.140", visual_only = true },
+  { id = "M.1.P.140", section = "M.1", part = 3, page = 66, order = 3, code = "P.140", title = "Cấm xe công nông và các loại xe tương tự", table_id = "M.1.z.140", visual_only = true },
+
+  # M.2 — Biển báo nguy hiểm và cảnh báo (p3: 67–94, p4: 1)
+  { id = "M.2.W.201a", section = "M.2", part = 3, page = 67, order = 1, code = "W.201a", title = "Chỗ ngoặt nguy hiểm vòng bên trái", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.201b", section = "M.2", part = 3, page = 67, order = 2, code = "W.201b", title = "Chỗ ngoặt nguy hiểm vòng bên phải", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.201c-trai", section = "M.2", part = 3, page = 67, order = 3, code = "W.201c", title = "Chỗ ngoặt nguy hiểm có nguy cơ lật xe bên phải khi đường cong vòng sang trái", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.201c-phai", section = "M.2", part = 3, page = 68, order = 1, code = "W.201c", title = "Chỗ ngoặt nguy hiểm có nguy cơ lật xe bên phải khi đường cong vòng sang phải", table_id = "M.2.z.140", visual_only = true, note = "Cảnh báo nguồn: trùng mã 'W.201c' với mục cuối trang PDF 67 (đường cong vòng sang trái)." },
+  { id = "M.2.W.202a", section = "M.2", part = 3, page = 68, order = 2, code = "W.202a", title = "Nhiều chỗ ngoặt nguy hiểm liên tiếp mà chỗ ngoặt đầu tiên hướng vòng bên trái", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.202b", section = "M.2", part = 3, page = 68, order = 3, code = "W.202b", title = "Nhiều chỗ ngoặt nguy hiểm liên tiếp mà chỗ ngoặt đầu tiên hướng vòng bên phải", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.203a", section = "M.2", part = 3, page = 69, order = 1, code = "W.203a", title = "Đường bị thu hẹp cả hai bên", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.203b", section = "M.2", part = 3, page = 69, order = 2, code = "W.203b", title = "Đường bị thu hẹp về phía trái", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.203c", section = "M.2", part = 3, page = 69, order = 3, code = "W.203c", title = "Đường bị thu hẹp về phía phải", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.204", section = "M.2", part = 3, page = 70, order = 1, code = "W.204", title = "Đường hai chiều", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.205a", section = "M.2", part = 3, page = 70, order = 2, code = "W.205a", title = "Đường giao nhau", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.205b", section = "M.2", part = 3, page = 70, order = 3, code = "W.205b", title = "Đường giao nhau", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.205c", section = "M.2", part = 3, page = 71, order = 1, code = "W.205c", title = "Đường giao nhau", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.205d", section = "M.2", part = 3, page = 71, order = 2, code = "W.205d", title = "Đường giao nhau", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.205e", section = "M.2", part = 3, page = 71, order = 3, code = "W.205e", title = "Đường giao nhau", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.206", section = "M.2", part = 3, page = 72, order = 1, code = "W.206", title = "Giao nhau chạy theo vòng xuyến", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.207a", section = "M.2", part = 3, page = 72, order = 2, code = "W.207a", title = "Giao nhau với đường không ưu tiên", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.207b", section = "M.2", part = 3, page = 72, order = 3, code = "W.207b", title = "Giao nhau với đường không ưu tiên", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.207c", section = "M.2", part = 3, page = 73, order = 1, code = "W.207c", title = "Giao nhau với đường không ưu tiên", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.207d", section = "M.2", part = 3, page = 73, order = 2, code = "W.207d", title = "Giao nhau với đường không ưu tiên", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.207e", section = "M.2", part = 3, page = 73, order = 3, code = "W.207e", title = "Giao nhau với đường không ưu tiên", table_id = "M.2.z.140", visual_only = true, note = "Cảnh báo nguồn: hình vẽ và kích thước in giống hệt W.207d ở cùng trang PDF 73 (nhánh trái thấp, nhánh phải cao)." },
+  { id = "M.2.W.207f", section = "M.2", part = 3, page = 74, order = 1, code = "W.207f", title = "Giao nhau với đường không ưu tiên", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.207g", section = "M.2", part = 3, page = 74, order = 2, code = "W.207g", title = "Giao nhau với đường không ưu tiên", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.207h", section = "M.2", part = 3, page = 74, order = 3, code = "W.207h", title = "Giao nhau với đường không ưu tiên", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.207i", section = "M.2", part = 3, page = 75, order = 1, code = "W.207i", title = "Giao nhau với đường không ưu tiên", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.207k", section = "M.2", part = 3, page = 75, order = 2, code = "W.207k", title = "Giao nhau với đường không ưu tiên", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.207l", section = "M.2", part = 3, page = 75, order = 3, code = "W.207l", title = "Giao nhau với đường không ưu tiên", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.208", section = "M.2", part = 3, page = 76, order = 1, code = "W.208", title = "Giao nhau với đường ưu tiên", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.209", section = "M.2", part = 3, page = 76, order = 2, code = "W.209", title = "Giao nhau có tín hiệu đèn", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.210", section = "M.2", part = 3, page = 76, order = 3, code = "W.210", title = "Giao nhau với đường sắt có rào chắn", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.211", section = "M.2", part = 3, page = 77, order = 1, code = "W.211", title = "Giao nhau với đường sắt không có rào chắn", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.212", section = "M.2", part = 3, page = 77, order = 2, code = "W.212", title = "Cầu hẹp", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.213", section = "M.2", part = 3, page = 78, order = 1, code = "W.213", title = "Cầu tạm", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.214", section = "M.2", part = 3, page = 78, order = 2, code = "W.214", title = "Cầu xoay - cầu cất", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.215a", section = "M.2", part = 3, page = 78, order = 3, code = "W.215a", title = "Kè, vực sâu phía trước", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.215b", section = "M.2", part = 3, page = 79, order = 1, code = "W.215b", title = "Kè, vực sâu bên đường phía bên trái", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.215c", section = "M.2", part = 3, page = 79, order = 2, code = "W.215c", title = "Kè, vực sâu bên đường phía bên phải", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.216a", section = "M.2", part = 3, page = 79, order = 3, code = "W.216a", title = "Đường ngầm", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.216b", section = "M.2", part = 3, page = 80, order = 1, code = "W.216b", title = "Đường ngầm có nguy cơ lũ quét", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.217", section = "M.2", part = 3, page = 80, order = 2, code = "W.217", title = "Bến phà", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.218", section = "M.2", part = 3, page = 80, order = 3, code = "W.218", title = "Cửa chui", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.219", section = "M.2", part = 3, page = 81, order = 1, code = "W.219", title = "Dốc xuống nguy hiểm", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.220", section = "M.2", part = 3, page = 81, order = 2, code = "W.220", title = "Dốc lên nguy hiểm", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.221a", section = "M.2", part = 3, page = 81, order = 3, code = "W.221a", title = "Đường có ổ gà, lồi lõm", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.221b", section = "M.2", part = 3, page = 82, order = 1, code = "W.221b", title = "Đường có gồ giảm tốc", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.222a", section = "M.2", part = 3, page = 82, order = 2, code = "W.222a", title = "Đường trơn", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.222b", section = "M.2", part = 3, page = 82, order = 3, code = "W.222b", title = "Lề đường nguy hiểm", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.223a", section = "M.2", part = 3, page = 83, order = 1, code = "W.223a", title = "Vách núi nguy hiểm", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.223b", section = "M.2", part = 3, page = 83, order = 2, code = "W.223b", title = "Vách núi nguy hiểm", table_id = "M.2.z.140", visual_only = true, note = "Cùng tiêu đề với W.223a (đối xứng trái/phải trên hình)." },
+  { id = "M.2.W.224", section = "M.2", part = 3, page = 83, order = 3, code = "W.224", title = "Đường người đi bộ cắt ngang", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.225", section = "M.2", part = 3, page = 84, order = 1, code = "W.225", title = "Trẻ em", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.226", section = "M.2", part = 3, page = 84, order = 2, code = "W.226", title = "Đường người đi xe đạp cắt ngang", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.227", section = "M.2", part = 3, page = 84, order = 3, code = "W.227", title = "Công trường", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.228a", section = "M.2", part = 3, page = 85, order = 1, code = "W.228a", title = "Đá lở", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.228b", section = "M.2", part = 3, page = 85, order = 2, code = "W.228b", title = "Đá lở", table_id = "M.2.z.140", visual_only = true, note = "Cùng tiêu đề với W.228a (đối xứng trái/phải trên hình)." },
+  { id = "M.2.W.228c", section = "M.2", part = 3, page = 85, order = 3, code = "W.228c", title = "Sỏi đá bắn lên", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.228d", section = "M.2", part = 3, page = 86, order = 1, code = "W.228d", title = "Nền đường yếu", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.229", section = "M.2", part = 3, page = 86, order = 2, code = "W.229", title = "Dải máy bay lên xuống", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.230", section = "M.2", part = 3, page = 87, order = 1, code = "W.230", title = "Gia súc", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.231", section = "M.2", part = 3, page = 87, order = 2, code = "W.231", title = "Thú rừng vượt qua đường", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.232", section = "M.2", part = 3, page = 88, order = 1, code = "W.232", title = "Gió ngang", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.233", section = "M.2", part = 3, page = 88, order = 2, code = "W.233", title = "Nguy hiểm khác", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.234", section = "M.2", part = 3, page = 88, order = 3, code = "W.234", title = "Giao nhau với đường hai chiều", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.235", section = "M.2", part = 3, page = 89, order = 1, code = "W.235", title = "Đường đôi", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.236", section = "M.2", part = 3, page = 89, order = 2, code = "W.236", title = "Hết đường đôi", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.237", section = "M.2", part = 3, page = 89, order = 3, code = "W.237", title = "Cầu vồng", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.238", section = "M.2", part = 3, page = 90, order = 1, code = "W.238", title = "Đường cao tốc phía trước", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.239a", section = "M.2", part = 3, page = 90, order = 2, code = "W.239a", title = "Đường cáp điện ở phía trên", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.239b", section = "M.2", part = 3, page = 90, order = 3, code = "W.239b", title = "Chiều cao tĩnh không thực tế", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.240", section = "M.2", part = 3, page = 90, order = 4, code = "W.240", title = "Đường hầm", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.241", section = "M.2", part = 3, page = 91, order = 1, code = "W.241", title = "Ùn tắc giao thông", table_id = "M.2.z.w241", visual_only = true },
+  { id = "M.2.W.242a", section = "M.2", part = 3, page = 91, order = 2, code = "W.242a", title = "Nơi đường sắt giao vuông góc với đường bộ", table_id = "M.2.z.w242a", visual_only = true },
+  { id = "M.2.W.242b", section = "M.2", part = 3, page = 91, order = 3, code = "W.242b", title = "Nơi đường sắt giao vuông góc với đường bộ", table_id = "M.2.z.90", visual_only = true },
+  { id = "M.2.W.243a", section = "M.2", part = 3, page = 92, order = 1, code = "W.243a", title = "Nơi đường sắt giao nhau không vuông góc với đường bộ", table_id = "M.2.z.90", visual_only = true },
+  { id = "M.2.W.243b", section = "M.2", part = 3, page = 92, order = 2, code = "W.243b", title = "Nơi đường sắt giao nhau không vuông góc với đường bộ", table_id = "M.2.z.90", visual_only = true },
+  { id = "M.2.W.243c", section = "M.2", part = 3, page = 92, order = 3, code = "W.243c", title = "Nơi đường sắt giao nhau không vuông góc với đường bộ", table_id = "M.2.z.90", visual_only = true },
+  { id = "M.2.W.244", section = "M.2", part = 3, page = 93, order = 1, code = "W.244", title = "Đoạn đường hay xảy ra tai nạn", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.245a", section = "M.2", part = 3, page = 93, order = 2, code = "W.245a", title = "Đi chậm", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.245b", section = "M.2", part = 3, page = 93, order = 3, code = "W.245b", title = "Đi chậm", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.246a", section = "M.2", part = 3, page = 94, order = 1, code = "W.246a", title = "Chú ý chướng ngại vật - Vòng tránh ra hai bên", table_id = "M.2.z.140", visual_only = true, note = "Tiêu đề nguồn in dấu ';' sau 'W.246a'." },
+  { id = "M.2.W.246b", section = "M.2", part = 3, page = 94, order = 2, code = "W.246b", title = "Chú ý chướng ngại vật - Vòng tránh sang bên trái", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.246c", section = "M.2", part = 3, page = 94, order = 3, code = "W.246c", title = "Chú ý chướng ngại vật - Vòng tránh sang bên phải", table_id = "M.2.z.140", visual_only = true },
+  { id = "M.2.W.247", section = "M.2", part = 4, page = 1, order = 1, code = "W.247", title = "Chú ý xe đỗ", table_id = "M.2.z.140", visual_only = true, note = "Tiếp nối M.2 ở đầu Công báo số 1365 + 1366 (phần 4 trang PDF 1)." },
+
+  # M.3 — Biển hiệu lệnh (p4: 2–28)
+  { id = "M.3.R.122", section = "M.3", part = 4, page = 2, order = 1, code = "R.122", title = "Dừng lại", table_id = "M.3.z.140", visual_only = true },
+  { id = "M.3.R.301a", section = "M.3", part = 4, page = 2, order = 2, code = "R.301a", title = "Các xe chỉ được đi thẳng", table_id = "M.3.z.140", visual_only = true },
+  { id = "M.3.R.301b", section = "M.3", part = 4, page = 2, order = 3, code = "R.301b", title = "các xe chỉ được rẽ phải", table_id = "M.3.z.140", visual_only = true },
+  { id = "M.3.R.301c", section = "M.3", part = 4, page = 3, order = 1, code = "R.301c", title = "Các xe chỉ được rẽ trái", table_id = "M.3.z.140", visual_only = true },
+  { id = "M.3.R.301d", section = "M.3", part = 4, page = 3, order = 2, code = "R.301d", title = "các xe chỉ được rẽ phải", table_id = "M.3.z.140", visual_only = true },
+  { id = "M.3.R.301e", section = "M.3", part = 4, page = 3, order = 3, code = "R.301e", title = "Các xe chỉ được rẽ trái", table_id = "M.3.z.140", visual_only = true },
+  { id = "M.3.R.301f", section = "M.3", part = 4, page = 4, order = 1, code = "R.301f", title = "Các xe chỉ được đi thẳng và rẽ phải", table_id = "M.3.z.140", visual_only = true },
+  { id = "M.3.R.301h", section = "M.3", part = 4, page = 4, order = 2, code = "R.301h", title = "Các xe chỉ được đi thẳng và rẽ trái", table_id = "M.3.z.140", visual_only = true, note = "Không có R.301g trong Phụ lục M." },
+  { id = "M.3.R.301i", section = "M.3", part = 4, page = 4, order = 3, code = "R.301i", title = "Các xe chỉ được rẽ trái và rẽ phải", table_id = "M.3.z.140", visual_only = true },
+  { id = "M.3.R.302a", section = "M.3", part = 4, page = 5, order = 1, code = "R.302a", title = "Hướng phải đi vòng chướng ngại vật", table_id = "M.3.z.140", visual_only = true },
+  { id = "M.3.R.302b", section = "M.3", part = 4, page = 5, order = 2, code = "R.302b", title = "Hướng phải đi vòng chướng ngại vật", table_id = "M.3.z.140", visual_only = true },
+  { id = "M.3.R.302c", section = "M.3", part = 4, page = 5, order = 3, code = "R.302c", title = "Hướng phải đi vòng chướng ngại vật", table_id = "M.3.z.140", visual_only = true },
+  { id = "M.3.R.303", section = "M.3", part = 4, page = 6, order = 1, code = "R.303", title = "Nơi giao nhau chạy theo vòng xuyến", table_id = "M.3.z.140", visual_only = true },
+  { id = "M.3.R.304", section = "M.3", part = 4, page = 6, order = 2, code = "R.304", title = "Đường dành cho xe thô sơ", table_id = "M.3.z.140", visual_only = true },
+  { id = "M.3.R.305", section = "M.3", part = 4, page = 7, order = 1, code = "R.305", title = "Đường dành cho người đi bộ", table_id = "M.3.z.140", visual_only = true },
+  { id = "M.3.R.306", section = "M.3", part = 4, page = 7, order = 2, code = "R.306", title = "Tốc độ tối thiểu cho phép", table_id = "M.3.z.140", visual_only = true },
+  { id = "M.3.R.307", section = "M.3", part = 4, page = 7, order = 3, code = "R.307", title = "Hết hạn chế tốc độ tối thiểu", table_id = "M.3.z.140", visual_only = true },
+  { id = "M.3.R.308a", section = "M.3", part = 4, page = 8, order = 1, code = "R.308a", title = "Tuyến đường cầu vượt cắt ngang", table_id = "M.3.z.140", visual_only = true },
+  { id = "M.3.R.308b", section = "M.3", part = 4, page = 8, order = 2, code = "R.308b", title = "Tuyến đường cầu vượt cắt ngang", table_id = "M.3.z.140", visual_only = true },
+  { id = "M.3.R.309", section = "M.3", part = 4, page = 8, order = 3, code = "R.309", title = "Ấn còi", table_id = "M.3.z.140", visual_only = true },
+  { id = "M.3.R.310a", section = "M.3", part = 4, page = 9, order = 1, code = "R.310a", title = "Hướng đi phải theo cho các xe chở hàng nguy hiểm", table_id = "M.3.z.140", visual_only = true },
+  { id = "M.3.R.310b", section = "M.3", part = 4, page = 9, order = 2, code = "R.310b", title = "Hướng đi phải theo cho các xe chở hàng nguy hiểm", table_id = "M.3.z.140", visual_only = true },
+  { id = "M.3.R.310c", section = "M.3", part = 4, page = 9, order = 3, code = "R.310c", title = "Hướng đi phải theo cho các xe chở hàng nguy hiểm", table_id = "M.3.z.140", visual_only = true },
+  { id = "M.3.R.403a", section = "M.3", part = 4, page = 10, order = 1, code = "R.403a", title = "Đường dành cho ôtô", table_id = "M.3.z.100", visual_only = true },
+  { id = "M.3.R.403b", section = "M.3", part = 4, page = 10, order = 2, code = "R.403b", title = "Đường dành cho ôtô, xe máy", table_id = "M.3.z.100", visual_only = true },
+  { id = "M.3.R.403c", section = "M.3", part = 4, page = 10, order = 3, code = "R.403c", title = "Đường dành cho xe buýt", table_id = "M.3.z.100", visual_only = true },
+  { id = "M.3.R.403d", section = "M.3", part = 4, page = 11, order = 1, code = "R.403d", title = "Đường dành cho ôtô con", table_id = "M.3.z.100", visual_only = true },
+  { id = "M.3.R.403e", section = "M.3", part = 4, page = 11, order = 2, code = "R.403e", title = "Đường dành cho xe máy", table_id = "M.3.z.100", visual_only = true },
+  { id = "M.3.R.403f", section = "M.3", part = 4, page = 11, order = 3, code = "R.403f", title = "Đường dành cho xe máy và xe đạp", table_id = "M.3.z.100", visual_only = true },
+  { id = "M.3.R.403g", section = "M.3", part = 4, page = 12, order = 1, code = "R.403g", title = "Đường dành cho xe chở hàng bốn bánh gắn động cơ", table_id = "M.3.z.100", visual_only = true },
+  { id = "M.3.R.403h", section = "M.3", part = 4, page = 12, order = 2, code = "R.403h", title = "Đường dành cho xe chở người bốn bánh gắn động cơ", table_id = "M.3.z.100", visual_only = true },
+  { id = "M.3.R.403k", section = "M.3", part = 4, page = 12, order = 3, code = "R.403k", title = "Đường dành cho xe chở hàng, xe chở người bốn bánh gắn động cơ", table_id = "M.3.z.100", visual_only = true, note = "Nguồn nhảy từ R.403h sang R.403k (bỏ R.403i)." },
+  { id = "M.3.R.404a", section = "M.3", part = 4, page = 13, order = 1, code = "R.404a", title = "Hết đoạn đường dành cho xe ôtô", table_id = "M.3.z.100", visual_only = true },
+  { id = "M.3.R.404b", section = "M.3", part = 4, page = 13, order = 2, code = "R.404b", title = "Hết đoạn đường dành cho xe ôtô, xe máy", table_id = "M.3.z.100", visual_only = true },
+  { id = "M.3.R.404c", section = "M.3", part = 4, page = 13, order = 3, code = "R.404c", title = "Hết đoạn đường dành cho xe buýt", table_id = "M.3.z.100", visual_only = true },
+  { id = "M.3.R.404d", section = "M.3", part = 4, page = 14, order = 1, code = "R.404d", title = "Hết đoạn đường dành cho xe ôtô con", table_id = "M.3.z.100", visual_only = true },
+  { id = "M.3.R.404e", section = "M.3", part = 4, page = 14, order = 2, code = "R.404e", title = "Hết đoạn đường dành cho xe ôtô, xe máy", table_id = "M.3.z.100", visual_only = true, note = "Cảnh báo nguồn: tiêu đề in 'xe ôtô, xe máy' nhưng hình chỉ vẽ xe máy (tương ứng R.403e)." },
+  { id = "M.3.R.404f", section = "M.3", part = 4, page = 14, order = 3, code = "R.404f", title = "Hết đoạn đường dành cho xe ôtô, xe máy", table_id = "M.3.z.100", visual_only = true, note = "Cảnh báo nguồn: tiêu đề in 'xe ôtô, xe máy' nhưng hình vẽ xe máy và xe đạp (tương ứng R.403f)." },
+  { id = "M.3.R.404g", section = "M.3", part = 4, page = 15, order = 1, code = "R.404g", title = "Hết đoạn đường dành cho xe chở hàng bốn bánh gắn động cơ", table_id = "M.3.z.100", visual_only = true },
+  { id = "M.3.R.404h", section = "M.3", part = 4, page = 15, order = 2, code = "R.404h", title = "Hết đoạn đường dành cho xe chở người bốn bánh gắn động cơ", table_id = "M.3.z.100", visual_only = true },
+  { id = "M.3.R.404k", section = "M.3", part = 4, page = 15, order = 3, code = "R.404k", title = "Hết đoạn đường dành cho xe chở hàng, xe chở người bốn bánh gắn động cơ", table_id = "M.3.z.100", visual_only = true, note = "Nguồn nhảy từ R.404h sang R.404k (bỏ R.404i)." },
+  { id = "M.3.R.412a", section = "M.3", part = 4, page = 16, order = 1, code = "R.412a", title = "Làn đường dành cho xe ôtô khách", table_id = "M.3.z.100", visual_only = true },
+  { id = "M.3.R.412b", section = "M.3", part = 4, page = 16, order = 2, code = "R.412b", title = "Làn đường dành cho xe ôtô con", table_id = "M.3.z.100", visual_only = true },
+  { id = "M.3.R.412c", section = "M.3", part = 4, page = 16, order = 3, code = "R.412c", title = "Làn đường dành cho xe ôtô tải", table_id = "M.3.z.100", visual_only = true },
+  { id = "M.3.R.412d", section = "M.3", part = 4, page = 17, order = 1, code = "R.412d", title = "Làn đường dành cho xe máy", table_id = "M.3.z.100", visual_only = true },
+  { id = "M.3.R.412e", section = "M.3", part = 4, page = 17, order = 2, code = "R.412e", title = "Làn đường dành cho xe buýt", table_id = "M.3.z.100", visual_only = true },
+  { id = "M.3.R.412f", section = "M.3", part = 4, page = 17, order = 3, code = "R.412f", title = "Làn đường dành cho ôtô", table_id = "M.3.z.100", visual_only = true },
+  { id = "M.3.R.412g", section = "M.3", part = 4, page = 18, order = 1, code = "R.412g", title = "Làn đường dành cho xe máy và xe đạp", table_id = "M.3.z.100", visual_only = true },
+  { id = "M.3.R.412h", section = "M.3", part = 4, page = 18, order = 2, code = "R.412h", title = "Làn đường dành cho xe đạp", table_id = "M.3.z.100", visual_only = true },
+  { id = "M.3.vi-du-R.412-nhom", section = "M.3", part = 4, page = 18, order = 3, code = "", title = "Ví dụ Biển làn đường dành riêng cho nhóm xe khách và xe con", table_id = "M.3.z.100", visual_only = true, note = "Bản vẽ ví dụ không in mã biển." },
+  { id = "M.3.vi-du-ket-thuc-R.412-nhom", section = "M.3", part = 4, page = 19, order = 1, code = "", title = "Ví dụ Biển kết thúc làn đường dành riêng cho nhóm xe khách và xe con", table_id = "M.3.z.100", visual_only = true, note = "Bản vẽ ví dụ không in mã biển." },
+  { id = "M.3.R.412i", section = "M.3", part = 4, page = 19, order = 2, code = "R.412i", title = "Hết làn đường dành cho xe ôtô khách", table_id = "M.3.z.100", visual_only = true },
+  { id = "M.3.R.412j", section = "M.3", part = 4, page = 19, order = 3, code = "R.412j", title = "Hết làn đường dành cho ôtô con", table_id = "M.3.z.100", visual_only = true },
+  { id = "M.3.R.412k", section = "M.3", part = 4, page = 20, order = 1, code = "R.412k", title = "Hết làn đường dành cho xe ôtô tải", table_id = "M.3.z.100", visual_only = true },
+  { id = "M.3.R.412l", section = "M.3", part = 4, page = 20, order = 2, code = "R.412l", title = "Hết làn đường dành cho xe máy", table_id = "M.3.z.100", visual_only = true },
+  { id = "M.3.R.412m", section = "M.3", part = 4, page = 20, order = 3, code = "R.412m", title = "Hết làn đường dành cho xe buýt", table_id = "M.3.z.100", visual_only = true },
+  { id = "M.3.R.412n", section = "M.3", part = 4, page = 21, order = 1, code = "R.412n", title = "Hết làn đường dành cho xe ôtô", table_id = "M.3.z.100", visual_only = true },
+  { id = "M.3.R.412o", section = "M.3", part = 4, page = 21, order = 2, code = "R.412o", title = "Hết làn đường dành cho xe máy và xe đạp", table_id = "M.3.z.100", visual_only = true },
+  { id = "M.3.R.412p", section = "M.3", part = 4, page = 21, order = 3, code = "R.412p", title = "Hết làn đường dành cho xe đạp", table_id = "M.3.z.100", visual_only = true },
+  { id = "M.3.R.411", section = "M.3", part = 4, page = 22, order = 1, code = "R.411", title = "Hướng đi trên mỗi làn đường phải theo", table_id = "M.3.z.90", visual_only = true },
+  { id = "M.3.R.415a", section = "M.3", part = 4, page = 22, order = 2, code = "R.415a", title = "Biển gộp làn đường theo phương tiện", table_id = "M.3.z.90", visual_only = true },
+  { id = "M.3.R.415b", section = "M.3", part = 4, page = 23, order = 1, code = "R.415b", title = "Kết thúc làn đường theo phương tiện", table_id = "M.3.z.90", visual_only = true },
+  { id = "M.3.R.420", section = "M.3", part = 4, page = 24, order = 1, code = "R.420", title = "Bắt đầu khu đông dân cư", table_id = "M.3.z.90", visual_only = true },
+  { id = "M.3.R.421", section = "M.3", part = 4, page = 24, order = 2, code = "R.421", title = "Hết khu đông dân cư", table_id = "M.3.z.90", visual_only = true },
+  { id = "M.3.R.E,9a", section = "M.3", part = 4, page = 25, order = 1, code = "R.E,9a", title = "Cấm đỗ xe theo giờ trong khu vực", table_id = "M.3.z.zone", visual_only = true },
+  { id = "M.3.R.E,9b", section = "M.3", part = 4, page = 25, order = 2, code = "R.E,9b", title = "Cấm đỗ xe trong khu vực", table_id = "M.3.z.zone", visual_only = true },
+  { id = "M.3.R.E,9c", section = "M.3", part = 4, page = 26, order = 1, code = "R.E,9c", title = "Khu vực đỗ xe", table_id = "M.3.z.zone", visual_only = true },
+  { id = "M.3.R.E,9d", section = "M.3", part = 4, page = 26, order = 2, code = "R.E,9d", title = "Hạn chế tốc độ tối đa trong khu vực", table_id = "M.3.z.zone", visual_only = true },
+  { id = "M.3.R.E,10a", section = "M.3", part = 4, page = 27, order = 1, code = "R.E,10a", title = "Hết cấm đỗ xe trong khu vực", table_id = "M.3.z.zone", visual_only = true },
+  { id = "M.3.R.E,10b", section = "M.3", part = 4, page = 27, order = 2, code = "R.E,10b", title = "Hết cấm đỗ xe theo giờ trong khu vực", table_id = "M.3.z.zone", visual_only = true },
+  { id = "M.3.R.E,10c", section = "M.3", part = 4, page = 27, order = 3, code = "R.E,10c", title = "Hết khu vực đỗ xe", table_id = "M.3.z.zone", visual_only = true },
+  { id = "M.3.R.E,10d", section = "M.3", part = 4, page = 28, order = 1, code = "R.E,10d", title = "Hết hạn chế tốc độ tối đa trong khu vực", table_id = "M.3.z.zone", visual_only = true },
+  { id = "M.3.R.E,11a", section = "M.3", part = 4, page = 28, order = 2, code = "R.E,11a", title = "Báo hiệu khu vực cấm đi bộ", table_id = "M.3.z.100", visual_only = true },
+  { id = "M.3.R.E,11b", section = "M.3", part = 4, page = 28, order = 3, code = "R.E,11b", title = "Hết khu vực cấm đi bộ", table_id = "M.3.z.100", visual_only = true },
+
+  # M.4 — Biển chỉ dẫn (p4: 29–62)
+  { id = "M.4.I.401", section = "M.4", part = 4, page = 29, order = 1, code = "I.401", title = "Bắt đầu đường ưu tiên", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.402", section = "M.4", part = 4, page = 29, order = 2, code = "I.402", title = "Hết đoạn đường ưu tiên", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.405a", section = "M.4", part = 4, page = 29, order = 3, code = "I.405a", title = "Đường cụt", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.405b", section = "M.4", part = 4, page = 30, order = 1, code = "I.405b", title = "Đường cụt", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.405c", section = "M.4", part = 4, page = 30, order = 2, code = "I.405c", title = "Đường cụt", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.406", section = "M.4", part = 4, page = 30, order = 3, code = "I.406", title = "Được ưu tiên qua đường hẹp", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.407a", section = "M.4", part = 4, page = 31, order = 1, code = "I.407a", title = "Đường một chiều", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.407b", section = "M.4", part = 4, page = 31, order = 2, code = "I.407b", title = "Đường một chiều", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.407c", section = "M.4", part = 4, page = 31, order = 3, code = "I.407c", title = "Đường một chiều", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.408", section = "M.4", part = 4, page = 32, order = 1, code = "I.408", title = "Nơi đỗ xe", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.408a", section = "M.4", part = 4, page = 32, order = 2, code = "I.408a", title = "Nơi đỗ xe một phần trên hè phố", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.409", section = "M.4", part = 4, page = 32, order = 3, code = "I.409", title = "Chỗ quay xe", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.410", section = "M.4", part = 4, page = 33, order = 1, code = "I.410", title = "Khu vực quay xe", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.413a", section = "M.4", part = 4, page = 33, order = 2, code = "I.413a", title = "Đường có làn đường dành cho ôtô khách", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.413b", section = "M.4", part = 4, page = 33, order = 3, code = "I.413b", title = "Rẽ ra đường có làn đường dành cho ôtô khách", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.413c", section = "M.4", part = 4, page = 34, order = 1, code = "I.413c", title = "Rẽ ra đường có làn đường dành cho ôtô khách", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.414a", section = "M.4", part = 4, page = 34, order = 2, code = "I.414a", title = "Chỉ hướng đường", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.414b", section = "M.4", part = 4, page = 34, order = 3, code = "I.414b", title = "Chỉ hướng đường", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.414c", section = "M.4", part = 4, page = 35, order = 1, code = "I.414c", title = "Chỉ hướng đường", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.414d", section = "M.4", part = 4, page = 35, order = 2, code = "I.414d", title = "Chỉ hướng đường", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.415", section = "M.4", part = 4, page = 35, order = 3, code = "I.415", title = "Mũi tên chỉ hướng đi", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.416", section = "M.4", part = 4, page = 36, order = 1, code = "I.416", title = "Đường tránh", table_id = "M.4.z.i416", visual_only = true },
+  { id = "M.4.I.417a", section = "M.4", part = 4, page = 37, order = 1, code = "I.417a", title = "Chỉ hướng đường phải đi cho từng loại xe", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.417b", section = "M.4", part = 4, page = 37, order = 2, code = "I.417b", title = "Chỉ hướng đường phải đi cho từng loại xe", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.417c", section = "M.4", part = 4, page = 37, order = 3, code = "I.417c", title = "Chỉ hướng đường phải đi cho từng loại xe", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.418", section = "M.4", part = 4, page = 38, order = 1, code = "I.418", title = "Lối đi ở những vị trí cấm rẽ", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.419a", section = "M.4", part = 4, page = 38, order = 2, code = "I.419a", title = "Chỉ dẫn địa giới", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.419b", section = "M.4", part = 4, page = 38, order = 3, code = "419b", title = "Chỉ dẫn địa giới trên tuyến đường đối ngoại", table_id = "M.4.z.100", visual_only = true, note = "Tiêu đề nguồn in 'Biển 419b' (thiếu tiền tố 'I.' và chữ 'số')." },
+  { id = "M.4.I.422a", section = "M.4", part = 4, page = 39, order = 1, code = "I.422a", title = "Di tích lịch sử", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.422b", section = "M.4", part = 4, page = 39, order = 2, code = "I.422b", title = "Di tích lịch sử", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.423a", section = "M.4", part = 4, page = 40, order = 1, code = "I.423a", title = "Vị trí người đi bộ sang ngang", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.423b", section = "M.4", part = 4, page = 40, order = 2, code = "I.423b", title = "Vị trí người đi bộ sang ngang", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.423c", section = "M.4", part = 4, page = 40, order = 3, code = "I.423c", title = "Điểm bắt đầu đường đi bộ", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.424a", section = "M.4", part = 4, page = 41, order = 1, code = "I.424a", title = "Cầu vượt qua đường cho người đi bộ", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.424b", section = "M.4", part = 4, page = 41, order = 2, code = "I.424b", title = "Cầu vượt qua đường cho người đi bộ", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.424c", section = "M.4", part = 4, page = 41, order = 3, code = "I.424c", title = "Hầm chui qua đường cho người đi bộ", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.424d", section = "M.4", part = 4, page = 42, order = 1, code = "I.424d", title = "Hầm chui qua đường cho người đi bộ", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.425", section = "M.4", part = 4, page = 42, order = 2, code = "I.425", title = "Bệnh viện", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.426", section = "M.4", part = 4, page = 42, order = 3, code = "I.426", title = "Trạm cấp cứu", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.427a", section = "M.4", part = 4, page = 43, order = 1, code = "I.427a", title = "Trạm sửa chữa", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.427b", section = "M.4", part = 4, page = 43, order = 2, code = "I.427b", title = "Công trình kiểm soát tải trọng xe", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.428", section = "M.4", part = 4, page = 43, order = 3, code = "I.428 (a,b,c)", title = "Cửa hàng xăng dầu; Trạm nạp điện; Cửa hàng xăng dầu và Trạm nạp điện (biểu tượng thay đổi theo loại biển tương ứng)", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.429", section = "M.4", part = 4, page = 44, order = 1, code = "I.429", title = "Nơi rửa xe", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.430", section = "M.4", part = 4, page = 44, order = 2, code = "I.430", title = "Điện thoại", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.431", section = "M.4", part = 4, page = 45, order = 1, code = "I.431", title = "Trạm dừng nghỉ", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.432", section = "M.4", part = 4, page = 45, order = 2, code = "I.432", title = "Khách sạn", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.433a", section = "M.4", part = 4, page = 46, order = 1, code = "I.433a", title = "Nơi nghỉ mát", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.433b", section = "M.4", part = 4, page = 46, order = 2, code = "I.433b", title = "Báo hiệu nơi cắm trại, nhà nghỉ lưu động", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.433c", section = "M.4", part = 4, page = 47, order = 1, code = "I.433c", title = "Báo hiệu nơi cắm trại, nhà nghỉ lưu động", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.433d", section = "M.4", part = 4, page = 47, order = 2, code = "I.433d", title = "Báo hiệu nơi cắm trại, nhà nghỉ lưu động", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.433e", section = "M.4", part = 4, page = 47, order = 3, code = "I.433e", title = "Báo hiệu nhà trọ", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.434a", section = "M.4", part = 4, page = 48, order = 1, code = "I.434a", title = "Bến xe buýt", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.434b", section = "M.4", part = 4, page = 48, order = 2, code = "I.434b", title = "Bến xe tải", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.435", section = "M.4", part = 4, page = 49, order = 1, code = "I.435", title = "Bến xe điện", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.436", section = "M.4", part = 4, page = 49, order = 2, code = "I.436", title = "Trạm cảnh sát giao thông", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.437", section = "M.4", part = 4, page = 50, order = 1, code = "I.437", title = "Đường cao tốc", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.439", section = "M.4", part = 4, page = 50, order = 2, code = "I.439", title = "Tên cầu", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.440", section = "M.4", part = 4, page = 50, order = 3, code = "I.440", title = "Đường đang thi công", table_id = "M.4.z.i440", visual_only = true, note = "Bảng z(mm) riêng đặt ngay dưới hình I.440 (75 / 56.25 / 37,5)." },
+  { id = "M.4.I.441a", section = "M.4", part = 4, page = 51, order = 1, code = "I.441a", title = "Báo hiệu phía trước có công trường thi công", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.441b", section = "M.4", part = 4, page = 51, order = 2, code = "I.441b", title = "Báo hiệu phía trước có công trường thi công", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.441c", section = "M.4", part = 4, page = 52, order = 1, code = "I.441c", title = "Báo hiệu phía trước có công trường thi công", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.442", section = "M.4", part = 4, page = 52, order = 2, code = "I.442", title = "Chợ", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.443", section = "M.4", part = 4, page = 52, order = 3, code = "I.443", title = "Xe kéo moóc", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.444a", section = "M.4", part = 4, page = 53, order = 1, code = "I.444a", title = "Biển báo chỉ dẫn địa điểm", table_id = "M.4.z.80", visual_only = true },
+  { id = "M.4.I.444b", section = "M.4", part = 4, page = 53, order = 2, code = "I.444b", title = "Biển báo chỉ dẫn địa điểm", table_id = "M.4.z.80", visual_only = true },
+  { id = "M.4.I.444c", section = "M.4", part = 4, page = 53, order = 3, code = "I.444c", title = "Biển báo chỉ dẫn địa điểm", table_id = "M.4.z.80", visual_only = true },
+  { id = "M.4.I.444d", section = "M.4", part = 4, page = 54, order = 1, code = "I.444d", title = "Biển báo chỉ dẫn địa điểm", table_id = "M.4.z.80", visual_only = true },
+  { id = "M.4.I.444e", section = "M.4", part = 4, page = 54, order = 2, code = "I.444e", title = "Biển báo chỉ dẫn địa điểm", table_id = "M.4.z.80", visual_only = true },
+  { id = "M.4.I.444f", section = "M.4", part = 4, page = 54, order = 3, code = "I.444f", title = "Biển báo chỉ dẫn địa điểm", table_id = "M.4.z.80", visual_only = true },
+  { id = "M.4.I.444g", section = "M.4", part = 4, page = 55, order = 1, code = "I.444g", title = "Biển báo chỉ dẫn địa điểm", table_id = "M.4.z.80", visual_only = true },
+  { id = "M.4.I.444h", section = "M.4", part = 4, page = 55, order = 2, code = "I.444h", title = "Biển báo chỉ dẫn địa điểm", table_id = "M.4.z.80", visual_only = true },
+  { id = "M.4.I.444i", section = "M.4", part = 4, page = 55, order = 3, code = "I.444i", title = "Biển báo chỉ dẫn địa điểm", table_id = "M.4.z.80", visual_only = true },
+  { id = "M.4.I.444j", section = "M.4", part = 4, page = 56, order = 1, code = "I.444j", title = "Biển báo chỉ dẫn địa điểm", table_id = "M.4.z.80", visual_only = true },
+  { id = "M.4.I.444k", section = "M.4", part = 4, page = 56, order = 2, code = "I.444k", title = "Biển báo chỉ dẫn địa điểm", table_id = "M.4.z.80", visual_only = true },
+  { id = "M.4.I.444l", section = "M.4", part = 4, page = 56, order = 3, code = "I.444l", title = "Biển báo chỉ dẫn địa điểm", table_id = "M.4.z.80", visual_only = true },
+  { id = "M.4.I.444m", section = "M.4", part = 4, page = 57, order = 1, code = "I.444m", title = "Biển báo chỉ dẫn địa điểm", table_id = "M.4.z.80", visual_only = true },
+  { id = "M.4.I.445a", section = "M.4", part = 4, page = 57, order = 2, code = "I.445a", title = "Biển báo mô tả tình trạng đường", table_id = "M.4.z.80", visual_only = true },
+  { id = "M.4.I.445b", section = "M.4", part = 4, page = 57, order = 3, code = "I.445b", title = "Biển báo mô tả tình trạng đường", table_id = "M.4.z.80", visual_only = true },
+  { id = "M.4.I.445c", section = "M.4", part = 4, page = 58, order = 1, code = "I.445c", title = "Biển báo mô tả tình trạng đường", table_id = "M.4.z.80", visual_only = true },
+  { id = "M.4.I.445d", section = "M.4", part = 4, page = 58, order = 2, code = "I.445d", title = "Biển báo mô tả tình trạng đường", table_id = "M.4.z.80", visual_only = true },
+  { id = "M.4.I.445e", section = "M.4", part = 4, page = 58, order = 3, code = "I.445e", title = "Biển báo mô tả tình trạng đường", table_id = "M.4.z.80", visual_only = true },
+  { id = "M.4.I.445f", section = "M.4", part = 4, page = 59, order = 1, code = "I.445f", title = "Biển báo mô tả tình trạng đường", table_id = "M.4.z.80", visual_only = true },
+  { id = "M.4.I.445g", section = "M.4", part = 4, page = 59, order = 2, code = "I.445g", title = "Biển báo mô tả tình trạng đường", table_id = "M.4.z.80", visual_only = true },
+  { id = "M.4.I.445h", section = "M.4", part = 4, page = 59, order = 3, code = "I.445h", title = "Biển báo mô tả tình trạng đường", table_id = "M.4.z.80", visual_only = true },
+  { id = "M.4.I.446", section = "M.4", part = 4, page = 60, order = 1, code = "I.446", title = "Nơi đỗ xe dành cho người khuyết tật", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.447a", section = "M.4", part = 4, page = 60, order = 2, code = "I.447a", title = "Biển báo cầu vượt liên thông", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.447b", section = "M.4", part = 4, page = 60, order = 3, code = "I.447b", title = "Biển báo cầu vượt liên thông", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.447c", section = "M.4", part = 4, page = 61, order = 1, code = "I.447c", title = "Biển báo cầu vượt liên thông", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.447d", section = "M.4", part = 4, page = 61, order = 2, code = "I.447d", title = "Biển báo cầu vượt liên thông", table_id = "M.4.z.100", visual_only = true },
+  { id = "M.4.I.448-2km", section = "M.4", part = 4, page = 61, order = 3, code = "I.448", title = "Làn đường cứu nạn hay làn thoát xe khẩn cấp", table_id = "M.4.z.100", visual_only = true, note = "Mẫu hiển thị '2 km'." },
+  { id = "M.4.I.448-1km", section = "M.4", part = 4, page = 62, order = 1, code = "I.448", title = "Làn đường cứu nạn hay làn thoát xe khẩn cấp", table_id = "M.4.z.100", visual_only = true, note = "Mẫu hiển thị '1 km'." },
+  { id = "M.4.I.448-300m", section = "M.4", part = 4, page = 62, order = 2, code = "I.448", title = "Làn đường cứu nạn hay làn thoát xe khẩn cấp", table_id = "M.4.z.100", visual_only = true, note = "Mẫu hiển thị '300 m' kèm biển mũi tên chỉ vào đường cứu nạn." },
+  { id = "M.4.I.449", section = "M.4", part = 4, page = 62, order = 3, code = "I.449", title = "Biển tên đường", table_id = "M.4.z.100", visual_only = true },
+
+  # M.5 — Biển phụ (p4: 63–74)
+  { id = "M.5.S.501", section = "M.5", part = 4, page = 63, order = 1, code = "S.501", title = "Phạm vi tác dụng của biển", table_id = "M.5.z.90", visual_only = true },
+  { id = "M.5.S.502", section = "M.5", part = 4, page = 63, order = 2, code = "S.502", title = "Khoảng cách đến đối tượng báo hiệu", table_id = "M.5.z.90", visual_only = true },
+  { id = "M.5.S.503a", section = "M.5", part = 4, page = 63, order = 3, code = "S.503a", title = "Hướng tác dụng của biển", table_id = "M.5.z.90", visual_only = true },
+  { id = "M.5.S.503b", section = "M.5", part = 4, page = 64, order = 1, code = "S.503b", title = "Hướng tác dụng của biển", table_id = "M.5.z.90", visual_only = true },
+  { id = "M.5.S.503c", section = "M.5", part = 4, page = 64, order = 2, code = "S.503c", title = "Hướng tác dụng của biển", table_id = "M.5.z.90", visual_only = true },
+  { id = "M.5.S.503d", section = "M.5", part = 4, page = 64, order = 3, code = "S.503d", title = "Hướng tác dụng của biển", table_id = "M.5.z.90", visual_only = true },
+  { id = "M.5.S.503e", section = "M.5", part = 4, page = 65, order = 1, code = "S.503e", title = "Hướng tác dụng của biển", table_id = "M.5.z.90", visual_only = true },
+  { id = "M.5.S.503f", section = "M.5", part = 4, page = 65, order = 2, code = "S.503f", title = "Hướng tác dụng của biển", table_id = "M.5.z.90", visual_only = true },
+  { id = "M.5.SH.3a", section = "M.5", part = 4, page = 65, order = 3, code = "SH.3a", title = "Hướng tác dụng của biển", table_id = "M.5.z.90", visual_only = true, note = "Tiêu đề nguồn in 'Biển SH.3a' (không có chữ 'số' và không có dấu chấm sau 'S')." },
+  { id = "M.5.SH.3b", section = "M.5", part = 4, page = 66, order = 1, code = "SH.3b", title = "Hướng tác dụng của biển", table_id = "M.5.z.90", visual_only = true, note = "Tiêu đề nguồn in 'Biển SH.3b' (không có chữ 'số' và không có dấu chấm sau 'S')." },
+  { id = "M.5.SH.3c", section = "M.5", part = 4, page = 66, order = 2, code = "SH.3c", title = "Hướng tác dụng của biển", table_id = "M.5.z.90", visual_only = true, note = "Tiêu đề nguồn in 'Biển SH.3c' (không có chữ 'số' và không có dấu chấm sau 'S')." },
+  { id = "M.5.S.504", section = "M.5", part = 4, page = 66, order = 3, code = "S.504", title = "Làn đường", table_id = "M.5.z.90", visual_only = true },
+  { id = "M.5.S.505a", section = "M.5", part = 4, page = 67, order = 1, code = "S.505a", title = "Loại xe", table_id = "M.5.z.90", visual_only = true },
+  { id = "M.5.S.505b", section = "M.5", part = 4, page = 67, order = 2, code = "S.505b", title = "Loại xe hạn chế qua cầu", table_id = "M.5.z.90", visual_only = true },
+  { id = "M.5.S.505c", section = "M.5", part = 4, page = 67, order = 3, code = "S.505c", title = "Tải trọng trục hạn chế qua cầu", table_id = "M.5.z.90", visual_only = true },
+  { id = "M.5.S.506a", section = "M.5", part = 4, page = 68, order = 1, code = "S.506a", title = "Hướng đường ưu tiên", table_id = "M.5.z.90", visual_only = true },
+  { id = "M.5.S.506b", section = "M.5", part = 4, page = 68, order = 2, code = "S.506b", title = "Hướng đường ưu tiên", table_id = "M.5.z.90", visual_only = true },
+  { id = "M.5.S.507", section = "M.5", part = 4, page = 68, order = 3, code = "S.507", title = "Hướng rẽ", table_id = "M.5.z.90", visual_only = true },
+  { id = "M.5.S.508a", section = "M.5", part = 4, page = 69, order = 1, code = "S.508a", title = "Biểu thị thời gian", table_id = "M.5.z.90", visual_only = true },
+  { id = "M.5.S.508b", section = "M.5", part = 4, page = 69, order = 2, code = "S.508b", title = "Biểu thị thời gian", table_id = "M.5.z.90", visual_only = true },
+  { id = "M.5.S.509a", section = "M.5", part = 4, page = 70, order = 1, code = "S.509a", title = "Thuyết minh biển chính", table_id = "M.5.z.90", visual_only = true },
+  { id = "M.5.S.509b", section = "M.5", part = 4, page = 70, order = 2, code = "S.509b", title = "Thuyết minh biển chính", table_id = "M.5.z.90", visual_only = true },
+  { id = "M.5.S.510a", section = "M.5", part = 4, page = 71, order = 1, code = "S.510a", title = "Chú ý đường trơn có băng tuyết", table_id = "M.5.z.90", visual_only = true },
+  { id = "M.5.S.510b", section = "M.5", part = 4, page = 71, order = 2, code = "S.510b", title = "Chú ý đường sắt", table_id = "M.5.z.90", visual_only = true },
+  { id = "M.5.S.G,7", section = "M.5", part = 4, page = 72, order = 1, code = "S.G,7", title = "Biển chỉ dẫn tới địa điểm cắm trại, tới nhà trọ", table_id = "M.5.z.90", visual_only = true },
+  { id = "M.5.S.G,8", section = "M.5", part = 4, page = 72, order = 2, code = "S.G,8", title = "Biển chỉ dẫn tới địa điểm cắm trại, tới nhà trọ", table_id = "M.5.z.90", visual_only = true },
+  { id = "M.5.S.G,9b", section = "M.5", part = 4, page = 73, order = 1, code = "S.G,9b", title = "Chỉ dẫn tới điểm đỗ xe dành cho lái xe muốn sử dụng phương tiện công cộng", table_id = "M.5.z.90", visual_only = true },
+  { id = "M.5.S.G,11a", section = "M.5", part = 4, page = 73, order = 2, code = "S.G,11a", title = "Biển chỉ dẫn số lượng làn và hướng đi cho từng làn", table_id = "M.5.z.90", visual_only = true },
+  { id = "M.5.S.G,11c", section = "M.5", part = 4, page = 73, order = 3, code = "S.G,11c", title = "Biển chỉ dẫn số lượng làn và hướng đi cho từng làn", table_id = "M.5.z.90", visual_only = true },
+  { id = "M.5.S.G,12a", section = "M.5", part = 4, page = 74, order = 1, code = "S.G,12a", title = "Biển chỉ dẫn hướng đi sang phải", table_id = "M.5.z.90", visual_only = true },
+  { id = "M.5.S.G,12b", section = "M.5", part = 4, page = 74, order = 2, code = "S.G,12b", title = "Biển chỉ dẫn hướng đi sang trái", table_id = "M.5.z.90", visual_only = true },
+  { id = "M.5.S.H,6", section = "M.5", part = 4, page = 74, order = 3, code = "S.H,6", title = "Biển chỉ dẫn số lượng làn đường", table_id = "M.5.z.90", visual_only = true },
+]
+
+# --- 16 bảng trị số z(mm) theo nhóm và hình dạng bảng ---
+
+[[tables]]
+id = "M.1.z.140"
+section = "M.1"
+title = "Trị số z(mm) — Biển báo cấm (bảng 4 loại đường)"
+unit = "mm"
+columns = ["Loại đường", "Đường cao tốc", "Đường đôi ngoài đô thị", "Đường thông thường", "Đường đô thị"]
+rows = [["z(mm)", "140", "126", "87,5", "70"]]
+occurrences = [
+  { part = 3, pages = [44, 58] },
+  { part = 3, pages = [62, 66] },
+]
+
+[[tables]]
+id = "M.1.z.p127a"
+section = "M.1"
+title = "Trị số z(mm) — Biển P.127a"
+unit = "mm"
+columns = ["Loại đường", "Đường cao tốc và đường đôi ngoài đô thị", "Đường thông thường", "Đường đô thị"]
+rows = [["z(mm)", "126", "87,5", "70"]]
+occurrences = [{ part = 3, pages = [59, 59] }]
+
+[[tables]]
+id = "M.1.z.90"
+section = "M.1"
+title = "Trị số z(mm) — Biển P.127b, P.127c và DP.127a–c"
+unit = "mm"
+columns = ["Loại đường", "Đường đôi ngoài đô thị", "Đường thông thường", "Đường đô thị"]
+rows = [["z(mm)", "90", "62,5", "50"]]
+occurrences = [{ part = 3, pages = [59, 61] }]
+
+[[tables]]
+id = "M.2.z.140"
+section = "M.2"
+title = "Trị số z(mm) — Biển báo nguy hiểm và cảnh báo (bảng 4 loại đường)"
+unit = "mm"
+columns = ["Loại đường", "Đường cao tốc", "Đường đôi ngoài đô thị", "Đường thông thường", "Đường đô thị"]
+rows = [["z(mm)", "140", "126", "87,5", "70"]]
+occurrences = [
+  { part = 3, pages = [67, 90] },
+  { part = 3, pages = [93, 94] },
+  { part = 4, pages = [1, 1] },
+]
+note = "M.2 vắt qua hai số Công báo; W.247 nằm ở phần 4 trang PDF 1."
+
+[[tables]]
+id = "M.2.z.w241"
+section = "M.2"
+title = "Trị số z(mm) — Biển W.241"
+unit = "mm"
+columns = ["Loại đường", "Đường cao tốc và đường đôi ngoài đô thị", "Đường thông thường", "Đường đô thị"]
+rows = [["z(mm)", "126", "87,5", "70"]]
+occurrences = [{ part = 3, pages = [91, 91] }]
+
+[[tables]]
+id = "M.2.z.w242a"
+section = "M.2"
+title = "Trị số z(mm) — Biển W.242a"
+unit = "mm"
+columns = ["Loại đường", "Đường cao tốc và đường đôi ngoài đô thị", "Đường thông thường", "Đường đô thị"]
+rows = [["z(mm)", "90", "62,5", "50"]]
+occurrences = [{ part = 3, pages = [91, 91] }]
+
+[[tables]]
+id = "M.2.z.90"
+section = "M.2"
+title = "Trị số z(mm) — Biển W.242b và W.243a–c"
+unit = "mm"
+columns = ["Loại đường", "Đường đôi ngoài đô thị", "Đường thông thường", "Đường đô thị"]
+rows = [["z(mm)", "90", "62,5", "50"]]
+occurrences = [{ part = 3, pages = [91, 92] }]
+
+[[tables]]
+id = "M.3.z.140"
+section = "M.3"
+title = "Trị số z(mm) — Biển hiệu lệnh R.122–R.310c"
+unit = "mm"
+columns = ["Loại đường", "Đường cao tốc", "Đường đôi ngoài đô thị", "Đường thông thường", "Đường đô thị"]
+rows = [["z(mm)", "140", "126", "87,5", "70"]]
+occurrences = [{ part = 4, pages = [2, 9] }]
+
+[[tables]]
+id = "M.3.z.100"
+section = "M.3"
+title = "Trị số z(mm) — Biển hiệu lệnh R.403a–R.412p và R.E,11a–b"
+unit = "mm"
+columns = ["Loại đường", "Đường cao tốc", "Đường đôi ngoài đô thị", "Đường thông thường", "Đường đô thị"]
+rows = [["z(mm)", "100", "90", "62,5", "50"]]
+occurrences = [
+  { part = 4, pages = [10, 21] },
+  { part = 4, pages = [28, 28] },
+]
+
+[[tables]]
+id = "M.3.z.90"
+section = "M.3"
+title = "Trị số z(mm) — Biển hiệu lệnh R.411, R.415a–b, R.420–R.421"
+unit = "mm"
+columns = ["Loại đường", "Đường đôi ngoài đô thị", "Đường thông thường", "Đường đô thị"]
+rows = [["z(mm)", "90", "62,5", "50"]]
+occurrences = [{ part = 4, pages = [22, 24] }]
+
+[[tables]]
+id = "M.3.z.zone"
+section = "M.3"
+title = "Trị số z(mm) — Biển khu vực R.E,9a–R.E,10d"
+unit = "mm"
+columns = ["Loại đường", "Đường đôi ngoài đô thị", "Đường thông thường", "Đường đô thị"]
+rows = [["z(mm)", "126", "87,5", "70"]]
+occurrences = [{ part = 4, pages = [25, 28] }]
+
+[[tables]]
+id = "M.4.z.100"
+section = "M.4"
+title = "Trị số z(mm) — Biển chỉ dẫn (bảng chuẩn 100/75/50)"
+unit = "mm"
+columns = ["Loại đường", "Đường đôi ngoài đô thị", "Đường thông thường", "Đường đô thị"]
+rows = [["z(mm)", "100", "75", "50"]]
+occurrences = [
+  { part = 4, pages = [29, 35] },
+  { part = 4, pages = [37, 52] },
+  { part = 4, pages = [60, 62] },
+]
+
+[[tables]]
+id = "M.4.z.i416"
+section = "M.4"
+title = "Trị số z(mm) — Biển I.416 (Đường tránh)"
+unit = "mm"
+columns = ["Loại đường", "Đường đôi ngoài đô thị", "Đường thông thường", "Đường đô thị"]
+rows = [["z(mm)", "140", "105", "70"]]
+occurrences = [{ part = 4, pages = [36, 36] }]
+
+[[tables]]
+id = "M.4.z.i440"
+section = "M.4"
+title = "Trị số z(mm) — Biển I.440 (Đường đang thi công)"
+unit = "mm"
+columns = ["Loại đường", "Đường đôi ngoài đô thị", "Đường thông thường", "Đường đô thị"]
+rows = [["z(mm)", "75", "56.25", "37,5"]]
+occurrences = [{ part = 4, pages = [50, 50] }]
+note = "Giữ nguyên dấu phân cách thập phân bản in: 56.25 (dấu chấm) và 37,5 (dấu phẩy)."
+
+[[tables]]
+id = "M.4.z.80"
+section = "M.4"
+title = "Trị số z(mm) — Biển I.444a–I.445h"
+unit = "mm"
+columns = ["Loại đường", "Đường đôi ngoài đô thị", "Đường thông thường", "Đường đô thị"]
+rows = [["z(mm)", "80", "60", "40"]]
+occurrences = [{ part = 4, pages = [53, 59] }]
+
+[[tables]]
+id = "M.5.z.90"
+section = "M.5"
+title = "Trị số z(mm) — Biển phụ"
+unit = "mm"
+columns = ["Loại đường", "Đường đôi ngoài đô thị", "Đường thông thường", "Đường đô thị"]
+rows = [["z(mm)", "90", "62,5", "50"]]
+occurrences = [{ part = 4, pages = [63, 74] }]

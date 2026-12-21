@@ -109,6 +109,20 @@ def review_tables(rows: dict[int, dict], sources: list[str]) -> list[dict]:
     return tables
 
 
+def review_annex_m(sources: list[str]) -> dict:
+    with Path(__file__).with_name("qcvn_annex_m.toml").open("rb") as file:
+        data = tomllib.load(file)
+    for table in data["tables"]:
+        table["occurrences"] = [
+            {**occ, "source_pdf": sources[occ["part"] - 1]} for occ in table["occurrences"]
+        ]
+        table["review_status"] = "pending"
+    for sign in data["signs"]:
+        sign["source_pdf"] = sources[sign["part"] - 1]
+        sign["review_status"] = "pending"
+    return data
+
+
 def review_annex_p(sources: list[str], part5: Path | None) -> list[dict]:
     pdfs = [*sources[:4], part5.name if part5 else None]
     with Path(__file__).with_name("qcvn_annex_p.toml").open("rb") as file:
@@ -134,7 +148,7 @@ def annex_review(sources: list[str], part5: Path | None) -> dict:
                 "part": part,
                 "pages": [first, last],
                 "source_pdf": pdfs[part - 1],
-                "coverage": "draft_table" if key[0] in {"N", "O", "P"} else "page_reference",
+                "coverage": "draft_table" if key[0] in {"M", "N", "O", "P"} else "page_reference",
             }
             for part, first, last, key, label in SECTIONS
         ],

@@ -121,7 +121,7 @@ theo mục; nhãn tra cứu không phải nguyên văn. Hai khoảng ghi cùng m
 
 | Phụ lục | Phần và trang PDF | Mức đã khôi phục |
 |---|---|---|
-| M | 3: 44–94; 4: 1–74 | M.1–M.5, chỉ dẫn trang; M.2 tiếp ở W.247 phần 4 |
+| M | 3: 44–94; 4: 1–74 | 16 bảng `z(mm)` và 346 mục hình `visual_only` trong `annex_m.json`; M.2 tiếp ở W.247 phần 4 |
 | N | 4: 75–76 | Bảng nháp CT.01–CT.22, có ghi chú |
 | O | 4: 77–80 | Mẫu cao tốc, quốc lộ, đường tỉnh, đường huyện; cần xem hình |
 | P | 4: 81–94; 5: 1–45 | 68 mục trong `annex_p.json` (66 bảng thông số + 2 bản vẽ `visual_only`; 185 hàng gồm 3 hàng tóm tắt bản vẽ), P.7 nối từ phần 4 sang phần 5 |
@@ -139,8 +139,10 @@ uv run python -m traffic_law_chatbot.corpus.offline qcvn ../.scratch/qcvn41-sour
 nếu bỏ qua, `part5.verified=false` và `source_pdf=null` ở các mục phần 5. Băm khớp không
 chứng nhận nội dung. P đã có bảng nháp `pending` (`annex_p_tables=68` trong `report.json` đếm cả
 2 bản vẽ `visual_only`; cần người duyệt kiểm tra các sai lệch đã đánh dấu như `P.9.3`,
-`P.13.9`, `P.15.IE.463b`, `P.15.IE.463c`, `P.16.IE.464a`, `P.24.IE.472d`); M vẫn thiếu
-bản chép thông số/bảng từ hình, không dùng nhãn để trả lời. Công thức (1) dòng `2881–2883`
+`P.13.9`, `P.15.IE.463b`, `P.15.IE.463c`, `P.16.IE.464a`, `P.24.IE.472d`); M có 16 bảng
+`z(mm)` và 346 mục hình `visual_only` trong `annex_m.json` (giữ các điểm cần duyệt như
+`M.1.DP.127c`, `M.2.W.201c-phai`, `M.2.W.207e`, `M.3.R.404e`, `M.3.R.404f`, `M.4.419b`,
+`M.4.z.i440`, `M.5.SH.3a`–`c`; không đo pixel hay suy kích thước từ bản vẽ lưới). Công thức (1) dòng `2881–2883`
 đối chiếu ảnh phần 2 trang 93 là $L = V^2 W / 155$ khi $V \le 60$ km/h (và công thức (2)
 $L = 0.625 V \cdot W$ khi $V > 60$ km/h).
 

@@ -8,7 +8,13 @@ from itertools import pairwise
 from pathlib import Path
 
 from traffic_law_chatbot.corpus.integrity import CorpusDataset
-from traffic_law_chatbot.corpus.qcvn_review import annex_review, font_review, review_annex_p, review_tables
+from traffic_law_chatbot.corpus.qcvn_review import (
+    annex_review,
+    font_review,
+    review_annex_m,
+    review_annex_p,
+    review_tables,
+)
 
 DOC_ID = "51/2024/TT-BGTVT"
 MANIFEST = "af5044ed1c11a0e125d26995b02b7bcf7eee8020d699b557cb054c4eaf54bc39"
@@ -152,6 +158,7 @@ def export_qcvn(corpus: CorpusDataset, output: Path, *, part5: Path | None = Non
     sources = next(d["sources"] for d in corpus.documents if d["doc_id"] == DOC_ID)
     tables = review_tables(rows, sources)
     annex = annex_review(sources, part5)
+    annex_m = review_annex_m(sources)
     annex_p = review_annex_p(sources, part5)
     chunks = list(_chunks(rows, sources, tables))
     counts: Counter[str] = Counter()
@@ -170,18 +177,25 @@ def export_qcvn(corpus: CorpusDataset, output: Path, *, part5: Path | None = Non
         "missing_annex_text": ["M", "N", "O", "P"],
         **annex,
         "tables": len(tables),
+        "annex_m_tables": len(annex_m["tables"]),
+        "annex_m_signs": len(annex_m["signs"]),
         "annex_p_tables": len(annex_p),
         "annex_p_visual_only": sum(1 for t in annex_p if t.get("visual_only")),
         "font_review_lines": sum(len(c.get("corrections", [])) for c in chunks),
         "review_required": [
             "Chưa phê duyệt để lập chỉ mục. Đối chiếu preamble, bảng, hình và mọi sửa đổi với PDF.",
-            "M chỉ có chỉ dẫn trang; N, O có bảng nháp trong tables.json; P có bảng nháp trong annex_p.json.",
+            (
+                "M có bảng z(mm) và chỉ mục hình visual_only trong annex_m.json; "
+                "N, O trong tables.json; P trong annex_p.json."
+            ),
             "Công thức (1) dòng 2881-2883 (p2 trang 93) là L=V²W/155 (V ≤ 60 km/h); không khôi phục qua sửa dấu.",
             "Bảng 3 chỉ ghi nhãn; không suy ra biểu tượng, công thức hoặc kích thước từ thứ tự dòng.",
         ],
     }
     with (output / "tables.json").open("x", encoding="utf-8") as file:
         print(json.dumps(tables, ensure_ascii=False, indent=2), file=file)
+    with (output / "annex_m.json").open("x", encoding="utf-8") as file:
+        print(json.dumps(annex_m, ensure_ascii=False, indent=2), file=file)
     with (output / "annex_p.json").open("x", encoding="utf-8") as file:
         print(json.dumps(annex_p, ensure_ascii=False, indent=2), file=file)
     with (output / "qcvn41.jsonl").open("x", encoding="utf-8") as file:

@@ -84,7 +84,74 @@ def test_qcvn_preserves_source_and_separates_signs_and_markings(corpus: CorpusDa
     assert [(s["part"], page) for s in sections for page in range(s["pages"][0], s["pages"][1] + 1)] == [
         (part, page) for part, start, end in [(3, 44, 94), (4, 1, 94), (5, 1, 45)] for page in range(start, end + 1)
     ]
-    assert {s["coverage"] for s in sections if s["id"].startswith("P.")} == {"draft_table"}
+    assert {s["coverage"] for s in sections if s["id"].startswith(("M.", "P."))} == {"draft_table"}
+    annex_m = json.loads((tmp_path / "annex_m.json").read_text())
+    m_tables = annex_m["tables"]
+    m_signs = annex_m["signs"]
+    m_table_by_id = {t["id"]: t for t in m_tables}
+    m_sign_by_id = {s["id"]: s for s in m_signs}
+    assert len(m_table_by_id) == len(m_tables) == report["annex_m_tables"] == 16
+    assert len(m_sign_by_id) == len(m_signs) == report["annex_m_signs"]
+    assert all(t["review_status"] == "pending" and t["unit"] == "mm" for t in m_tables)
+    assert all(len(row) == len(t["columns"]) for t in m_tables for row in t["rows"])
+    assert all(s["review_status"] == "pending" and s["visual_only"] is True for s in m_signs)
+    section_ranges = {(s["id"], s["part"]): range(s["pages"][0], s["pages"][1] + 1) for s in sections}
+    m_table_pages: dict[str, set[tuple[int, int]]] = {}
+    for table in m_tables:
+        pages_for_table: set[tuple[int, int]] = set()
+        for occ in table["occurrences"]:
+            first_page, last_page = occ["pages"]
+            assert first_page <= last_page
+            assert occ["source_pdf"].endswith(f"-p{occ['part']}.pdf")
+            allowed = section_ranges[(table["section"], occ["part"])]
+            assert all(page in allowed for page in range(first_page, last_page + 1))
+            pages_for_table.update((occ["part"], p) for p in range(first_page, last_page + 1))
+        m_table_pages[table["id"]] = pages_for_table
+    expected_m_pages = {(3, p) for p in range(44, 95)} | {(4, p) for p in range(1, 75)}
+    covered_m_tables = set().union(*m_table_pages.values())
+    covered_m_signs = {(s["part"], s["page"]) for s in m_signs}
+    assert covered_m_tables == expected_m_pages
+    assert covered_m_signs == expected_m_pages
+    for sign in m_signs:
+        assert sign["source_pdf"].endswith(f"-p{sign['part']}.pdf")
+        assert sign["page"] in section_ranges[(sign["section"], sign["part"])]
+        assert (sign["part"], sign["page"]) in m_table_pages[sign["table_id"]]
+        assert m_table_by_id[sign["table_id"]]["section"] == sign["section"]
+    # Chỉ 4 trang có nhiều bảng z(mm) khác nhau (p3:59, p3:91 có 3 bảng, p4:28, p4:50).
+    assert {
+        p for p in expected_m_pages if sum(p in pages for pages in m_table_pages.values()) > 1
+    } == {(3, 59), (3, 91), (4, 28), (4, 50)}
+    assert sum(len(pages) for pages in m_table_pages.values()) == len(expected_m_pages) + 5
+    assert m_table_by_id["M.1.z.140"]["rows"] == [["z(mm)", "140", "126", "87,5", "70"]]
+    assert m_table_by_id["M.4.z.100"]["rows"] == [["z(mm)", "100", "75", "50"]]
+    assert m_table_by_id["M.5.z.90"]["rows"] == [["z(mm)", "90", "62,5", "50"]]
+    assert m_table_by_id["M.1.z.p127a"]["rows"] == [["z(mm)", "126", "87,5", "70"]]
+    assert m_table_by_id["M.2.z.w241"]["rows"] == [["z(mm)", "126", "87,5", "70"]]
+    assert m_table_by_id["M.2.z.w242a"]["rows"] == [["z(mm)", "90", "62,5", "50"]]
+    assert m_table_by_id["M.3.z.100"]["rows"] == [["z(mm)", "100", "90", "62,5", "50"]]
+    assert m_table_by_id["M.4.z.i416"]["rows"] == [["z(mm)", "140", "105", "70"]]
+    assert m_table_by_id["M.4.z.i440"]["rows"] == [["z(mm)", "75", "56.25", "37,5"]]
+    assert m_table_by_id["M.4.z.80"]["rows"] == [["z(mm)", "80", "60", "40"]]
+    assert [s["code"] for s in m_signs if (s["part"], s["page"]) == (3, 77)] == ["W.211", "W.212"]
+    assert m_sign_by_id["M.2.W.215b"]["title"] == "Kè, vực sâu bên đường phía bên trái"
+    assert m_sign_by_id["M.2.W.215c"]["title"] == "Kè, vực sâu bên đường phía bên phải"
+    assert m_sign_by_id["M.2.W.242a"]["title"] == "Nơi đường sắt giao vuông góc với đường bộ"
+    assert m_sign_by_id["M.2.W.242b"]["title"] == "Nơi đường sắt giao vuông góc với đường bộ"
+    assert all("cho phép" in m_sign_by_id[f"M.1.DP.127{k}"]["title"] for k in "abc")
+    assert m_sign_by_id["M.2.W.247"]["part"] == 4 and m_sign_by_id["M.2.W.247"]["page"] == 1
+    assert m_sign_by_id["M.2.W.247"]["table_id"] == "M.2.z.140"
+    assert m_sign_by_id["M.2.W.201c-trai"]["code"] == "W.201c"
+    assert m_sign_by_id["M.2.W.201c-phai"]["code"] == "W.201c"
+    assert m_sign_by_id["M.3.R.E,9a"]["code"] == "R.E,9a"
+    assert m_sign_by_id["M.4.419b"]["code"] == "419b"
+    assert m_sign_by_id["M.5.SH.3a"]["code"] == "SH.3a"
+    assert m_sign_by_id["M.5.S.G,12a"]["code"] == "S.G,12a"
+    assert m_sign_by_id["M.5.S.H,6"]["code"] == "S.H,6"
+    assert {s["id"] for s in m_signs if s["code"] == "I.448"} == {
+        "M.4.I.448-2km",
+        "M.4.I.448-1km",
+        "M.4.I.448-300m",
+    }
     annex_p = json.loads((tmp_path / "annex_p.json").read_text())
     by_p_id = {t["id"]: t for t in annex_p}
     assert len(by_p_id) == len(annex_p) == report["annex_p_tables"] == 68
@@ -95,7 +162,6 @@ def test_qcvn_preserves_source_and_separates_signs_and_markings(corpus: CorpusDa
     assert all(t["review_status"] == "pending" for t in annex_p)
     assert all(len(row) == len(t["columns"]) for t in annex_p for row in t["rows"])
     assert {t["section"] for t in annex_p} == {f"P.{i}" for i in range(1, 27)}
-    section_ranges = {(s["id"], s["part"]): range(s["pages"][0], s["pages"][1] + 1) for s in sections}
     for table in annex_p:
         first_page, last_page = table["pages"]
         assert first_page <= last_page
@@ -177,6 +243,7 @@ def test_qcvn_rejects_unverified_supplement(corpus: CorpusDataset, tmp_path: Pat
     with pytest.raises(ValueError, match="SHA-256"):
         export_qcvn(corpus, tmp_path, part5=pdf)
     assert not (tmp_path / "qcvn41.jsonl").exists()
+    assert not (tmp_path / "annex_m.json").exists()
     assert not (tmp_path / "annex_p.json").exists()
 
 
