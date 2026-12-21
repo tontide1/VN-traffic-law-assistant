@@ -141,7 +141,7 @@ chứng nhận nội dung. P đã có bảng nháp `pending` (`annex_p_tables=68
 2 bản vẽ `visual_only`; cần người duyệt kiểm tra các sai lệch đã đánh dấu như `P.9.3`,
 `P.13.9`, `P.15.IE.463b`, `P.15.IE.463c`, `P.16.IE.464a`, `P.24.IE.472d`); M có 16 bảng
 `z(mm)` và 346 mục hình `visual_only` trong `annex_m.json` (giữ các điểm cần duyệt như
-`M.1.DP.127c`, `M.2.W.201c-phai`, `M.2.W.207e`, `M.3.R.404e`, `M.3.R.404f`, `M.4.419b`,
+`M.1.DP.127c`, `M.2.W.201c-phai`, `M.2.W.229`, `M.3.R.404e`, `M.3.R.404f`, `M.4.419b`,
 `M.4.z.i440`, `M.5.SH.3a`–`c`; không đo pixel hay suy kích thước từ bản vẽ lưới). Công thức (1) dòng `2881–2883`
 đối chiếu ảnh phần 2 trang 93 là $L = V^2 W / 155$ khi $V \le 60$ km/h (và công thức (2)
 $L = 0.625 V \cdot W$ khi $V > 60$ km/h).

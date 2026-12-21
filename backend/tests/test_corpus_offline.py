@@ -91,7 +91,7 @@ def test_qcvn_preserves_source_and_separates_signs_and_markings(corpus: CorpusDa
     m_table_by_id = {t["id"]: t for t in m_tables}
     m_sign_by_id = {s["id"]: s for s in m_signs}
     assert len(m_table_by_id) == len(m_tables) == report["annex_m_tables"] == 16
-    assert len(m_sign_by_id) == len(m_signs) == report["annex_m_signs"]
+    assert len(m_sign_by_id) == len(m_signs) == report["annex_m_signs"] == 346
     assert all(t["review_status"] == "pending" and t["unit"] == "mm" for t in m_tables)
     assert all(len(row) == len(t["columns"]) for t in m_tables for row in t["rows"])
     assert all(s["review_status"] == "pending" and s["visual_only"] is True for s in m_signs)
@@ -112,11 +112,18 @@ def test_qcvn_preserves_source_and_separates_signs_and_markings(corpus: CorpusDa
     covered_m_signs = {(s["part"], s["page"]) for s in m_signs}
     assert covered_m_tables == expected_m_pages
     assert covered_m_signs == expected_m_pages
+    orders_by_page: dict[tuple[int, int], list[int]] = {}
     for sign in m_signs:
+        assert sign["title"].strip()
         assert sign["source_pdf"].endswith(f"-p{sign['part']}.pdf")
         assert sign["page"] in section_ranges[(sign["section"], sign["part"])]
         assert (sign["part"], sign["page"]) in m_table_pages[sign["table_id"]]
         assert m_table_by_id[sign["table_id"]]["section"] == sign["section"]
+        orders_by_page.setdefault((sign["part"], sign["page"]), []).append(sign["order"])
+    assert all(orders == list(range(1, len(orders) + 1)) for orders in orders_by_page.values())
+    assert [(s["part"], s["page"], s["order"]) for s in m_signs] == sorted(
+        (s["part"], s["page"], s["order"]) for s in m_signs
+    )
     # Chỉ 4 trang có nhiều bảng z(mm) khác nhau (p3:59, p3:91 có 3 bảng, p4:28, p4:50).
     assert {
         p for p in expected_m_pages if sum(p in pages for pages in m_table_pages.values()) > 1
@@ -128,15 +135,53 @@ def test_qcvn_preserves_source_and_separates_signs_and_markings(corpus: CorpusDa
     assert m_table_by_id["M.1.z.p127a"]["rows"] == [["z(mm)", "126", "87,5", "70"]]
     assert m_table_by_id["M.2.z.w241"]["rows"] == [["z(mm)", "126", "87,5", "70"]]
     assert m_table_by_id["M.2.z.w242a"]["rows"] == [["z(mm)", "90", "62,5", "50"]]
+    assert m_table_by_id["M.2.z.w242a"]["columns"][1] == "Đường cao tốc và đường đôi ngoài đô thị"
+    assert m_table_by_id["M.2.z.90"]["columns"][1] == "Đường đôi ngoài đô thị"
     assert m_table_by_id["M.3.z.100"]["rows"] == [["z(mm)", "100", "90", "62,5", "50"]]
     assert m_table_by_id["M.4.z.i416"]["rows"] == [["z(mm)", "140", "105", "70"]]
     assert m_table_by_id["M.4.z.i440"]["rows"] == [["z(mm)", "75", "56.25", "37,5"]]
     assert m_table_by_id["M.4.z.80"]["rows"] == [["z(mm)", "80", "60", "40"]]
+    # Khóa liên kết bảng trên 4 trang nhiều bảng và các tiêu đề từng chép sai.
+    assert [(s["code"], s["table_id"]) for s in m_signs if (s["part"], s["page"]) == (3, 59)] == [
+        ("P.127a", "M.1.z.p127a"),
+        ("P.127b", "M.1.z.90"),
+    ]
+    assert [(s["code"], s["table_id"]) for s in m_signs if (s["part"], s["page"]) == (3, 91)] == [
+        ("W.241", "M.2.z.w241"),
+        ("W.242a", "M.2.z.w242a"),
+        ("W.242b", "M.2.z.90"),
+    ]
+    assert [(s["code"], s["title"], s["table_id"]) for s in m_signs if (s["part"], s["page"]) == (4, 28)] == [
+        ("R.E,10d", "Hết hạn chế tốc độ tối đa trong khu vực", "M.3.z.zone"),
+        ("R.E,11a", "Đường hầm", "M.3.z.100"),
+        ("R.E,11b", "Hết đường hầm", "M.3.z.100"),
+    ]
+    assert [(s["code"], s["table_id"]) for s in m_signs if (s["part"], s["page"]) == (4, 50)] == [
+        ("I.437", "M.4.z.100"),
+        ("I.439", "M.4.z.100"),
+        ("I.440", "M.4.z.i440"),
+    ]
+    assert [(s["code"], s["title"], s["table_id"]) for s in m_signs if (s["part"], s["page"]) == (4, 74)] == [
+        ("S.G,12a", "Biển chỉ dẫn làn đường không lưu thông", "M.5.z.90"),
+        ("S.G,12b", "Biển chỉ dẫn làn đường không lưu thông", "M.5.z.90"),
+        ("S.H,6", "Ngoại lệ", "M.5.z.90"),
+    ]
     assert [s["code"] for s in m_signs if (s["part"], s["page"]) == (3, 77)] == ["W.211", "W.212"]
+    assert m_sign_by_id["M.1.P.124b"]["title"] == "Cấm ô tô quay đầu xe"
+    assert m_sign_by_id["M.1.P.124e"]["title"] == "Cấm ôtô rẽ trái và quay đầu xe"
+    assert m_sign_by_id["M.1.P.124f"]["title"] == "Cấm ôtô rẽ phải và quay đầu xe"
+    assert m_sign_by_id["M.1.P.126"]["title"] == "Cấm ôtô tải vượt"
+    assert "note" not in m_sign_by_id["M.2.W.207e"]
+    assert m_sign_by_id["M.2.W.214"]["title"] == "Cầu quay - cầu cất"
     assert m_sign_by_id["M.2.W.215b"]["title"] == "Kè, vực sâu bên đường phía bên trái"
     assert m_sign_by_id["M.2.W.215c"]["title"] == "Kè, vực sâu bên đường phía bên phải"
+    assert m_sign_by_id["M.2.W.229"]["title"] == "Dài máy bay lên xuống"
     assert m_sign_by_id["M.2.W.242a"]["title"] == "Nơi đường sắt giao vuông góc với đường bộ"
     assert m_sign_by_id["M.2.W.242b"]["title"] == "Nơi đường sắt giao vuông góc với đường bộ"
+    assert all(
+        m_sign_by_id[f"M.2.W.243{k}"]["title"] == "Nơi đường sắt giao không vuông góc với đường bộ"
+        for k in "abc"
+    )
     assert all("cho phép" in m_sign_by_id[f"M.1.DP.127{k}"]["title"] for k in "abc")
     assert m_sign_by_id["M.2.W.247"]["part"] == 4 and m_sign_by_id["M.2.W.247"]["page"] == 1
     assert m_sign_by_id["M.2.W.247"]["table_id"] == "M.2.z.140"
