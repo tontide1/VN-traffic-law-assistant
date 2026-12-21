@@ -356,6 +356,18 @@ def test_marking_codes_do_not_fabricate_decimal_evidence() -> None:
         "Kết luận: Bề rộng vạch 12 cm [1].",
         [chunk(1, "Hình G.12 và 30 cm là bề rộng vạch.")],
     )
+    figure_num_and_width = check_citations(
+        "Kết luận: Bề rộng vạch 12 cm [1].",
+        [chunk(1, "Hình 12 và 30 cm là bề rộng vạch.")],
+    )
+    label_colon_vach_dash = check_citations("Kết luận: Bề rộng vạch 2.3: 12\u201330 cm [1].", single_30)
+    label_colon_vach_word = check_citations("Kết luận: Vạch 2.3: 12 đến 30 cm [1].", single_30)
+    label_colon_figure_code = check_citations("Kết luận: Hình G.12: 12\u201330 cm [1].", single_30)
+    label_colon_figure_num = check_citations("Kết luận: Hình 12: 12\u201330 cm [1].", single_30)
+    label_colon_source_match = check_citations(
+        "Kết luận: Bề rộng vạch 15 cm [1].",
+        [chunk(1, "Vạch 2.3: 15\u201320 cm.")],
+    )
     of_vach_range_dash = check_citations("Kết luận: Bề rộng của vạch 10.5\u201320 cm [1].", range_evidence)
     of_vach_range_word = check_citations("Kết luận: Bề rộng của vạch 10.5 đến 20 cm [1].", range_evidence)
     label_dash_evidence = [chunk(1, "Vạch 4.2: bề rộng vạch 20 cm.")]
@@ -403,6 +415,20 @@ def test_marking_codes_do_not_fabricate_decimal_evidence() -> None:
     assert [(e.kind, e.text) for e in ratio_comma_source.soft_errors] == [("con_so_khong_khop", "1")]
     assert figure_code_and_width.status == "answer_warning"
     assert [(e.kind, e.text) for e in figure_code_and_width.soft_errors] == [("con_so_khong_khop", "12")]
+    assert figure_num_and_width.status == "answer_warning"
+    assert [(e.kind, e.text) for e in figure_num_and_width.soft_errors] == [("con_so_khong_khop", "12")]
+    assert label_colon_vach_dash.status == "answer_warning"
+    assert [(e.kind, e.text) for e in label_colon_vach_dash.soft_errors] == [("con_so_khong_khop", "12")]
+    assert label_colon_vach_word.status == "answer_warning"
+    assert [(e.kind, e.text) for e in label_colon_vach_word.soft_errors] == [("con_so_khong_khop", "12")]
+    assert label_colon_figure_code.status == "answer_warning"
+    assert [(e.kind, e.text) for e in label_colon_figure_code.soft_errors] == [("con_so_khong_khop", "12")]
+    assert label_colon_figure_num.status == "answer_warning"
+    assert [(e.kind, e.text) for e in label_colon_figure_num.soft_errors] == [("con_so_khong_khop", "12")]
+    second_12_start = label_colon_figure_num.normalized_text.rindex("12")
+    assert label_colon_figure_num.soft_errors[0].start == second_12_start
+    assert label_colon_figure_num.soft_errors[0].end == second_12_start + 2
+    assert label_colon_source_match.status == "answer"
     assert of_vach_range_dash.status == "answer_warning"
     assert [(e.kind, e.text) for e in of_vach_range_dash.soft_errors] == [("con_so_khong_khop", "10.5")]
     assert of_vach_range_word.status == "answer_warning"

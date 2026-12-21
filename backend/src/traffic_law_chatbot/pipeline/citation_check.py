@@ -73,11 +73,12 @@ _MEASUREMENT_BEFORE_VACH = re.compile(
     r"khoảng\s+cách|mép|bán\s+kính|đường\s+kính|cự\s+ly)(?:\s+của)?\s*$",
     re.IGNORECASE,
 )
-# Không lan truyền đơn vị chiều dài ngược vào mẫu số tỷ lệ (`1:15`) hoặc số hiệu (`G.12`, `Hình 12`).
-_STRUCTURED_NUMBER_PREFIX = re.compile(
-    r"(?:\d\s*:\s*|[A-Za-z]\.|\b(?:hình|bảng|biển)\s+)$",
+# Không lan truyền đơn vị chiều dài ngược vào số hiệu (`G.12`, `Hình 12`) hoặc mẫu số tỷ lệ (`1:15`).
+_STRUCTURED_LABEL_PREFIX = re.compile(
+    r"(?:[A-Za-z]\.|\b(?:hình|bảng|biển)\s+)$",
     re.IGNORECASE,
 )
+_RATIO_SEP = re.compile(r"^[ \t]*:[ \t]*$")
 # Chỉ lan truyền đơn vị chiều dài ngược qua liên từ danh sách/khoảng trên cùng một dòng.
 _LENGTH_LIST_SEP = re.compile(
     r"^(?:[ \t]*,[ \t]*|[ \t]+(?:và|hay|hoặc|đến|tới)[ \t]+|[ \t]*(?:-|\u2013|\u2014)[ \t]*)$",
@@ -126,7 +127,7 @@ class _NumberCandidate:
     multiplier: float
     is_marking_code: bool
     in_measurement_vach_context: bool
-    can_inherit_length: bool
+    is_structured_label: bool
 
 
 def sanitize_answer_text(raw: str) -> str:
@@ -213,7 +214,7 @@ def extract_legal_numbers(text: str, start: int = 0, end: int | None = None) -> 
                 multiplier=multiplier,
                 is_marking_code=is_marking_code,
                 in_measurement_vach_context=in_measurement_vach_context,
-                can_inherit_length=_STRUCTURED_NUMBER_PREFIX.search(prefix) is None,
+                is_structured_label=_STRUCTURED_LABEL_PREFIX.search(prefix) is not None,
             )
         )
 
@@ -221,8 +222,17 @@ def extract_legal_numbers(text: str, start: int = 0, end: int | None = None) -> 
     for index in range(len(candidates) - 2, -1, -1):
         prev = candidates[index]
         curr = candidates[index + 1]
-        if not prev.can_inherit_length or prev.group is not None or curr.group not in _LENGTH_GROUPS:
+        if prev.is_structured_label or prev.group is not None or curr.group not in _LENGTH_GROUPS:
             continue
+        if index > 0:
+            left = candidates[index - 1]
+            if (
+                left.group is None
+                and not left.is_marking_code
+                and not left.is_structured_label
+                and _RATIO_SEP.fullmatch(text[left.end : prev.start])
+            ):
+                continue
         if not _LENGTH_LIST_SEP.fullmatch(text[prev.end : curr.start]):
             continue
         if prev.is_marking_code and not prev.in_measurement_vach_context:
