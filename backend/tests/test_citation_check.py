@@ -344,13 +344,29 @@ def test_marking_codes_do_not_fabricate_decimal_evidence() -> None:
         "Kết luận: Tỷ lệ L1/L2 và bề rộng vạch lần lượt là 1:15 và 20 cm [1].",
         range_evidence,
     )
+    ratio_wrong_spaced = check_citations(
+        "Kết luận: Tỷ lệ L1/L2 và bề rộng vạch lần lượt là 1 : 15 và 20 cm [1].",
+        range_evidence,
+    )
+    ratio_wrong_nbsp = check_citations(
+        "Kết luận: Tỷ lệ L1/L2 và bề rộng vạch lần lượt là 1:\u00a015 và 20 cm [1].",
+        range_evidence,
+    )
     ratio_exact_and_width = check_citations(
         "Kết luận: Tỷ lệ L1/L2 và bề rộng vạch lần lượt là 1:1 và 20 cm [1].",
+        range_evidence,
+    )
+    ratio_exact_nbsp = check_citations(
+        "Kết luận: Tỷ lệ L1/L2 và bề rộng vạch lần lượt là 1:\u00a01 và 20 cm [1].",
         range_evidence,
     )
     ratio_comma_source = check_citations(
         "Kết luận: Bề rộng vạch 1 cm [1].",
         [chunk(1, "Tỷ lệ L1/L2 = 1:1, 20 cm là bề rộng vạch.")],
+    )
+    ratio_nbsp_source = check_citations(
+        "Kết luận: Bề rộng vạch 1 cm [1].",
+        [chunk(1, "Tỷ lệ L1/L2 = 1:\u00a01, 20 cm là bề rộng vạch.")],
     )
     figure_code_and_width = check_citations(
         "Kết luận: Bề rộng vạch 12 cm [1].",
@@ -410,9 +426,16 @@ def test_marking_codes_do_not_fabricate_decimal_evidence() -> None:
     assert [(e.kind, e.text) for e in and_list_ratio.soft_errors] == [("con_so_khong_khop", "1")]
     assert ratio_wrong_and_width.status == "answer_warning"
     assert [(e.kind, e.text) for e in ratio_wrong_and_width.soft_errors] == [("con_so_khong_khop", "15")]
+    assert ratio_wrong_spaced.status == "answer_warning"
+    assert [(e.kind, e.text) for e in ratio_wrong_spaced.soft_errors] == [("con_so_khong_khop", "15")]
+    assert ratio_wrong_nbsp.status == "answer_warning"
+    assert [(e.kind, e.text) for e in ratio_wrong_nbsp.soft_errors] == [("con_so_khong_khop", "15")]
     assert ratio_exact_and_width.status == "answer"
+    assert ratio_exact_nbsp.status == "answer"
     assert ratio_comma_source.status == "answer_warning"
     assert [(e.kind, e.text) for e in ratio_comma_source.soft_errors] == [("con_so_khong_khop", "1")]
+    assert ratio_nbsp_source.status == "answer_warning"
+    assert [(e.kind, e.text) for e in ratio_nbsp_source.soft_errors] == [("con_so_khong_khop", "1")]
     assert figure_code_and_width.status == "answer_warning"
     assert [(e.kind, e.text) for e in figure_code_and_width.soft_errors] == [("con_so_khong_khop", "12")]
     assert figure_num_and_width.status == "answer_warning"

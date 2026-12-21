@@ -78,7 +78,7 @@ _STRUCTURED_LABEL_PREFIX = re.compile(
     r"(?:[A-Za-z]\.|\b(?:hình|bảng|biển)\s+)$",
     re.IGNORECASE,
 )
-_RATIO_SEP = re.compile(r"^[ \t]*:[ \t]*$")
+_RATIO_SEP = re.compile(r"^[^\S\r\n\v\f\u0085\u2028\u2029]*:[^\S\r\n\v\f\u0085\u2028\u2029]*$")
 # Chỉ lan truyền đơn vị chiều dài ngược qua liên từ danh sách/khoảng trên cùng một dòng.
 _LENGTH_LIST_SEP = re.compile(
     r"^(?:[ \t]*,[ \t]*|[ \t]+(?:và|hay|hoặc|đến|tới)[ \t]+|[ \t]*(?:-|\u2013|\u2014)[ \t]*)$",
