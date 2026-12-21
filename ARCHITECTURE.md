@@ -21,7 +21,7 @@ Ranh giới giữa hai làn là việc ghi và đọc chỉ mục: làn ngoại 
 
 ## 2. Làn ngoại tuyến
 
-> **Triển khai hiện tại ([ADR-0002](docs/adr/0002-consume-prebuilt-corpus-v2.md))**: Bản v1 tiêu thụ trực tiếp các sản phẩm đã dựng và kiểm chứng errata trong `corpus_v2/data/*.jsonl`, `corpus_v2/embeddings/*` và `corpus_v2/provenance/*.toml` (kiểm toàn vẹn `MANIFEST.sha256` và đóng dấu phiên bản dữ liệu đồng bộ giữa chỉ mục từ khoá và vector), hoãn xây lại bộ parse HTML/PDF thô từ `sources/`.
+> **Triển khai hiện tại ([ADR-0014](docs/adr/0014-corpus-v3-qcvn41-annex-contract.md) kế thừa [ADR-0002](docs/adr/0002-consume-prebuilt-corpus-v2.md))**: Bản v1 hiện tiêu thụ trực tiếp các sản phẩm đóng băng đã dựng và kiểm chứng errata trong `corpus_v2/data/*.jsonl`, `corpus_v2/embeddings/*` và `corpus_v2/provenance/*.toml` (kiểm toàn vẹn `MANIFEST.sha256` và đóng dấu phiên bản dữ liệu đồng bộ giữa chỉ mục từ khoá và vector), hoãn xây lại bộ parse HTML/PDF thô từ `sources/`; hợp đồng phát hành `corpus_v3` mở rộng phụ lục QCVN 41 (`p5.pdf`, bảng thông số có cấu trúc và cờ `visual_only`) được khoá tại `ADR-0014`.
 
 ### 2.1. Chuẩn hoá và phân rã cây
 
@@ -165,7 +165,8 @@ Mỗi ADR khai trạng thái trong header (`Status: active | superseded | withdr
 
 - Từ điển miền: [GLOSSARY.md](GLOSSARY.md)
 - [ADR-0001](docs/adr/0001-onnx-openai-embedding-service.md) — Dịch vụ Embedding ONNX CPU chuẩn OpenAI `/v1/embeddings` (`AITeamVN/Vietnamese_Embedding`, CLS pooling + L2 normalize)
-- [ADR-0002](docs/adr/0002-consume-prebuilt-corpus-v2.md) — Tiêu thụ trực tiếp bộ dữ liệu dựng sẵn `corpus_v2` và giới hạn độ phủ phụ lục QCVN 41
+- [ADR-0002](docs/adr/0002-consume-prebuilt-corpus-v2.md) — *(superseded bởi ADR-0014)* Tiêu thụ trực tiếp bộ dữ liệu dựng sẵn `corpus_v2` và giới hạn độ phủ phụ lục QCVN 41
+- [ADR-0014](docs/adr/0014-corpus-v3-qcvn41-annex-contract.md) — Hợp đồng phát hành và tiêu thụ `corpus_v3` mở rộng phụ lục QCVN 41:2024/BGTVT (`p5.pdf`, 471 đoạn trích chữ, bảng thông số có cấu trúc, cờ `visual_only` và rollback đồng bộ về `corpus_v2`)
 - [ADR-0003](docs/adr/0003-tiered-citation-check-policy.md) — *(superseded bởi ADR-0013)* Chính sách Kiểm trích dẫn phân tầng (`refusal` vs `answer_warning`)
 - [ADR-0013](docs/adr/0013-citation-check-length-units-and-formulas.md) — Mở rộng Kiểm trích dẫn phân tầng cho đơn vị chiều dài (`mm`/`cm`/`m`), số dính đơn vị, hàng nghìn đệm `0` và hệ số thập phân công thức
 - [ADR-0004](docs/adr/0004-pgvector-and-langgraph-orchestration.md) — `PostgreSQL + pgvector` (exact scan) và điều phối `LangGraph` không dùng wrapper nặng của LangChain
