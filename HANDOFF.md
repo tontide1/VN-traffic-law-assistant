@@ -15,6 +15,14 @@ Không ghi bí mật, khoá API, nội dung `.env`.
 
 ---
 
+## Phiên 2026-12-22 — Nạp corpus 3.0 lên staging MCP và kiểm tra sau nạp
+
+- Nhánh `feat/qcvn41`, image backend dựng từ `01db6fc`. Chủ dự án chấp nhận đối chiếu tương đương vì VBPL không hiện tab lịch sử; xem [hồ sơ](docs/approvals/qcvn41/README.md) (`sha256sum -c SHA256SUMS`: 6/6). Đã thử khôi phục dump 2.0 vào DB tạm: số văn bản, đoạn, mã băm nội dung, phiên bản và manifest khớp. Chủ dự án xác nhận đã chuyển bản sao ra ngoài máy.
+- Trước nạp: `sha256sum -c MANIFEST.sha256` đạt 86/86 (v2), 87/87 (v3); `uv run ruff check` sạch, `REQUIRE_CORPUS_V3=1 uv run pytest` trên pgvector riêng đạt 625, 1 cảnh báo; `bun run test` đạt 130 và `bun run build` thành công.
+- Staging: đã cấp quyền đọc PDF Công báo phần 5 cho UID 10001. `bootstrap` thoát 0, API và bootstrap cùng image, cùng mount `corpus_v3` chỉ đọc tại `/srv/corpus_v2`. `corpus_meta` khớp manifest 3.0 của phiên dưới; 4.132 đoạn, gồm 942 đoạn QCVN. Sáu dịch vụ healthy, tunnel vẫn tắt. Rollback phải hoàn nguyên đồng thời DB, mount và image tương thích theo [runbook](docs/runbooks/legal-corpus-operations.md#9-rollback).
+- `deploy/smoke-test.sh` **không đạt trên nginx staging MCP**: danh sách đường dẫn cho phép chặn health API, Admin, tra cứu và chat (404). Không mở thêm đường dẫn. Metadata OAuth trả 200, `/mcp` không token với Host hợp lệ trả 401. Đã trả cấu hình provider về ban đầu.
+- Stack cô lập cùng image backend, corpus 3.0, nginx chuẩn và OpenRouter giả: `SMOKE_MIN_FRAME_GAP_MS=1500 deploy/smoke-test.sh` đạt 11/11 (SSE 2.655 ms); tra cứu đúng 6/6 mẫu. Admin ghi nhận hai lượt P.107a và W.229; đối chiếu mã đoạn trên SSE, không phải trong chi tiết Admin. Đã dọn stack tạm. Chưa kiểm chất lượng LLM thật hoặc phát hành production; nếu cần phục vụ Chat/Admin, phải kiểm lại trên môi trường cho phép các tuyến này.
+
 ## Phiên 2026-12-22 — Chặng D: sửa C1–C3, `agy` review kỹ thuật PASS
 
 - Nhánh `feat/qcvn41`, commit `dfcff7e`. `backend/src/traffic_law_chatbot/corpus/build_v3.py` lấy đơn vị từ cột hoặc tiêu đề của 11 bảng, ghép chú thích như runtime. Thêm kiểm thử mất đơn vị, giả mạo chú thích `visual_only` và rollback v3 → v2 trên DB tạm.
