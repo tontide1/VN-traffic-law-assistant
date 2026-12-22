@@ -41,13 +41,17 @@ UnitGroup = Literal[
 _CITE = re.compile(r"\[(\d+)\]")
 _HEADING = re.compile(r"(?m)^#{1,6}\s*")
 # Cho phép số dính đơn vị chiều dài (`30cm`) và hệ số thập phân 1 dấu trước biến (`0.625V.W`).
-_LENGTH_ATTACHED = r"(?:mm|cm|m|milimét|xentimét|mét)(?![\w/])"
+_LENGTH_UNIT = r"(?:mm|cm|m|milimét|xentimét|mét)"
+_LENGTH_END = r"(?![\w/]|[ \t]*/)"
+_COMPOUND = rf"[ \t]*(?P<numerator>{_LENGTH_UNIT})[ \t]*/[ \t]*(?P<denominator>\w+)"
 _WS = re.compile(r"\s+")
 _INT = re.compile(r"\d+")
 _SINGLE_SEP = re.compile(r"\d+[.,]\d+")
 _THOUSANDS_DOT = re.compile(r"\d{1,3}(?:\.\d{3})+(?:,\d+)?")
 _NUMBER = re.compile(
-    rf"(?<![\w/])(?:\d+[.,]\d+(?=[A-Za-z]\b|[A-Za-z][.\u00b7\u00d7*])|\d+(?:[.,]\d+)*(?={_LENGTH_ATTACHED}|(?![\w/])))",
+    rf"(?<![\w/])(?:\d+(?:[.,]\d+)*(?={_COMPOUND})"
+    rf"|\d+[.,]\d+(?=[A-Za-z]\b|[A-Za-z][.\u00b7\u00d7*])"
+    rf"|\d+(?:[.,]\d+)*(?={_LENGTH_UNIT}{_LENGTH_END}|(?![\w/])))",
     re.IGNORECASE,
 )
 _ANY_DIGIT = re.compile(r"\d")
@@ -102,9 +106,9 @@ _UNIT_PATTERNS: tuple[tuple[UnitGroup, re.Pattern[str], float], ...] = (
     ("alcohol", re.compile(r"^\s*(?:miligam|mg)\b", re.IGNORECASE), 1.0),
     ("percent", re.compile(r"^\s*(?:%|phần\s+trăm\b)", re.IGNORECASE), 1.0),
     # Đơn vị chiều dài không nhảy qua dòng mới và loại đơn vị ghép kiểu `mm / s`.
-    ("length_mm", re.compile(r"^[ \t]*(?:mm|milimét)(?![\w/]|[ \t]*/)", re.IGNORECASE), 1.0),
-    ("length_cm", re.compile(r"^[ \t]*(?:cm|xentimét)(?![\w/]|[ \t]*/)", re.IGNORECASE), 1.0),
-    ("length_m", re.compile(r"^[ \t]*(?:m|mét)(?![\w/]|[ \t]*/)", re.IGNORECASE), 1.0),
+    ("length_mm", re.compile(rf"^[ \t]*(?:mm|milimét){_LENGTH_END}", re.IGNORECASE), 1.0),
+    ("length_cm", re.compile(rf"^[ \t]*(?:cm|xentimét){_LENGTH_END}", re.IGNORECASE), 1.0),
+    ("length_m", re.compile(rf"^[ \t]*(?:m|mét){_LENGTH_END}", re.IGNORECASE), 1.0),
 )
 
 
@@ -116,6 +120,7 @@ class LegalNumber:
     group: UnitGroup | None
     start: int
     end: int
+    compound_unit: str | None = None
 
 
 @dataclass(slots=True)
@@ -125,6 +130,7 @@ class _NumberCandidate:
     end: int
     group: UnitGroup | None
     multiplier: float
+    compound_unit: str | None
     is_marking_code: bool
     in_measurement_vach_context: bool
     is_structured_label: bool
@@ -181,6 +187,11 @@ def _unit_at(text: str, end: int) -> tuple[UnitGroup | None, float]:
 
 def extract_legal_numbers(text: str, start: int = 0, end: int | None = None) -> list[LegalNumber]:
     """Trích con số pháp lý trong `text[start:end]`, loại số hiệu/ngày/địa chỉ/`[n]`."""
+    return [n for n in _citation_numbers(text, start, end) if n.compound_unit is None]
+
+
+def _citation_numbers(text: str, start: int = 0, end: int | None = None) -> list[LegalNumber]:
+    # Giữ đơn vị ghép để so khớp nguyên đơn vị, không dùng làm chiều dài hay hệ số công thức.
     stop = len(text) if end is None else end
     candidates: list[_NumberCandidate] = []
     for match in _NUMBER.finditer(text, start, stop):
@@ -193,14 +204,21 @@ def extract_legal_numbers(text: str, start: int = 0, end: int | None = None) -> 
             continue
         if _DENOMINATOR_TAIL.match(text[token_end : token_end + 12]):
             continue
-        group, multiplier = _unit_at(text, token_end)
-        if group is None:
+        compound_unit = None
+        if match["numerator"]:
+            compound_unit = f"{match['numerator']}/{match['denominator']}".casefold()
+            group, multiplier = None, 1.0
+        else:
+            group, multiplier = _unit_at(text, token_end)
+        if group is None and not compound_unit:
             range_tail = _RANGE_MONEY_TAIL.match(text[token_end : token_end + 40])
             if range_tail:
                 group = "money"
                 multiplier = _MULTIPLIER.get((range_tail.group(1) or "").casefold(), 1.0)
         raw = match.group()
-        marking_match = _MARKING_PREFIX_EXCLUDE.search(prefix) if (group is None and "." in raw) else None
+        marking_match = None
+        if group is None and not compound_unit and "." in raw:
+            marking_match = _MARKING_PREFIX_EXCLUDE.search(prefix)
         is_marking_code = marking_match is not None
         in_measurement_vach_context = bool(
             marking_match and _MEASUREMENT_BEFORE_VACH.search(prefix[: marking_match.start()])
@@ -212,6 +230,7 @@ def extract_legal_numbers(text: str, start: int = 0, end: int | None = None) -> 
                 end=token_end,
                 group=group,
                 multiplier=multiplier,
+                compound_unit=compound_unit,
                 is_marking_code=is_marking_code,
                 in_measurement_vach_context=in_measurement_vach_context,
                 is_structured_label=_STRUCTURED_LABEL_PREFIX.search(prefix) is not None,
@@ -251,6 +270,7 @@ def extract_legal_numbers(text: str, start: int = 0, end: int | None = None) -> 
                     group=candidate.group,
                     start=part_start,
                     end=part_end,
+                    compound_unit=candidate.compound_unit,
                 )
             )
     return numbers
@@ -331,7 +351,9 @@ def _sentence_index(sentences: Sequence[tuple[int, int]], position: int) -> int:
 
 def _matches(answer: LegalNumber, chunk_numbers: Sequence[LegalNumber]) -> bool:
     return any(
-        candidate.group == answer.group and math.isclose(candidate.value, answer.value, rel_tol=1e-9, abs_tol=1e-9)
+        candidate.group == answer.group
+        and candidate.compound_unit == answer.compound_unit
+        and math.isclose(candidate.value, answer.value, rel_tol=1e-9, abs_tol=1e-9)
         for candidate in chunk_numbers
     )
 
@@ -369,7 +391,7 @@ def _check_line(
         return sentence_base + len(sentences)
 
     last_cite_end = citations[-1][2]
-    line_numbers = extract_legal_numbers(text, start, end)
+    line_numbers = _citation_numbers(text, start, end)
 
     if _is_single_sentence_starting_with_cite(text, start, end):
         covered_n = citations[0][0]
@@ -445,7 +467,7 @@ def check_citations(
             cited_numbers.append(n)
 
     numbers_by_chunk: dict[int, list[LegalNumber]] = {
-        n: extract_legal_numbers(chunk.check_text) for n, chunk in enumerate(chunks, start=1)
+        n: _citation_numbers(chunk.check_text) for n, chunk in enumerate(chunks, start=1)
     }
 
     hard: list[CheckErrorData] = []

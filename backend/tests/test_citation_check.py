@@ -257,6 +257,28 @@ def test_attached_length_units_are_checked_and_avoid_non_length_collisions() -> 
     ]
 
 
+@pytest.mark.parametrize(
+    ("quantity", "number", "length"),
+    [
+        ("30mm/s", "30", "mm"),
+        ("30mm / s", "30", "mm"),
+        ("15m/s", "15", "m"),
+        ("1.5m/s", "1.5", "m"),
+        ("1,5m\t/ s", "1,5", "m"),
+    ],
+)
+def test_compound_units_do_not_supply_lengths_or_formula_coefficients(
+    quantity: str, number: str, length: str
+) -> None:
+    assert extract_legal_numbers(quantity) == []
+    answer = f"Kết luận: {quantity} [1]."
+    for source in (number, f"{number} {length}", f"{number} {length}/phút", f"99 {length}/s"):
+        result = check_citations(answer, [chunk(1, source)])
+        assert result.status == "answer_warning"
+        assert [(e.kind, e.text) for e in result.soft_errors] == [("con_so_khong_khop", number)]
+    assert check_citations(answer, [chunk(1, f"{number} {length} / s")]).status == "answer"
+
+
 def test_decimal_zero_prefix_and_formula_coefficients() -> None:
     formula_line = "hoặc L = 0.625V.W (khi V > 60 km/h) (2)"
     parsed = extract_legal_numbers(formula_line)
