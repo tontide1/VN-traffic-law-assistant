@@ -12,7 +12,11 @@ from fastapi.testclient import TestClient
 
 from traffic_law_chatbot.api import create_app
 from traffic_law_chatbot.config import Settings
-from traffic_law_chatbot.corpus.integrity import CorpusDataset, CorpusVersionMismatchError, load_dataset
+from traffic_law_chatbot.corpus.integrity import (
+    CorpusDataset,
+    CorpusVersionMismatchError,
+    load_dataset,
+)
 from traffic_law_chatbot.corpus.loader import load_corpus
 from traffic_law_chatbot.db.pool import create_pool
 from traffic_law_chatbot.retrieval.search import verify_corpus_meta
@@ -128,25 +132,24 @@ def test_existing_deduction_stays_unique_when_ranked_before_fine(loaded_corpus: 
     asyncio.run(check())
 
 
-def test_corpus_meta_guard_allows_empty_table_but_rejects_mismatch(loaded_corpus: str, corpus_dir: Path) -> None:
+def test_app_fails_fast_when_corpus_meta_is_missing(loaded_corpus: str, corpus_dir: Path) -> None:
+    with psycopg.connect(loaded_corpus) as conn:
+        conn.execute("DELETE FROM corpus_meta")
+    try:
+        app = create_app(settings=Settings(database_url=loaded_corpus, corpus_dir=corpus_dir))
+        with pytest.raises(CorpusVersionMismatchError, match="corpus_meta rỗng"), TestClient(app):
+            pass
+    finally:
+        assert load_corpus(loaded_corpus, corpus_dir).status == "loaded"
+
+
+def test_corpus_v2_rejects_mismatched_corpus_v3_mount(loaded_corpus: str, corpus_v3_dir: Path) -> None:
     async def check() -> None:
-        pool = create_pool(loaded_corpus)
-        await pool.open()
-        try:
-            await verify_corpus_meta(pool, corpus_dir)
-            async with pool.connection() as conn:
-                await conn.execute("UPDATE corpus_meta SET dataset_version = '1.9'")
-            with pytest.raises(CorpusVersionMismatchError):
-                await verify_corpus_meta(pool, corpus_dir)
-            async with pool.connection() as conn:
-                await conn.execute("DELETE FROM corpus_meta")
-            # Fixture test nhỏ không có `corpus_meta` vẫn khởi động được.
-            await verify_corpus_meta(pool, corpus_dir)
-        finally:
-            await pool.close()
+        async with create_pool(loaded_corpus) as pool:
+            with pytest.raises(CorpusVersionMismatchError, match="corpus_meta"):
+                await verify_corpus_meta(pool, corpus_v3_dir)
 
     asyncio.run(check())
-    assert load_corpus(loaded_corpus, corpus_dir).status == "loaded"
 
 
 def test_app_fails_fast_when_corpus_meta_differs(loaded_corpus: str, dataset: CorpusDataset) -> None:

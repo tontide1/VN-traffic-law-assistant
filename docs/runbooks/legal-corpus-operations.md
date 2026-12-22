@@ -48,6 +48,153 @@ soát lại ba vị trí trên trước khi phát hành.
   - **Sau mốc đóng băng `06/10/2026`:** rà soát định kỳ hiệu lực các văn bản nguồn (mục backlog
     trong `ROADMAP.md`) tối thiểu mỗi quý hoặc khi có văn bản mới.
 
+### 3.1. Tạo sổ theo kỳ
+
+Từ `backend/`, chạy `uv run python -m traffic_law_chatbot.corpus.offline review ../.scratch/legal-review`.
+Công cụ kiểm tra corpus trước khi tạo hai sổ CSV cho ngày hiện tại ở `Asia/Ho_Chi_Minh`:
+
+- `weekly-YYYY-MM-DD.csv`: lấy ngày thứ Hai làm tên kỳ, hạn Chủ nhật, 28 văn bản `index=true`.
+- `monthly-YYYY-MM.csv`: hạn cuối tháng, đủ 50 văn bản, kể cả bản chỉ có metadata. Đối chiếu thêm
+  `provenance/sources.md` và `provenance/effectivity_future.toml`; cuối quý rà thêm khoảng trống độ phủ.
+
+Chạy lại không ghi đè sổ đã có. Dùng `--date 2026-10-07` để tạo kỳ cũ, không dùng ngày kỳ
+thay cho ngày truy cập nguồn. Khi vận hành, lưu ở thư mục bền vững có phân quyền và sao lưu,
+không dùng `.scratch/` làm kho biên bản chính thức. Ví dụ cron chạy hằng ngày để không bỏ lỡ
+đầu tuần hoặc đầu tháng (thay đường dẫn, bảo đảm `uv` có trong PATH; chưa cài tự động):
+
+```cron
+0 8 * * * cd /path/to/repo/backend && uv run python -m traffic_law_chatbot.corpus.offline review /path/to/registers
+```
+
+`issued`, `effective`, `snapshot_status` là dữ liệu tại mốc `frozen_on`, **không phải kết quả tra cứu**.
+Người phụ trách điền `reviewer`, `source_url`, `checked_on`, `observed_status`, bằng chứng `evidence`,
+văn bản liên quan, ngày thay đổi và hướng xử lý. Nếu chưa xác minh được, ghi rõ và để trống phê duyệt.
+Người duyệt ghi `approved_by`, `approved_on` sau đối chiếu. Lọc các dòng quá `due` chưa duyệt để
+đôn đốc; xử lý dấu hiệu khẩn theo mục 4. Không có crawler, gửi thông báo hay cập nhật kho tự động.
+
+### 3.2. Kiểm duyệt bản cắt QCVN 41
+
+Từ `backend/`, chạy `uv run python -m traffic_law_chatbot.corpus.offline qcvn ../.scratch/qcvn41-review`
+với thư mục đầu ra mới. Đọc `report.json` trước khi duyệt `qcvn41.jsonl`. Không nạp bản nháp vào
+chỉ mục v1. Các ranh giới Công báo và bảng chỉ áp dụng cho manifest đã ghim.
+
+- Đối chiếu `doc_id`, `start`–`end` (`order` gồm cả hai đầu) với `data/provisions.jsonl` và
+  `source_pdf` trong kho. `text` giữ nguyên dòng nguồn, nối bằng xuống dòng, tối đa 1.600 ký tự.
+  Bỏ ba dòng “Xem tiếp Công báo” trong 3.421 dòng `annex`; giữ 878 dòng `preamble` tiếp trang.
+- Đọc các đoạn cùng `item_start` theo thứ tự để xem trọn mục, kể cả ngoại lệ. `section`, `heading`,
+  `sign_codes` và `marking_codes` là ngữ cảnh suy ra cho **cả mục**, không phải trích dẫn đã duyệt.
+  Ví dụ B.7, B.7a và B.7b độc lập, nhưng D.1a dùng chung cho R.301a–h. Giữ cả cách viết `9.5.e`.
+- `review_flags` có thể trùng nhau: `front_matter` (bìa, mục lục), `preamble` (tiếp trang),
+  `table` (mất cấu trúc cột), `visual` (tham chiếu hình hoặc dãy số), `encoding` (lỗi font, có thể
+  ảnh hưởng dấu so sánh). `figure_refs` không chứa ảnh. Không suy ra thông số từ dãy số rời hoặc
+  tự sửa ký tự. Không có cờ cũng không có nghĩa là đã được phê duyệt.
+
+**Đối chiếu bản `af5044ed1c11`** bằng `pdftotext -layout` trên từng phần, bỏ dòng đầu trang
+chứa `CÔNG BÁO/Số` và khoảng trắng khi so khớp. Tìm thấy đủ 376 tiêu đề không rỗng; 7 dòng
+không khớp liên tục trong lớp chữ PDF (`334`, `2964–2965`, `3165`, `3228`, `3239`, `3300`)
+đều thuộc bảng hoặc hình. Kiểm tra ảnh trang PDF xác nhận Bảng 3 (phần 1, trang 18) có nhãn
+ở nhiều cột; Hình G.41 (phần 3, trang 9) có chú thích bị lỗi font khi trích; G.73–74 (phần 3,
+trang 27–28) có số đo gắn với từng mũi tên. Không thể dùng thứ tự dòng làm thứ tự cột hoặc
+suy ra kích thước. Đây là kiểm tra kỹ thuật, không chứng nhận nội dung.
+
+#### Bản đọc và bảng đối chiếu
+
+Cả chunk lẫn bảng đều có `review_status=pending`. Công cụ không cập nhật chỉ mục, không tạo
+bản đã phê duyệt. Khi duyệt, dùng `order` và trang PDF (đếm từ 1, khác số in trên Công báo):
+
+- **Font:** 15 chunk có thêm `review_text` và `corrections`. Đối chiếu 6 dòng thay ký tự
+  (`>`, `≤`, `≥`, `Ø`) và 11 dòng bỏ nhãn hình lỗi trùng với chữ đúng bên cạnh
+  (`replacement=null`). Cờ `encoding` vẫn mô tả nguyên văn. Không dùng bản đọc để suy ra
+  công thức (1) tại dòng 2881–2883: tử và mẫu bị tách, phải xem phần 2 trang 93.
+- **Bảng:** tra `table_ids` trong `tables.json`, không đọc dãy số rời như hàng/cột.
+  15 nhóm bảng trong phần chữ liên quan 17 chunk, cộng hai bảng nháp N và O từ ảnh.
+  Mỗi hàng theo thứ tự `columns`; đọc cả `note` nếu có. Bảng 2 có ô cuối “1” dính với
+  ghi chú tại dòng 297; `(**)` không phải hệ số. Bảng 3 chỉ ghi vị trí và nhãn biểu tượng.
+  Với `visual_only`, luôn xem trang gốc. Bảng O tổng hợp 12 mẫu, không thay bản vẽ.
+  Không tự đồng nhất các chỗ khác nhau trong nguồn, ví dụ IE.472 ở Bảng 5 và mục 46.8,
+  hoặc “Chơn Thành” và “Nhơn Thành” trong cùng hàng CT.15 của N.
+
+#### Tra cứu phụ lục dạng ảnh
+
+`missing_annex_text` chỉ phần thiếu **trong provisions**. `annex_sections` định vị 190 trang
+theo mục; nhãn tra cứu không phải nguyên văn. Hai khoảng ghi cùng mã là các phần tiếp nối.
+
+| Phụ lục | Phần và trang PDF | Mức đã khôi phục |
+|---|---|---|
+| M | 3: 44–94; 4: 1–74 | 16 bảng `z(mm)` và 346 mục hình `visual_only` trong `annex_m.json`; M.2 tiếp ở W.247 phần 4 |
+| N | 4: 75–76 | Bảng nháp CT.01–CT.22, có ghi chú |
+| O | 4: 77–80 | Mẫu cao tốc, quốc lộ, đường tỉnh, đường huyện; cần xem hình |
+| P | 4: 81–94; 5: 1–45 | 68 mục trong `annex_p.json` (66 bảng thông số + 2 bản vẽ `visual_only`; 185 hàng gồm 3 hàng tóm tắt bản vẽ), P.7 nối từ phần 4 sang phần 5 |
+
+Phần 5 **ngoài** `corpus_v2`. Trên [trang Công báo phần 5 của Thông tư 51/2024/TT-BGTVT](https://congbao.chinhphu.vn/van-ban/thong-tu-so-51-2024-tt-bgtvt-43387/53161.htm),
+chọn PDF số **1367 + 1368** ngày 19/12/2024 (tệp 45 trang, đối chiếu ngày 21/12/2026).
+Lưu riêng và chạy từ `backend/`:
+
+```bash
+uv run python -m traffic_law_chatbot.corpus.offline qcvn ../.scratch/qcvn41-source-review \
+  --part5 ../.scratch/qcvn-sources/p5.pdf
+```
+
+`--part5` chỉ kiểm SHA-256 với bản đã xem, không tải mạng hay nhập PDF. Sai băm thì dừng;
+nếu bỏ qua, `part5.verified=false` và `source_pdf=null` ở các mục phần 5. Băm khớp không
+chứng nhận nội dung. P đã có bảng nháp `pending` (`annex_p_tables=68` trong `report.json` đếm cả
+2 bản vẽ `visual_only`; cần người duyệt kiểm tra các sai lệch đã đánh dấu như `P.9.3`,
+`P.13.9`, `P.15.IE.463b`, `P.15.IE.463c`, `P.16.IE.464a`, `P.24.IE.472d`); M có 16 bảng
+`z(mm)` và 346 mục hình `visual_only` trong `annex_m.json` (giữ các điểm cần duyệt như
+`M.1.DP.127c`, `M.2.W.201c-phai`, `M.2.W.229`, `M.3.R.404e`, `M.3.R.404f`, `M.4.419b`,
+`M.4.z.i440`, `M.5.SH.3a`–`c`; không đo pixel hay suy kích thước từ bản vẽ lưới). Công thức (1) dòng `2881–2883`
+đối chiếu ảnh phần 2 trang 93 là $L = V^2 W / 155$ khi $V \le 60$ km/h (và công thức (2)
+$L = 0.625 V \cdot W$ khi $V > 60$ km/h).
+
+#### Đối chiếu số bảng với số đoạn trích đã phát hành
+
+Trong [corpus 3.0 đã duyệt](../approvals/qcvn41/stage-d-signoff.md), đếm bảng theo
+`provision_id` và đoạn trích theo `chunk_id` trong `data/chunks.jsonl`:
+
+- Trong 15 bảng phần chữ, Bảng 3 chỉ ghi nhãn biểu tượng. Còn **97 bảng cấu trúc**:
+  14 bảng phần chữ + Bảng N + 66 bảng P + 16 bảng M.
+- Khi vượt ngưỡng mềm 512 token, bảng được tách theo hàng, giữ nguyên `provision_id`.
+  Có 89 bảng nguyên, 4 bảng tách đôi, 2 bảng tách 5 và 2 bảng tách 6. Tổng cộng
+  **119 đoạn** `qcvn_table` (89 + 4 × 2 + 2 × 5 + 2 × 6), tăng 22 đoạn, không thêm bảng.
+- Bảng 3, Bảng O, 2 bản vẽ P và 346 hình biển M thuộc **350 mục** `qcvn_visual`,
+  không cộng vào số bảng cấu trúc. Cờ `visual_only` nằm trong gói dữ liệu; xem trang
+  Công báo gốc, không suy kích thước từ nhãn.
+
+#### Đo token trước khi chấp nhận bản cắt
+
+Trần ký tự không thay cho trần token. Từ `embedding-service/`, dùng `tokenizer.json` ONNX đã ghim,
+không cần khởi động model hay gọi mạng. Đo cả `text` nguyên văn và phương án thêm ngữ cảnh cho
+đoạn tiếp nối. Xem lại các mục vượt trần mềm 512, dừng nếu vượt 768 (`corpus_v2/SCHEMA.md` §4).
+
+```bash
+uv run python - /path/to/onnx/tokenizer.json ../.scratch/qcvn41-review/qcvn41.jsonl <<'PY'
+import json, sys
+from pathlib import Path
+from embedding_service.encoder import build_tokenizer
+from embedding_service.model_store import PINNED_SHA256, sha256_file
+
+path = Path(sys.argv[1])
+if sha256_file(path) != PINNED_SHA256['tokenizer.json']:
+    raise SystemExit('Sai tokenizer')
+tokenizer = build_tokenizer(path)
+for context in (False, True):
+    counts = {}
+    with Path(sys.argv[2]).open(encoding='utf-8') as file:
+        for row in map(json.loads, file):
+            header = [row['standard'], row['section']]
+            if row['start'] != row['item_start']:
+                header.append(row['heading'])
+            text = row.get('review_text', row['text'])  # Dùng row['text'] để đo nguyên văn.
+            if context:
+                text = '\n'.join([*header, text])
+            counts[row['start']] = len(tokenizer.encode_batch([text])[0].ids)
+    print('context:', context, 'chunks:', len(counts), 'max:', max(counts.values()),
+          'over 512:', [k for k, v in counts.items() if v > 512])
+    if max(counts.values()) > 768:
+        raise SystemExit('Vượt trần token')
+PY
+```
+
 ## 4. Sự kiện kích hoạt khẩn
 
 Kích hoạt kiểm tra và xử lý ngay trong ngày làm việc (hoặc ngay lập tức nếu đang có sự cố
@@ -96,10 +243,17 @@ Mọi thay đổi phải cập nhật đồng bộ `documents`, `provisions`, `c
 
 Bản đối chiếu ở mục 5 phải được tối thiểu hai vai trò xác nhận: người chịu trách nhiệm nội
 dung pháp lý ký duyệt nội dung, kiểm duyệt kỹ thuật xác nhận kiểm chứng; người phê duyệt phát
-hành ghi quyết định công bố. Biên bản (ngoài git hoặc trong hệ thống ticket nội bộ) ghi:
+hành ghi quyết định công bố. Biên bản ghi:
 phạm vi thay đổi, URL/ngày nguồn, người duyệt, ngày duyệt, phiên bản corpus cũ/mới và phương
 án rollback. Không đưa ra cam kết pháp lý mới hoặc tuyên bố “đã được luật sư xác nhận” nếu
 chưa có văn bản được duyệt; giữ nguyên lời miễn trừ hiện tại trên giao diện.
+
+Lưu biên bản trong `docs/approvals/` của repo riêng tư, kho ngoài Git có phân quyền và sao lưu
+hoặc hệ thống ticket nội bộ. Khi lưu trong Git, chỉ đưa vào thông tin cần thiết để xác định
+người duyệt, quyết định, bằng chứng, URL và mã băm. Không commit bí mật, dữ liệu cá nhân
+không cần thiết hoặc tệp corpus nặng. Giữ nguyên bản đã duyệt; ghi đính chính, bằng chứng mới
+và thay đổi quyết định bằng phụ lục riêng. Kiểm tra lại quyền truy cập trước khi công khai repo.
+Xem [hồ sơ QCVN 41](../approvals/qcvn41/README.md).
 
 ## 7. Tạo phiên bản corpus mới
 

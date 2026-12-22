@@ -1,4 +1,4 @@
-"""Kiểm toàn vẹn bộ dữ liệu `corpus_v2` trước khi nạp (P2-01, P2-04).
+"""Kiểm toàn vẹn bộ dữ liệu `corpus_v2` / `corpus_v3` trước khi nạp (P2-01, P2-04, ADR-0014).
 
 Mọi sai lệch số đếm, băm hay thứ tự vector đều phải làm bộ nạp dừng lại: corpus là dữ liệu
 đóng băng, nạp im lặng một bộ dữ liệu khác sẽ làm sai mọi trích dẫn phía sau.
@@ -9,19 +9,21 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import re
 from collections import Counter
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from traffic_law_chatbot.corpus.npy import NpyArray, read_npy
 
-EXPECTED_DATASET_VERSION = "2.0"
+SUPPORTED_DATASET_VERSIONS = frozenset({"2.0", "3.0"})
 EMBEDDING_DIM = 1024
 EMBEDDING_DTYPE = "<f4"
 MIN_L2_NORM = 0.999
 MAX_L2_NORM = 1.001
 
-# 3 bản sửa lỗi HTML của 168/2024/NĐ-CP phải có mặt trong `provisions.jsonl` (ADR-0002).
+# 3 bản sửa lỗi HTML của 168/2024/NĐ-CP phải có mặt trong `provisions.jsonl` (ADR-0002 / ADR-0014).
 ERRATA_PROVISION_IDS = (
     "168/2024/NĐ-CP:Điều16.Khoản2.Điểmd",
     "168/2024/NĐ-CP:Điều40.Khoản3.Điểmd",
@@ -31,9 +33,35 @@ ERRATA_PROVISION_IDS = (
 EXPECTED_REPEALED_PAYLOAD_CHUNKS = 9
 EXPECTED_REPEALED_PAYLOAD_IDS = 12
 
+# Bất biến phát hành corpus_v3 (ADR-0014).
+QCVN_DOC_ID = "51/2024/TT-BGTVT"
+QCVN_PART5_REL_PATH = "sources/51-2024-TT-BGTVT.congbao-p5.pdf"
+QCVN_PART5_SHA256 = "dbcbc88a366ca522ddd40b414df1adf191cfb047407275344e03a780177a1c8e"
+BASE_CORPUS_MANIFEST_SHA256 = "af5044ed1c11a0e125d26995b02b7bcf7eee8020d699b557cb054c4eaf54bc39"
+QCVN_SOFT_TOKEN_LIMIT = 512
+QCVN_HARD_TOKEN_LIMIT = 768
+# 471 mục text QCVN 41 sau lọc; riêng Phụ lục K tách các phần `~1..~N` (tối thiểu 2 phần).
+EXPECTED_V3_QCVN_TEXT_ITEMS = 471
+QCVN_SPLIT_PROVISION_IDS = (
+    f"{QCVN_DOC_ID}:QCVN41:3760",
+    f"{QCVN_DOC_ID}:QCVN41:4050",
+)
+# Bảng 3 (1) + Bảng O (1) + 2 bản vẽ Phụ lục P + 346 hình biển Phụ lục M = 350 mục visual_only.
+EXPECTED_V3_VISUAL_ONLY_ITEMS = 350
+# SHA-256 của các provision_id visual_only đã duyệt, sắp xếp tăng dần, nối bằng "\n" (UTF-8).
+EXPECTED_V3_VISUAL_ONLY_IDS_SHA256 = "47e6476a66baa0d6721b03e74e4ea4a24c33be55397d6ea002dec99aa323c630"
+# Khóa cả nội dung truy hồi của 350 mục, theo định dạng _visual_content_digest.
+EXPECTED_V3_VISUAL_ONLY_CONTENT_SHA256 = "f84d5cae6181d49994771b61100ac7facefba873a0ce1b70bbe1cc24e0f85c3f"
+QCVN_PRIVATE_GLYPH_RE = re.compile(r"[\ue000-\uf8ff\ufffd§¬Þ¹]")
+_QCVN_UNIT_NULL_IDS = (
+    "51/2024/TT-BGTVT:QCVN41:P.3.phan-lan-toc-do",
+    "51/2024/TT-BGTVT:QCVN41:P.4.IE.453c",
+    "51/2024/TT-BGTVT:QCVN41:P.24.IE.472d",
+)
+
 
 class CorpusIntegrityError(RuntimeError):
-    """`corpus_v2` không khớp `MANIFEST.sha256`/`dataset.json` hoặc sai bất biến đã kiểm chứng."""
+    """`corpus_v2` hoặc `corpus_v3` không khớp `MANIFEST.sha256`/`dataset.json` hoặc sai bất biến đã kiểm chứng."""
 
 
 class CorpusVersionMismatchError(RuntimeError):
@@ -77,12 +105,9 @@ def _read_jsonl(path: Path) -> tuple[dict, ...]:
     return tuple(rows)
 
 
-def _sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
+def sha256_file(path: Path) -> str:
     with path.open("rb") as handle:
-        for block in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
+        return hashlib.file_digest(handle, "sha256").hexdigest()
 
 
 def verify_manifest(root: Path) -> str:
@@ -99,7 +124,7 @@ def verify_manifest(root: Path) -> str:
         target = root / relative
         if not target.is_file():
             raise CorpusIntegrityError(f"MANIFEST liệt kê tệp không tồn tại: {relative}")
-        actual = _sha256_file(target)
+        actual = sha256_file(target)
         if actual != expected:
             raise CorpusIntegrityError(f"SHA-256 lệch cho {relative}: {actual} != {expected}")
         entries += 1
@@ -188,16 +213,155 @@ def _verify_repealed_payload(chunks, provisions) -> None:
         )
 
 
+def _visual_content_digest(chunks: Iterable[dict]) -> str:
+    payload = json.dumps(
+        [[c["provision_id"], c["text"], c["footnotes"]] for c in sorted(chunks, key=lambda c: c["provision_id"])],
+        sort_keys=True,
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def _verify_v3_qcvn41(
+    dataset: dict, root: Path, documents: Sequence[dict], chunks: Sequence[dict]
+) -> None:
+    """Kiểm bất biến bắt buộc của `corpus_v3` mở rộng phụ lục QCVN 41:2024/BGTVT (ADR-0014)."""
+    meta = dataset.get("qcvn41")
+    if not isinstance(meta, dict):
+        raise CorpusIntegrityError("dataset.json v3.0 thiếu mục 'qcvn41'")
+    if meta.get("doc_id") != QCVN_DOC_ID:
+        raise CorpusIntegrityError(f"dataset.json qcvn41.doc_id={meta.get('doc_id')!r}, cần {QCVN_DOC_ID!r}")
+
+    doc_51 = next((d for d in documents if d["doc_id"] == QCVN_DOC_ID), None)
+    if doc_51 is None:
+        raise CorpusIntegrityError(f"thiếu văn bản {QCVN_DOC_ID} trong documents.jsonl")
+    if QCVN_PART5_REL_PATH not in doc_51.get("sources", []):
+        raise CorpusIntegrityError(f"documents.jsonl ({QCVN_DOC_ID}) thiếu nguồn {QCVN_PART5_REL_PATH}")
+    part5_path = root / QCVN_PART5_REL_PATH
+    if not part5_path.is_file():
+        raise CorpusIntegrityError(f"thiếu tệp nguồn Công báo phần 5: {QCVN_PART5_REL_PATH}")
+    if sha256_file(part5_path) != QCVN_PART5_SHA256:
+        raise CorpusIntegrityError(f"SHA-256 của {QCVN_PART5_REL_PATH} không khớp bản đã duyệt")
+
+    for field, expected in (
+        ("part5_source", QCVN_PART5_REL_PATH),
+        ("part5_sha256", QCVN_PART5_SHA256),
+        ("base_corpus_manifest_sha256", BASE_CORPUS_MANIFEST_SHA256),
+    ):
+        if meta.get(field) != expected:
+            raise CorpusIntegrityError(f"dataset.json qcvn41.{field}={meta.get(field)!r}, cần {expected!r}")
+
+    qcvn_chunks = [c for c in chunks if c["doc_id"] == QCVN_DOC_ID and str(c["kind"]).startswith("qcvn_")]
+    if not qcvn_chunks:
+        raise CorpusIntegrityError("corpus_v3 không có đoạn trích QCVN 41 mới")
+    unexpected_kinds = sorted({str(c["kind"]) for c in qcvn_chunks} - {"qcvn_text", "qcvn_table", "qcvn_visual"})
+    if unexpected_kinds:
+        raise CorpusIntegrityError(f"corpus_v3 có kind QCVN 41 không hỗ trợ: {unexpected_kinds}")
+
+    text_count = sum(1 for c in qcvn_chunks if c["kind"] == "qcvn_text")
+    table_count = sum(1 for c in qcvn_chunks if c["kind"] == "qcvn_table")
+    visual_count = sum(1 for c in qcvn_chunks if c["kind"] == "qcvn_visual")
+    if (
+        meta.get("chunks_total") != len(qcvn_chunks)
+        or meta.get("chunks_text") != text_count
+        or meta.get("chunks_table") != table_count
+        or meta.get("chunks_visual_only") != visual_count
+    ):
+        raise CorpusIntegrityError(
+            f"dataset.json qcvn41 counts lệch: khai báo={meta}, "
+            f"thực tế=({len(qcvn_chunks)}, {text_count}, {table_count}, {visual_count})"
+        )
+    measured_max_tokens = max(c["n_tokens"] for c in qcvn_chunks)
+    if meta.get("max_tokens") != measured_max_tokens:
+        raise CorpusIntegrityError(
+            f"dataset.json qcvn41.max_tokens={meta.get('max_tokens')!r} nhưng thực tế là {measured_max_tokens}"
+        )
+
+    by_id: dict[str, dict] = {}
+    for chunk in qcvn_chunks:
+        cid = chunk["chunk_id"]
+        if cid in by_id:
+            raise CorpusIntegrityError(f"chunk_id QCVN 41 trùng: {cid}")
+        by_id[cid] = chunk
+        if not isinstance(chunk.get("visual_only"), bool):
+            raise CorpusIntegrityError(f"cờ visual_only phải là bool tại {cid}")
+        is_visual = chunk["visual_only"]
+        if (chunk["kind"] == "qcvn_visual") != is_visual:
+            raise CorpusIntegrityError(f"cờ visual_only không khớp kind tại {cid}")
+        if chunk["text"] != f"{chunk['header']}\n{chunk['body']}":
+            raise CorpusIntegrityError(f"{cid} có text lệch header/body")
+        n_tokens = chunk["n_tokens"]
+        if not (0 < n_tokens <= QCVN_HARD_TOKEN_LIMIT):
+            raise CorpusIntegrityError(f"{cid} có n_tokens={n_tokens} ngoài giới hạn (1..{QCVN_HARD_TOKEN_LIMIT})")
+        if QCVN_PRIVATE_GLYPH_RE.search(chunk["text"]):
+            raise CorpusIntegrityError(f"{cid} còn ký tự lỗi font (encoding)")
+
+    text_chunks = [c for c in qcvn_chunks if c["kind"] == "qcvn_text"]
+    text_items = {c["provision_id"] for c in text_chunks}
+    if len(text_items) != EXPECTED_V3_QCVN_TEXT_ITEMS:
+        raise CorpusIntegrityError(f"số mục text QCVN 41 là {len(text_items)}, cần {EXPECTED_V3_QCVN_TEXT_ITEMS}")
+    split_ids = set(QCVN_SPLIT_PROVISION_IDS)
+    unexpected_splits = {c["provision_id"] for c in text_chunks if c["part"] == "split"} - split_ids
+    if unexpected_splits:
+        raise CorpusIntegrityError(f"tách chunk text ngoài Phụ lục K đã duyệt: {sorted(unexpected_splits)}")
+    for provision_id in QCVN_SPLIT_PROVISION_IDS:
+        parts = [c for c in text_chunks if c["provision_id"] == provision_id]
+        if len(parts) < 2:
+            raise CorpusIntegrityError(f"mục Phụ lục K {provision_id} phải được tách thành ít nhất 2 phần")
+        expected_ids = [f"{provision_id}~{index}" for index in range(1, len(parts) + 1)]
+        actual_ids = [c["chunk_id"] for c in parts]
+        if actual_ids != expected_ids:
+            raise CorpusIntegrityError(f"chunk_id các phần {provision_id} phải tuần tự ~1..~{len(parts)}: {actual_ids}")
+        if any(c["part"] != "split" or c["n_tokens"] > QCVN_SOFT_TOKEN_LIMIT for c in parts):
+            raise CorpusIntegrityError(
+                f"các phần {provision_id} phải có part='split' và ≤ {QCVN_SOFT_TOKEN_LIMIT} token"
+            )
+
+    visual_chunks = [c for c in qcvn_chunks if c["kind"] == "qcvn_visual"]
+    visual_items = sorted({c["provision_id"] for c in visual_chunks})
+    if len(visual_items) != EXPECTED_V3_VISUAL_ONLY_ITEMS:
+        raise CorpusIntegrityError(
+            f"số mục visual_only QCVN 41 là {len(visual_items)}, cần {EXPECTED_V3_VISUAL_ONLY_ITEMS}"
+        )
+    visual_ids_digest = hashlib.sha256("\n".join(visual_items).encode("utf-8")).hexdigest()
+    if visual_ids_digest != EXPECTED_V3_VISUAL_ONLY_IDS_SHA256:
+        raise CorpusIntegrityError(
+            f"tập ID visual_only lệch bản đã duyệt: {visual_ids_digest} != {EXPECTED_V3_VISUAL_ONLY_IDS_SHA256}"
+        )
+    if len(visual_chunks) != len(visual_items):
+        raise CorpusIntegrityError(
+            f"mỗi mục visual_only phải có đúng 1 chunk: {len(visual_chunks)} chunk cho {len(visual_items)} mục"
+        )
+    visual_content_digest = _visual_content_digest(visual_chunks)
+    if visual_content_digest != EXPECTED_V3_VISUAL_ONLY_CONTENT_SHA256:
+        raise CorpusIntegrityError(
+            "băm nội dung visual_only lệch bản đã duyệt: "
+            f"{visual_content_digest} != {EXPECTED_V3_VISUAL_ONLY_CONTENT_SHA256}"
+        )
+
+    formula_chunk = by_id.get(f"{QCVN_DOC_ID}:QCVN41:2866")
+    if formula_chunk is None or "L = V²W / 155" not in formula_chunk["text"]:
+        raise CorpusIntegrityError("thiếu công thức (1) 'L = V²W / 155' đã phê duyệt tại QCVN41:2866")
+
+    for unit_null_id in _QCVN_UNIT_NULL_IDS:
+        item = by_id.get(unit_null_id)
+        if item is None:
+            raise CorpusIntegrityError(f"thiếu mục Phụ lục P bắt buộc: {unit_null_id}")
+        if "Đơn vị theo nguồn: cm" in item["text"] or "Đơn vị theo nguồn: mm" in item["text"]:
+            raise CorpusIntegrityError(f"không được tự điền đơn vị cho mục unit=null: {unit_null_id}")
+
+
 def load_dataset(root: Path) -> CorpusDataset:
-    """Nạp và kiểm tra toàn bộ `corpus_v2`; ném `CorpusIntegrityError` nếu lệch bất kỳ bất biến nào."""
+    """Nạp và kiểm tra toàn bộ `corpus_v2`/`corpus_v3`; ném `CorpusIntegrityError` nếu lệch bất biến."""
     root = Path(root)
     if not (root / "dataset.json").is_file():
         raise CorpusIntegrityError(f"không tìm thấy corpus tại {root}")
     dataset = json.loads((root / "dataset.json").read_text(encoding="utf-8"))
-    if dataset.get("version") != EXPECTED_DATASET_VERSION:
-        raise CorpusIntegrityError(
-            f"dataset.json version={dataset.get('version')!r}, cần {EXPECTED_DATASET_VERSION!r}"
-        )
+    version = dataset.get("version")
+    if version not in SUPPORTED_DATASET_VERSIONS:
+        supported = ", ".join(sorted(SUPPORTED_DATASET_VERSIONS))
+        raise CorpusIntegrityError(f"dataset.json version={version!r}, chỉ hỗ trợ: {supported}")
     manifest_sha256 = verify_manifest(root)
     documents = _read_jsonl(root / "data" / "documents.jsonl")
     provisions = _read_jsonl(root / "data" / "provisions.jsonl")
@@ -208,6 +372,8 @@ def load_dataset(root: Path) -> CorpusDataset:
     _verify_embeddings(dataset, chunks, embeddings, root / "embeddings" / "chunks.jsonl")
     _verify_errata(provisions)
     _verify_repealed_payload(chunks, provisions)
+    if version == "3.0":
+        _verify_v3_qcvn41(dataset, root, documents, chunks)
     return CorpusDataset(
         root=root,
         dataset=dataset,
@@ -221,7 +387,7 @@ def load_dataset(root: Path) -> CorpusDataset:
 
 
 def manifest_file_sha256(path: Path) -> str:
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    return sha256_file(Path(path))
 
 
 def dataset_version_of(root: Path) -> str:

@@ -21,7 +21,7 @@ Ranh giới giữa hai làn là việc ghi và đọc chỉ mục: làn ngoại 
 
 ## 2. Làn ngoại tuyến
 
-> **Triển khai hiện tại ([ADR-0002](docs/adr/0002-consume-prebuilt-corpus-v2.md))**: Bản v1 tiêu thụ trực tiếp các sản phẩm đã dựng và kiểm chứng errata trong `corpus_v2/data/*.jsonl`, `corpus_v2/embeddings/*` và `corpus_v2/provenance/*.toml` (kiểm toàn vẹn `MANIFEST.sha256` và đóng dấu phiên bản dữ liệu đồng bộ giữa chỉ mục từ khoá và vector), hoãn xây lại bộ parse HTML/PDF thô từ `sources/`.
+> **Triển khai hiện tại ([ADR-0014](docs/adr/0014-corpus-v3-qcvn41-annex-contract.md) kế thừa [ADR-0002](docs/adr/0002-consume-prebuilt-corpus-v2.md))**: Bản v1 hiện tiêu thụ trực tiếp các sản phẩm đóng băng đã dựng và kiểm chứng errata trong `corpus_v2/data/*.jsonl`, `corpus_v2/embeddings/*` và `corpus_v2/provenance/*.toml` (kiểm toàn vẹn `MANIFEST.sha256` và đóng dấu phiên bản dữ liệu đồng bộ giữa chỉ mục từ khoá và vector), hoãn xây lại bộ parse HTML/PDF thô từ `sources/`; hợp đồng phát hành `corpus_v3` mở rộng phụ lục QCVN 41 (`p5.pdf`, bảng thông số có cấu trúc và cờ `visual_only`) được khoá tại `ADR-0014`.
 
 ### 2.1. Chuẩn hoá và phân rã cây
 
@@ -97,7 +97,7 @@ Bộ sinh nhận đúng số đoạn trích bằng chứng đã chốt, kèm rub
 
 ### 4.6. Kiểm trích dẫn
 
-Câu trả lời nháp được đối chiếu **tất định** (deterministic) với chỉ mục, không dùng một mô hình thứ hai để phán đoán ([ADR-0003](docs/adr/0003-tiered-citation-check-policy.md)):
+Câu trả lời nháp được đối chiếu **tất định** (deterministic) với chỉ mục, không dùng một mô hình thứ hai để phán đoán ([ADR-0013](docs/adr/0013-citation-check-length-units-and-formulas.md), kế thừa [ADR-0003](docs/adr/0003-tiered-citation-check-policy.md)):
 
 - Mỗi câu khẳng định pháp lý phải có chỉ số trích dẫn `[n]` hợp lệ, trỏ đúng đoạn trích có trong ngữ cảnh (không bịa chỉ số, không trích điều khoản đã bãi bỏ ngoài tra cứu lịch sử).
 - Số tiền và con số pháp lý phải khớp điều khoản được trích (có chuẩn hoá số học có kiểm soát như số 0 đứng đầu, dấu phân cách nghìn/thập phân và đơn vị tiền tệ tường minh).
@@ -144,7 +144,7 @@ Các ràng buộc dưới đây giữ cho hai làn khớp nhau; vi phạm một 
 - **Không trộn hai lần dựng chỉ mục**: mã phiên bản dữ liệu của chỉ mục từ khoá và chỉ mục vector phải trùng nhau.
 - **Kiểm trích dẫn không phụ thuộc mô hình**: cùng đầu vào luôn cho cùng kết luận.
 - **Trần bằng chứng là cứng**: bộ sinh không nhận quá số đoạn trích đã chốt, kể cả khi bước cấu trúc trả về nhiều ứng viên.
-- **Không bao giờ trả lời dựa trên trích dẫn bịa hoặc điều khoản đã bãi bỏ**: hết số lần sinh lại mà còn trích dẫn ngoài bằng chứng, câu khẳng định không căn cứ hoặc điều khoản bị bãi bỏ thì bắt buộc chặn (`refusal`); chỉ các sai lệch con số cục bộ còn sót mới được phép phát dưới dạng `answer_warning` kèm đánh dấu vị trí để người đọc đối chiếu nguyên văn ([ADR-0003](docs/adr/0003-tiered-citation-check-policy.md)).
+- **Không bao giờ trả lời dựa trên trích dẫn bịa hoặc điều khoản đã bãi bỏ**: hết số lần sinh lại mà còn trích dẫn ngoài bằng chứng, câu khẳng định không căn cứ hoặc điều khoản bị bãi bỏ thì bắt buộc chặn (`refusal`); chỉ các sai lệch con số cục bộ còn sót mới được phép phát dưới dạng `answer_warning` kèm đánh dấu vị trí để người đọc đối chiếu nguyên văn ([ADR-0013](docs/adr/0013-citation-check-length-units-and-formulas.md), kế thừa [ADR-0003](docs/adr/0003-tiered-citation-check-policy.md)).
 
 ## 8. Điểm cắm để thay thế
 
@@ -165,13 +165,16 @@ Mỗi ADR khai trạng thái trong header (`Status: active | superseded | withdr
 
 - Từ điển miền: [GLOSSARY.md](GLOSSARY.md)
 - [ADR-0001](docs/adr/0001-onnx-openai-embedding-service.md) — Dịch vụ Embedding ONNX CPU chuẩn OpenAI `/v1/embeddings` (`AITeamVN/Vietnamese_Embedding`, CLS pooling + L2 normalize)
-- [ADR-0002](docs/adr/0002-consume-prebuilt-corpus-v2.md) — Tiêu thụ trực tiếp bộ dữ liệu dựng sẵn `corpus_v2` và giới hạn độ phủ phụ lục QCVN 41
-- [ADR-0003](docs/adr/0003-tiered-citation-check-policy.md) — Chính sách Kiểm trích dẫn phân tầng (`refusal` vs `answer_warning`)
+- [ADR-0002](docs/adr/0002-consume-prebuilt-corpus-v2.md) — *(superseded bởi ADR-0014)* Tiêu thụ trực tiếp bộ dữ liệu dựng sẵn `corpus_v2` và giới hạn độ phủ phụ lục QCVN 41
+- [ADR-0014](docs/adr/0014-corpus-v3-qcvn41-annex-contract.md) — Hợp đồng phát hành và tiêu thụ `corpus_v3` mở rộng phụ lục QCVN 41:2024/BGTVT (`p5.pdf`, 471 đoạn trích chữ, bảng thông số có cấu trúc, cờ `visual_only` và rollback đồng bộ về `corpus_v2`)
+- [ADR-0003](docs/adr/0003-tiered-citation-check-policy.md) — *(superseded bởi ADR-0013)* Chính sách Kiểm trích dẫn phân tầng (`refusal` vs `answer_warning`)
+- [ADR-0013](docs/adr/0013-citation-check-length-units-and-formulas.md) — Mở rộng Kiểm trích dẫn phân tầng cho đơn vị chiều dài (`mm`/`cm`/`m`), số dính đơn vị, hàng nghìn đệm `0` và hệ số thập phân công thức
 - [ADR-0004](docs/adr/0004-pgvector-and-langgraph-orchestration.md) — `PostgreSQL + pgvector` (exact scan) và điều phối `LangGraph` không dùng wrapper nặng của LangChain
 - [ADR-0005](docs/adr/0005-jev-decision-model-and-analyzer-split.md) — Phân vai model quyết định `typesafe/jev-1.14` (`/api/alpha/decisions`) với `deepseek/deepseek-v4.1-flash` và cơ chế fallback Input Gate
 - [ADR-0006](docs/adr/0006-custom-stdlib-bm25-engine.md) — Engine BM25 Python thuần (tách unigram/bigram, nhánh phụ không dấu có điều kiện)
 - [ADR-0007](docs/adr/0007-legal-structure-and-effectivity-resolution.md) — Phân giải sửa đổi VBHN/hậu-VBHN, bãi bỏ, hiệu lực tương lai và alias địa chỉ pháp lý lúc nạp kho
 - [ADR-0008](docs/adr/0008-auth-security-and-budget-reservation.md) — Bảo mật phiên tách biệt, CSRF, mã hoá `SETTINGS_KEY` và đặt giữ ngân sách nguyên tử (`Budget Guard`)
 - [ADR-0009](docs/adr/0009-backend-v1-foundations.md) — Nền tảng backend v1: Python 3.13, Alembic SQL thuần, chiến lược test, ranh giới env/`pipeline.toml`, `traces`/`turns`, Budget Guard theo lượt, 1 process không Redis, phụ thuộc spike
-- [ADR-0010](docs/adr/0010-p7-release-evaluation.md) — Nghiệm thu P7 bằng Golden Set và truy vết ngoại tuyến
+- [ADR-0010](docs/adr/0010-p7-release-evaluation.md) — *(superseded bởi ADR-0012)* Nghiệm thu P7 bằng Golden Set và truy vết ngoại tuyến
+- [ADR-0012](docs/adr/0012-p7-independent-benchmark-acceptance.md) — Nghiệm thu P7 / M4 theo bộ benchmark độc lập
 - [ADR-0011](docs/adr/0011-remote-mcp-server-and-oauth.md) — Remote MCP Server (Streamable HTTP) và Xác thực OAuth 2.1 cho trợ lý AI bên ngoài

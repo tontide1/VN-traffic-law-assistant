@@ -58,7 +58,7 @@ Frontend gọi backend thật qua proxy `/api` (mặc định `http://127.0.0.1:
 
 ## 2. Lưu ý bắt buộc khi tiêu thụ `corpus_v2`
 
-Số liệu gốc: `corpus_v2/dataset.json` (50 văn bản, 38 đã dựng provision, 28 được index, 32.040 provision, 3.190 chunk, 4.947 quan hệ, vector `3190 × 1024` float32 L2-normalized). Định nghĩa trường: `corpus_v2/SCHEMA.md`. Chi tiết xử lý: [ADR-0002](docs/adr/0002-consume-prebuilt-corpus-v2.md) và [ADR-0007](docs/adr/0007-legal-structure-and-effectivity-resolution.md).
+Số liệu gốc: `corpus_v2/dataset.json` (50 văn bản, 38 đã dựng provision, 28 được index, 32.040 provision, 3.190 chunk, 4.947 quan hệ, vector `3190 × 1024` float32 L2-normalized). Định nghĩa trường: `corpus_v2/SCHEMA.md`. Chi tiết xử lý: [ADR-0014](docs/adr/0014-corpus-v3-qcvn41-annex-contract.md) (kế thừa [ADR-0002](docs/adr/0002-consume-prebuilt-corpus-v2.md)) và [ADR-0007](docs/adr/0007-legal-structure-and-effectivity-resolution.md).
 
 - Tệp chính: `corpus_v2/data/{documents,provisions,chunks,relations}.jsonl`, `corpus_v2/embeddings/{chunks.npy,chunks.jsonl}` (cùng thứ tự hàng), `corpus_v2/provenance/{sources.md,units.toml,effectivity_future.toml,query_normalization.toml}`, `corpus_v2/MANIFEST.sha256`.
 - **Không cắt lại** `chunks.jsonl` (đã mang lời dẫn nút cha); nếu cần chunk lại phải đọc cây `parent` từ `provisions.jsonl`.

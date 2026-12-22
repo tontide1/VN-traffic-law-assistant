@@ -1,4 +1,4 @@
-"""Kiểm trích dẫn tất định phân tầng (P3-07, ADR-0003).
+"""Kiểm trích dẫn tất định phân tầng (P3-07, ADR-0013 kế thừa ADR-0003).
 
 Bộ kiểm này chỉ soi cấu trúc và con số, không suy diễn ngữ nghĩa. Mọi offset `start`/`end`
 được tính trên `normalized_text` sau `sanitize_answer_text`; vì văn bản đã loại ký tự ngoài
@@ -22,19 +22,72 @@ from traffic_law_chatbot.pipeline.types import (
 
 SENTINEL = "KHONG_DU_CAN_CU"
 
-# Nhóm đơn vị khoá ở ADR-0003; `None` là số chưa xác định được nhóm.
-UnitGroup = Literal["money", "points", "month", "day", "year", "age", "speed", "alcohol", "percent"]
+# Nhóm đơn vị khoá ở ADR-0013 (thay thế ADR-0003); `None` là số chưa xác định được nhóm.
+UnitGroup = Literal[
+    "money",
+    "points",
+    "month",
+    "day",
+    "year",
+    "age",
+    "speed",
+    "alcohol",
+    "percent",
+    "length_mm",
+    "length_cm",
+    "length_m",
+]
 
 _CITE = re.compile(r"\[(\d+)\]")
 _HEADING = re.compile(r"(?m)^#{1,6}\s*")
-_NUMBER = re.compile(r"(?<![\w/])\d+(?:[.,]\d+)*(?![\w/])")
+# Cho phép số dính đơn vị chiều dài (`30cm`) và hệ số thập phân 1 dấu trước biến (`0.625V.W`).
+_LENGTH_UNIT = r"(?:mm|cm|m|milimét|xentimét|mét)"
+_LENGTH_END = r"(?![\w/]|[ \t]*/)"
+_COMPOUND = rf"[ \t]*(?P<numerator>{_LENGTH_UNIT})[ \t]*/[ \t]*(?P<denominator>\w+)"
+_WS = re.compile(r"\s+")
+_INT = re.compile(r"\d+")
+_SINGLE_SEP = re.compile(r"\d+[.,]\d+")
+_THOUSANDS_DOT = re.compile(r"\d{1,3}(?:\.\d{3})+(?:,\d+)?")
+_NUMBER = re.compile(
+    rf"(?<![\w/])(?:\d+(?:[.,]\d+)*(?={_COMPOUND})"
+    rf"|\d+[.,]\d+(?=[A-Za-z]\b|[A-Za-z][.\u00b7\u00d7*])"
+    rf"|\d+(?:[.,]\d+)*(?={_LENGTH_UNIT}{_LENGTH_END}|(?![\w/])))",
+    re.IGNORECASE,
+)
 _ANY_DIGIT = re.compile(r"\d")
 _BULLET = re.compile(r"^\s*[-*•]\s+")
 _LABEL = re.compile(r"^(Kết luận|Chi tiết)\s*:\s*")
 _ONLY_CITES = re.compile(r"^(?:\s*\[\d+\]\s*)+$")
 _SENTENCE_END = re.compile(r"[.!?]+(?=\s|$)")
-# Số đứng sau các từ này là số hiệu/địa chỉ/ngày, không phải con số pháp lý cần so khớp.
-_PREFIX_EXCLUDE = re.compile(r"(?:Điều|Khoản|Điểm|ngày|tháng|năm|số|mục|chương|phần)\s*$", re.IGNORECASE)
+# Loại địa chỉ/ngày/mã hiệu nhưng giữ trị số sau `hệ số`/`thông số`/`chỉ số`/`tỷ số`/`tỉ số`.
+_PREFIX_EXCLUDE = re.compile(
+    r"(?:Điều|Khoản|Điểm|ngày|tháng|năm|mục|chương|phần|"
+    r"(?<!hệ )(?<!thông )(?<!chỉ )(?<!tỷ )(?<!tỉ )số)\s*$",
+    re.IGNORECASE,
+)
+_LENGTH_GROUPS: frozenset[UnitGroup] = frozenset({"length_mm", "length_cm", "length_m"})
+# Chỉ loại mã vạch dạng có dấu chấm (`3.1a`, `4.2`) đứng sau `vạch`/`vạch số` khi không nằm
+# trong danh sách số đo có đơn vị chiều dài ở ngữ cảnh đo (`bề rộng vạch`, `mép vạch`, ...).
+_MARKING_PREFIX_EXCLUDE = re.compile(
+    r"\bvạch(?:\s+số)?(?:\s+(?:\d+(?:\.\d+)+[a-z]?(?:\s*[,;/]\s*|\s+(?:và|hay|hoặc)\s+))*|\s*)$",
+    re.IGNORECASE,
+)
+_MEASUREMENT_BEFORE_VACH = re.compile(
+    r"(?:bề\s+rộng|chiều\s+(?:rộng|dài|cao|dày|sâu)|kích\s+thước|độ\s+(?:dày|rộng|dài|cao)|"
+    r"khoảng\s+cách|mép|bán\s+kính|đường\s+kính|cự\s+ly)(?:\s+của)?\s*$",
+    re.IGNORECASE,
+)
+# Không lan truyền đơn vị chiều dài ngược vào số hiệu (`G.12`, `Hình 12`) hoặc mẫu số tỷ lệ (`1:15`).
+_STRUCTURED_LABEL_PREFIX = re.compile(
+    r"(?:[A-Za-z]\.|\b(?:hình|bảng|biển)\s+)$",
+    re.IGNORECASE,
+)
+_RATIO_SEP = re.compile(r"^[^\S\r\n\v\f\u0085\u2028\u2029]*:[^\S\r\n\v\f\u0085\u2028\u2029]*$")
+# Chỉ lan truyền đơn vị chiều dài ngược qua liên từ danh sách/khoảng trên cùng một dòng.
+_LENGTH_LIST_SEP = re.compile(
+    r"^(?:[ \t]*,[ \t]*|[ \t]+(?:và|hay|hoặc|đến|tới)[ \t]+|[ \t]*(?:-|\u2013|\u2014)[ \t]*)$",
+    re.IGNORECASE,
+)
 # Mẫu số của nồng độ cồn (`1 lít`, `100 mililít`) không phải giá trị cần trích dẫn.
 _DENOMINATOR_TAIL = re.compile(r"^\s*(?:lít|mililít|ml|máu)\b", re.IGNORECASE)
 _RANGE_MONEY_TAIL = re.compile(
@@ -52,6 +105,10 @@ _UNIT_PATTERNS: tuple[tuple[UnitGroup, re.Pattern[str], float], ...] = (
     ("speed", re.compile(r"^\s*km\s*/\s*(?:h|giờ)\b", re.IGNORECASE), 1.0),
     ("alcohol", re.compile(r"^\s*(?:miligam|mg)\b", re.IGNORECASE), 1.0),
     ("percent", re.compile(r"^\s*(?:%|phần\s+trăm\b)", re.IGNORECASE), 1.0),
+    # Đơn vị chiều dài không nhảy qua dòng mới và loại đơn vị ghép kiểu `mm / s`.
+    ("length_mm", re.compile(rf"^[ \t]*(?:mm|milimét){_LENGTH_END}", re.IGNORECASE), 1.0),
+    ("length_cm", re.compile(rf"^[ \t]*(?:cm|xentimét){_LENGTH_END}", re.IGNORECASE), 1.0),
+    ("length_m", re.compile(rf"^[ \t]*(?:m|mét){_LENGTH_END}", re.IGNORECASE), 1.0),
 )
 
 
@@ -63,6 +120,20 @@ class LegalNumber:
     group: UnitGroup | None
     start: int
     end: int
+    compound_unit: str | None = None
+
+
+@dataclass(slots=True)
+class _NumberCandidate:
+    raw: str
+    start: int
+    end: int
+    group: UnitGroup | None
+    multiplier: float
+    compound_unit: str | None
+    is_marking_code: bool
+    in_measurement_vach_context: bool
+    is_structured_label: bool
 
 
 def sanitize_answer_text(raw: str) -> str:
@@ -73,15 +144,34 @@ def sanitize_answer_text(raw: str) -> str:
     return _HEADING.sub("", text)
 
 
-def _parse_number(raw: str) -> float:
-    if re.fullmatch(r"\d{1,3}(?:\.\d{3})+", raw):
+def _parse_single_number(raw: str) -> float | None:
+    if _INT.fullmatch(raw):
+        return float(raw)
+    # Chỉ `0.xxx` (đúng 1 dấu chấm, không `,`) là số thập phân; `04.000.000` và `04.000` vẫn là hàng nghìn đệm 0.
+    if _THOUSANDS_DOT.fullmatch(raw) and not (raw.startswith("0.") and raw.count(".") == 1 and "," not in raw):
+        if "," in raw:
+            integer, _, fraction = raw.rpartition(",")
+            return float(integer.replace(".", "") + "." + fraction)
         return float(raw.replace(".", ""))
-    if "," in raw and "." in raw:
-        integer, _, fraction = raw.rpartition(",")
-        return float(integer.replace(".", "") + "." + fraction)
-    if "," in raw:
+    if _SINGLE_SEP.fullmatch(raw):
         return float(raw.replace(",", "."))
-    return float(raw)
+    return None
+
+
+def _parse_number_parts(raw: str, base_start: int) -> list[tuple[float, int, int]]:
+    single = _parse_single_number(raw)
+    if single is not None:
+        return [(single, base_start, base_start + len(raw))]
+    if "," not in raw:
+        return []
+    parts: list[tuple[float, int, int]] = []
+    cursor = base_start
+    for piece in raw.split(","):
+        value = _parse_single_number(piece)
+        if value is not None:
+            parts.append((value, cursor, cursor + len(piece)))
+        cursor += len(piece) + 1
+    return parts
 
 
 def _unit_at(text: str, end: int) -> tuple[UnitGroup | None, float]:
@@ -97,25 +187,92 @@ def _unit_at(text: str, end: int) -> tuple[UnitGroup | None, float]:
 
 def extract_legal_numbers(text: str, start: int = 0, end: int | None = None) -> list[LegalNumber]:
     """Trích con số pháp lý trong `text[start:end]`, loại số hiệu/ngày/địa chỉ/`[n]`."""
+    return [n for n in _citation_numbers(text, start, end) if n.compound_unit is None]
+
+
+def _citation_numbers(text: str, start: int = 0, end: int | None = None) -> list[LegalNumber]:
+    # Giữ đơn vị ghép để so khớp nguyên đơn vị, không dùng làm chiều dài hay hệ số công thức.
     stop = len(text) if end is None else end
-    numbers: list[LegalNumber] = []
+    candidates: list[_NumberCandidate] = []
     for match in _NUMBER.finditer(text, start, stop):
         token_start, token_end = match.span()
         if text[token_start - 1 : token_start] == "[" and text[token_end : token_end + 1] == "]":
             continue
-        prefix = text[max(start, token_start - 12) : token_start]
+        # Chuẩn hoá khoảng trắng trên bản sao tiền tố để không lệch offset gốc.
+        prefix = _WS.sub(" ", text[max(start, token_start - 40) : token_start])
         if _PREFIX_EXCLUDE.search(prefix):
             continue
         if _DENOMINATOR_TAIL.match(text[token_end : token_end + 12]):
             continue
-        value = _parse_number(match.group())
-        group, multiplier = _unit_at(text, token_end)
-        if group is None:
+        compound_unit = None
+        if match["numerator"]:
+            compound_unit = f"{match['numerator']}/{match['denominator']}".casefold()
+            group, multiplier = None, 1.0
+        else:
+            group, multiplier = _unit_at(text, token_end)
+        if group is None and not compound_unit:
             range_tail = _RANGE_MONEY_TAIL.match(text[token_end : token_end + 40])
             if range_tail:
                 group = "money"
                 multiplier = _MULTIPLIER.get((range_tail.group(1) or "").casefold(), 1.0)
-        numbers.append(LegalNumber(value=value * multiplier, group=group, start=token_start, end=token_end))
+        raw = match.group()
+        marking_match = None
+        if group is None and not compound_unit and "." in raw:
+            marking_match = _MARKING_PREFIX_EXCLUDE.search(prefix)
+        is_marking_code = marking_match is not None
+        in_measurement_vach_context = bool(
+            marking_match and _MEASUREMENT_BEFORE_VACH.search(prefix[: marking_match.start()])
+        )
+        candidates.append(
+            _NumberCandidate(
+                raw=raw,
+                start=token_start,
+                end=token_end,
+                group=group,
+                multiplier=multiplier,
+                compound_unit=compound_unit,
+                is_marking_code=is_marking_code,
+                in_measurement_vach_context=in_measurement_vach_context,
+                is_structured_label=_STRUCTURED_LABEL_PREFIX.search(prefix) is not None,
+            )
+        )
+
+    # Lan truyền đơn vị chiều dài từ phần tử cuối về các phần tử trước trong cùng danh sách/khoảng.
+    for index in range(len(candidates) - 2, -1, -1):
+        prev = candidates[index]
+        curr = candidates[index + 1]
+        if prev.is_structured_label or prev.group is not None or curr.group not in _LENGTH_GROUPS:
+            continue
+        if index > 0:
+            left = candidates[index - 1]
+            if (
+                left.group is None
+                and not left.is_marking_code
+                and not left.is_structured_label
+                and _RATIO_SEP.fullmatch(text[left.end : prev.start])
+            ):
+                continue
+        if not _LENGTH_LIST_SEP.fullmatch(text[prev.end : curr.start]):
+            continue
+        if prev.is_marking_code and not prev.in_measurement_vach_context:
+            continue
+        prev.group = curr.group
+        prev.is_marking_code = False
+
+    numbers: list[LegalNumber] = []
+    for candidate in candidates:
+        if candidate.is_marking_code:
+            continue
+        for value, part_start, part_end in _parse_number_parts(candidate.raw, candidate.start):
+            numbers.append(
+                LegalNumber(
+                    value=value * candidate.multiplier,
+                    group=candidate.group,
+                    start=part_start,
+                    end=part_end,
+                    compound_unit=candidate.compound_unit,
+                )
+            )
     return numbers
 
 
@@ -194,7 +351,9 @@ def _sentence_index(sentences: Sequence[tuple[int, int]], position: int) -> int:
 
 def _matches(answer: LegalNumber, chunk_numbers: Sequence[LegalNumber]) -> bool:
     return any(
-        candidate.group == answer.group and math.isclose(candidate.value, answer.value, rel_tol=1e-9, abs_tol=1e-9)
+        candidate.group == answer.group
+        and candidate.compound_unit == answer.compound_unit
+        and math.isclose(candidate.value, answer.value, rel_tol=1e-9, abs_tol=1e-9)
         for candidate in chunk_numbers
     )
 
@@ -232,7 +391,7 @@ def _check_line(
         return sentence_base + len(sentences)
 
     last_cite_end = citations[-1][2]
-    line_numbers = extract_legal_numbers(text, start, end)
+    line_numbers = _citation_numbers(text, start, end)
 
     if _is_single_sentence_starting_with_cite(text, start, end):
         covered_n = citations[0][0]
@@ -282,7 +441,7 @@ def check_citations(
     allowed_repealed_chunk_ids: Collection[str] = (),
     check_mode: CheckMode = "normal",
 ) -> CitationCheckOutcome:
-    """Chạy vị ngữ phân tầng ADR-0003 và trả lỗi nặng/mềm kèm offset trên văn bản chuẩn hoá."""
+    """Chạy vị ngữ phân tầng ADR-0013 (kế thừa ADR-0003) và trả lỗi nặng/mềm kèm offset chuẩn hoá."""
     normalized = sanitize_answer_text(text)
 
     if check_mode == "metadata_only":
@@ -308,7 +467,7 @@ def check_citations(
             cited_numbers.append(n)
 
     numbers_by_chunk: dict[int, list[LegalNumber]] = {
-        n: extract_legal_numbers(chunk.check_text) for n, chunk in enumerate(chunks, start=1)
+        n: _citation_numbers(chunk.check_text) for n, chunk in enumerate(chunks, start=1)
     }
 
     hard: list[CheckErrorData] = []

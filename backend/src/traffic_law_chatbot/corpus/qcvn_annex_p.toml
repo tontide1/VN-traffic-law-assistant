@@ -1,0 +1,985 @@
+# Bản chép thông số kỹ thuật Phụ lục P (p4: 81–94, p5: 1–45) phục vụ kiểm duyệt,
+# không thay thế Công báo. pages là khoảng trang PDF tính từ 1.
+# Mọi số đo/ký tự đều giữ nguyên theo nguồn; chỗ lệch hoặc nghi lỗi in ấn ghi trong note.
+
+[[tables]]
+id = "P.1.IE.450a"
+section = "P.1"
+title = "Biển số IE.450a — Thông số kỹ thuật yêu cầu"
+part = 4
+pages = [81, 81]
+sign_codes = ["IE.450a"]
+unit = "cm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Chữ/Số/Khung", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; H₁=40; k₂=H₂=33; h₂=25", ""],
+  ["Nền", "Xanh lam", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; H₁=40; k₂=H₂=33; h₂=25", ""],
+  ["Biểu tượng đường cao tốc", "Trắng, xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "100 x 70", ""],
+  ["Ký hiệu đường cao tốc", "Nền vàng huỳnh quang, chữ số đen", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "55 x 120", ""],
+  ["Ký hiệu đường tỉnh", "Nền trắng, chữ số đen", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "55 x 120", ""],
+]
+note = "Trên hình: k₂ = H₂; L là chiều rộng biển; W là chiều cao biển. Kích thước hình vẽ: dọc 55, 170; ngang 125, 120, Thay đổi. Nguồn ghi 'Ký hiệu' ở IE.450a và 'Mã hiệu' ở IE.450b."
+
+[[tables]]
+id = "P.1.IE.450b"
+section = "P.1"
+title = "Biển số IE.450b — Thông số kỹ thuật yêu cầu"
+part = 4
+pages = [82, 82]
+sign_codes = ["IE.450b"]
+unit = "cm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Chữ/Số/Khung", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₁=H₁=33", ""],
+  ["Nền", "Xanh lam", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₁=H₁=33", ""],
+  ["Biểu tượng đường cao tốc", "Trắng, xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "100 x 70", ""],
+  ["Mã hiệu đường cao tốc", "Nền vàng huỳnh quang, chữ số đen", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "55 x 120", ""],
+  ["Mã hiệu đường tỉnh", "Nền trắng, chữ số đen", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "55 x 120", ""],
+]
+note = "Trên hình: k₁ = H₁; L là chiều rộng biển; W là chiều cao biển. Kích thước hình vẽ: dọc 55, 170; ngang 125, 120, Thay đổi."
+
+[[tables]]
+id = "P.2.IE.451a"
+section = "P.2"
+title = "Biển số IE.451a — Thông số kỹ thuật yêu cầu"
+part = 4
+pages = [83, 83]
+sign_codes = ["IE.451a"]
+unit = "cm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Chữ/Số/Khung", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; H₁=40; k₁'=H₁'=30; k₂=H₂=33; k₂'=H₂'=25; h₂=25", ""],
+  ["Nền", "Xanh lam", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; H₁=40; k₁'=H₁'=30; k₂=H₂=33; k₂'=H₂'=25; h₂=25", ""],
+  ["Biểu tượng đường cao tốc", "Nền xanh lá cây, hình vẽ trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "100 x 70", ""],
+  ["Mã hiệu đường cao tốc", "Nền vàng huỳnh quang, chữ số đen", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "55 x 120", ""],
+]
+note = "Trên hình: a, b, c là khoảng cách căn giữa; k₁'=H₁'; k₂=H₂; k₂'=H₂'; L chiều rộng, W chiều cao."
+
+[[tables]]
+id = "P.2.IE.451b"
+section = "P.2"
+title = "Biển số IE.451b — Thông số kỹ thuật yêu cầu"
+part = 4
+pages = [84, 84]
+sign_codes = ["IE.451b"]
+unit = "cm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Chữ/Số/Khung", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; H₁=40; k₁'=H₁'=30; k₂=H₂=33; k₂'=H₂'=25", ""],
+  ["Nền", "Xanh lam", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; H₁=40; k₁'=H₁'=30; k₂=H₂=33; k₂'=H₂'=25", ""],
+  ["Biểu tượng đường cao tốc", "Nền xanh lá cây, hình vẽ trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "100 x 70", ""],
+  ["Mã hiệu đường cao tốc", "Nền vàng huỳnh quang, chữ số đen", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "55 x 120", ""],
+]
+note = "Trên hình: a, b, c là khoảng cách căn giữa; k₁'=H₁'; k₂=H₂; k₂'=H₂'; L chiều rộng, W chiều cao."
+
+[[tables]]
+id = "P.3.IE.452"
+section = "P.3"
+title = "Biển số IE.452 — Thông số kỹ thuật yêu cầu"
+part = 4
+pages = [85, 85]
+sign_codes = ["IE.452"]
+unit = "cm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Chữ/Số/Khung", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₁=H₁=33; k₁'=H₁'=25", ""],
+  ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₁=H₁=33; k₁'=H₁'=25", ""],
+  ["Biểu tượng đường cao tốc", "Nền xanh lá cây, hình vẽ trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "100 x 70", ""],
+  ["Mã hiệu đường cao tốc", "Nền vàng huỳnh quang, chữ số đen", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "55 x 120", ""],
+  ["Tốc độ tối đa", "Nền trắng, viền đỏ, chữ số đen", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "Ø100", ""],
+  ["Tốc độ tối thiểu", "Nền xanh lam, chữ số trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "Ø100", ""],
+]
+note = "Trên hình: a, b, c là khoảng cách căn giữa; k₁=H₁; k₁'=H₁'; phần tốc độ cao 120 với biên trên/dưới 20."
+
+[[tables]]
+id = "P.3.phan-lan-toc-do"
+section = "P.3"
+title = "Biển chỉ dẫn bắt đầu đường cao tốc phân làn đường có tốc độ khác nhau"
+part = 4
+pages = [86, 86]
+sign_codes = ["IE.452"]
+visual_only = true
+columns = ["Mẫu", "Rộng tổng", "Cao tổng", "Đường kính biển tốc độ", "Bán kính góc", "Ghi chú"]
+rows = [
+  ["120 / 60", "4130", "2810", "1200", "R100", "Mẫu trên: hai mũi tên chỉ xuống"],
+  ["100 / 60", "3550", "2810", "1200", "R100", "Mẫu dưới: một mũi tên chỉ xuống ở giữa"],
+]
+note = "Trang chỉ có bản vẽ, không có bảng thông số và không ghi đơn vị tường minh (tổng 4130x2810 và 3550x2810; không in chữ '2 làn chung biển', xem bản vẽ gốc để đối chiếu khoảng cách chi tiết)."
+
+[[tables]]
+id = "P.4.IE.453a"
+section = "P.4"
+title = "Biển số IE.453a — Thông số kỹ thuật yêu cầu"
+part = 4
+pages = [87, 87]
+sign_codes = ["IE.453a"]
+unit = "cm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Chữ/Số/Khung", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; H₁=40; k₁'=H₁'=30; k₂=H₂=33; k₂'=H₂'=25; h₂=25", ""],
+  ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; H₁=40; k₁'=H₁'=30; k₂=H₂=33; k₂'=H₂'=25; h₂=25", ""],
+  ["Biểu tượng kết thúc đường cao tốc", "Nền xanh lá cây, hình vẽ trắng, vạch đỏ", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "100 x 70", ""],
+  ["Mã hiệu đường cao tốc", "Nền vàng huỳnh quang, chữ số đen", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "55 x 120", ""],
+]
+note = "Trên hình: a, b, c khoảng cách căn giữa; k₁'=H₁'; k₂=H₂; k₂'=H₂'."
+
+[[tables]]
+id = "P.4.IE.453b"
+section = "P.4"
+title = "Biển số IE.453b — Thông số kỹ thuật yêu cầu"
+part = 4
+pages = [88, 88]
+sign_codes = ["IE.453b"]
+unit = "cm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Chữ/Số/Khung", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; H₁=40; k₁'=H₁'=30; k₂=H₂=33; k₂'=H₂'=25", ""],
+  ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; H₁=40; k₁'=H₁'=30; k₂=H₂=33; k₂'=H₂'=25", ""],
+  ["Biểu tượng kết thúc đường cao tốc", "Nền xanh lá cây, hình vẽ trắng, vạch đỏ", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "100 x 70", ""],
+  ["Mã đường cao tốc", "Nền vàng huỳnh quang, chữ số đen", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "55 x 120", ""],
+]
+note = "Trên hình: a, b, c khoảng cách căn giữa; k₁'=H₁'; k₂=H₂; k₂'=H₂'. Nhãn ghi 'Mã đường cao tốc' (IE.453a ghi 'Mã hiệu đường cao tốc')."
+
+[[tables]]
+id = "P.4.IE.453c"
+section = "P.4"
+title = "Biển số IE.453c — Hết đường cao tốc"
+part = 4
+pages = [89, 89]
+sign_codes = ["IE.453c"]
+visual_only = true
+columns = ["Kích thước ngang (trái→phải)", "Kích thước dọc (trên→dưới)", "Tổng (ngang x dọc)"]
+rows = [
+  ["750 / 250 / 750 (trên); 250 / 500 / 250 / 500 / 250 (dưới)", "775 / 1475 / 250", "1750 x 2500"],
+]
+note = "Trang chỉ có bản vẽ, không có bảng thông số và không ghi đơn vị tường minh (cộng kiểm: 750+250+750=1750; 250+500+250+500+250=1750; 775+1475+250=2500)."
+
+[[tables]]
+id = "P.5.IE.454"
+section = "P.5"
+title = "Biển số IE.454 — Thông số kỹ thuật yêu cầu"
+part = 4
+pages = [90, 90]
+sign_codes = ["IE.454"]
+unit = "cm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Chữ/Số/Khung", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₁=H₁=40; H₂=33", ""],
+  ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₁=H₁=40; H₂=33", ""],
+  ["Biểu tượng lối ra", "Nền vàng huỳnh quang, chữ đen", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt1; H₁=33; H₁'=25", ""],
+]
+note = "Trên hình: a khoảng cách căn giữa; k₁=H₁; biểu tượng lối ra 150x100 (viền 20); mũi tên góc 45°, chân 20 và 35."
+
+[[tables]]
+id = "P.6.IE.455"
+section = "P.6"
+title = "Biển số IE.455a và IE.455b — Thông số kỹ thuật yêu cầu"
+part = 4
+pages = [91, 92]
+sign_codes = ["IE.455a", "IE.455b"]
+unit = "cm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Tên nút giao", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; H₂=33", ""],
+  ["Số km", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₁=H₁=40; H₂=33", ""],
+  ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+  ["Biểu tượng lối ra", "Nền vàng huỳnh quang, chữ đen", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "120 x 150; gt1; H₂=33; H₂'=25", ""],
+]
+note = "Hình IE.455a (2 nút giao) và IE.455b (3 nút giao) ở trang 91, bảng chung ở trang 92. Trên hình: a khoảng cách căn giữa; k₁=H₁."
+
+[[tables]]
+id = "P.6.bieu-tuong-loi-ra"
+section = "P.6"
+title = "P.6 c) Biểu tượng lối ra — Thông số kỹ thuật yêu cầu"
+part = 4
+pages = [92, 92]
+sign_codes = ["IE.455a", "IE.455b"]
+unit = "cm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Nội dung", "Đen", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt1; H₁=33; H₁'=25", ""],
+  ["Nền", "Vàng huỳnh quang", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+]
+note = "Trên hình: rộng 150, cao 120, bo góc R3, khoảng cách giữa LỐI RA và EXIT là 14."
+
+[[tables]]
+id = "P.7.IE.456a"
+section = "P.7"
+title = "Biển số IE.456a — Thông số kỹ thuật yêu cầu"
+part = 4
+pages = [93, 94]
+sign_codes = ["IE.456a"]
+unit = "cm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Tên trạm dừng nghỉ", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₂=H₂=33", ""],
+  ["Số m", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; H₁=40; h₂=25", ""],
+  ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+  ["Biểu tượng dịch vụ công cộng", "Nền trắng, hình vẽ đen", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "75 x 75", ""],
+]
+note = "Hình IE.456a (3 dịch vụ và 4 dịch vụ) ở trang 93, bảng ở trang 94. Khung cao 140 / 115 / 100; hộp biểu tượng trạm dừng nghỉ 250x100."
+
+[[tables]]
+id = "P.7.IE.456b"
+section = "P.7"
+title = "Biển số IE.456b — Thông số kỹ thuật yêu cầu"
+part = 5
+pages = [1, 1]
+sign_codes = ["IE.456b"]
+unit = "cm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Tên trạm dừng nghỉ", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₁=H₁=33", ""],
+  ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+  ["Biểu tượng dịch vụ công cộng", "Nền trắng, hình vẽ đen", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "75 x 75", ""],
+]
+note = "Bắt đầu ở cuối phần 4 trang 94 (mẫu 3 dịch vụ), tiếp phần 5 trang 1 (mẫu 4 dịch vụ và bảng). Mũi tên hướng lên phải cao 63; khung cao 140 / 115 / 100."
+
+[[tables]]
+id = "P.7.IE.456c"
+section = "P.7"
+title = "Biển số IE.456c — Thông số kỹ thuật yêu cầu"
+part = 5
+pages = [2, 3]
+sign_codes = ["IE.456c"]
+unit = "cm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Tên trạm dừng nghỉ", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₁=H₁=33", ""],
+  ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+  ["Biểu tượng dịch vụ công cộng", "Nền trắng, hình vẽ đen", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "75 x 75", ""],
+]
+note = "Hình IE.456c (3 và 4 dịch vụ) ở trang 2, bảng ở trang 3. Khung cao 140 / 115."
+
+[[tables]]
+id = "P.7.bieu-tuong-tram-dung-nghi"
+section = "P.7"
+title = "P.7 d) Biểu tượng trạm dừng nghỉ — Thông số kỹ thuật yêu cầu"
+part = 5
+pages = [3, 3]
+sign_codes = ["IE.456a", "IE.456b", "IE.456c"]
+unit = "cm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Nội dung", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt1; H₁=33; H₁'=25", ""],
+  ["Nền", "Xanh lam", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+]
+note = "Hình in mờ nhẹ ở bản gốc Công báo (rộng 250, cao 100, bo góc R3, khoảng cách giữa hai dòng chữ 13). Nên đối chiếu lại khi duyệt."
+
+[[tables]]
+id = "P.8.IE.457"
+section = "P.8"
+title = "Biển số IE.457a và IE.457b — Thông số kỹ thuật yêu cầu"
+part = 5
+pages = [4, 4]
+sign_codes = ["IE.457a", "IE.457b"]
+unit = "cm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["P", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2", ""],
+  ["Số/Chữ m", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; H₁=40; h₂=25", ""],
+  ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+  ["Mũi tên", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+]
+note = "Trên hình: rộng 159, tổng cao 217, mỗi ô cao 100; chữ P cao 75; mũi tên nghiêng 45°, dài 80."
+
+[[tables]]
+id = "P.9.1"
+section = "P.9"
+title = "Biểu tượng dịch vụ công cộng — 1. Điện thoại"
+part = 5
+pages = [5, 5]
+sign_codes = ["IE.456a", "IE.456b", "IE.456c"]
+unit = "cm"
+columns = ["Kích thước", "A", "B", "C", "D", "E"]
+rows = [["Loại B", "60,0", "1,5", "5,0", "50,0", "5,0"], ["Loại A", "75,0", "2,0", "6,2", "62,6", "5,0"]]
+
+[[tables]]
+id = "P.9.2"
+section = "P.9"
+title = "Biểu tượng dịch vụ công cộng — 2. Trạm sửa chữa"
+part = 5
+pages = [5, 5]
+sign_codes = ["IE.456a", "IE.456b", "IE.456c"]
+unit = "cm"
+columns = ["Kích thước", "A", "B", "C", "D", "E"]
+rows = [["Loại B", "60,0", "1,5", "5,0", "50,0", "5,0"], ["Loại A", "75,0", "2,0", "6,2", "62,6", "5,0"]]
+
+[[tables]]
+id = "P.9.3"
+section = "P.9"
+title = "Biểu tượng dịch vụ công cộng — 3. Cấp cứu"
+part = 5
+pages = [5, 6]
+sign_codes = ["IE.456a", "IE.456b", "IE.456c"]
+unit = "cm"
+columns = ["Kích thước", "A", "B", "C", "D", "E"]
+rows = [["Loại B", "60,0", "1,5", "5,0", "50,0", "5,0"], ["Loại A", "75,0", "2,0", "13,2", "52,6", "5,0"]]
+note = "Cảnh báo nguồn: ở Loại A, 2*C + D = 2*13,2 + 52,6 = 79,0 ≠ 75,0 (A). Giữ nguyên số in trên Công báo."
+
+[[tables]]
+id = "P.9.4"
+section = "P.9"
+title = "Biểu tượng dịch vụ công cộng — 4. Nhà vệ sinh"
+part = 5
+pages = [6, 6]
+sign_codes = ["IE.456a", "IE.456b", "IE.456c"]
+unit = "cm"
+columns = ["Kích thước", "A", "B", "C", "D", "E"]
+rows = [["Loại B", "60,0", "1,5", "5,0", "50,0", "5,0"], ["Loại A", "75,0", "2,0", "6,2", "62,6", "5,0"]]
+
+[[tables]]
+id = "P.9.5"
+section = "P.9"
+title = "Biểu tượng dịch vụ công cộng — 5. Nhà nghỉ"
+part = 5
+pages = [6, 7]
+sign_codes = ["IE.456a", "IE.456b", "IE.456c"]
+unit = "cm"
+columns = ["Kích thước", "A", "B", "C", "D", "E"]
+rows = [["Loại B", "60,0", "1,5", "18,7", "22,6", "5,0"], ["Loại A", "75,0", "2,0", "22,0", "31,0", "5,0"]]
+
+[[tables]]
+id = "P.9.6"
+section = "P.9"
+title = "Biểu tượng dịch vụ công cộng — 6. Phục vụ người khuyết tật"
+part = 5
+pages = [7, 7]
+sign_codes = ["IE.456a", "IE.456b", "IE.456c"]
+unit = "cm"
+columns = ["Kích thước", "A", "B", "C", "D", "E"]
+rows = [["Loại B", "60,0", "1,5", "6,0", "48,0", "5,0"], ["Loại A", "75,0", "2,0", "7,8", "59,4", "5,0"]]
+
+[[tables]]
+id = "P.9.7"
+section = "P.9"
+title = "Biểu tượng dịch vụ công cộng — 7. Xăng dầu, nạp điện"
+part = 5
+pages = [7, 8]
+sign_codes = ["IE.456a", "IE.456b", "IE.456c"]
+unit = "cm"
+columns = ["Kích thước", "A", "B", "C", "D", "E"]
+rows = [["Loại B", "60,0", "1,5", "7,5", "45,0", "5,0"], ["Loại A", "75,0", "2,0", "10,0", "55,0", "5,0"]]
+
+[[tables]]
+id = "P.9.8"
+section = "P.9"
+title = "Biểu tượng dịch vụ công cộng — 8. Ăn uống"
+part = 5
+pages = [8, 8]
+sign_codes = ["IE.456a", "IE.456b", "IE.456c"]
+unit = "cm"
+columns = ["Kích thước", "A", "B", "C", "D", "E"]
+rows = [["Loại B", "60,0", "1,5", "7,5", "45,0", "5,0"], ["Loại A", "75,0", "2,0", "6,2", "62,6", "5,0"]]
+
+[[tables]]
+id = "P.9.9"
+section = "P.9"
+title = "Biểu tượng dịch vụ công cộng — 9. Cảnh sát giao thông"
+part = 5
+pages = [8, 9]
+sign_codes = ["IE.456a", "IE.456b", "IE.456c"]
+unit = "cm"
+columns = ["Kích thước", "A", "B", "C", "D", "E", "F"]
+rows = [["Loại B", "60,0", "96,0", "2,5", "6,5", "47,0", "5,0"], ["Loại A", "75,0", "120,0", "5,0", "7,7", "59,6", "5,0"]]
+
+[[tables]]
+id = "P.9.10"
+section = "P.9"
+title = "Biểu tượng dịch vụ công cộng — 10. Nơi cung cấp thông tin"
+part = 5
+pages = [9, 9]
+sign_codes = ["IE.456a", "IE.456b", "IE.456c"]
+unit = "cm"
+columns = ["Kích thước", "A", "B", "C", "D", "E"]
+rows = [["Loại B", "60,0", "1,5", "7,5", "45,0", "5,0"], ["Loại A", "75,0", "2,0", "10,0", "55,0", "5,0"]]
+
+[[tables]]
+id = "P.9.11"
+section = "P.9"
+title = "Biểu tượng dịch vụ công cộng — 11. Nơi rửa xe"
+part = 5
+pages = [9, 10]
+sign_codes = ["IE.456a", "IE.456b", "IE.456c"]
+unit = "cm"
+columns = ["Kích thước", "A", "B", "C", "D", "E"]
+rows = [["Loại B", "60,0", "1,5", "3,0", "54,0", "5,0"], ["Loại A", "75,0", "2,0", "5,5", "64,0", "5,0"]]
+note = "Bảng ở trang 9, hình minh hoạ ở trang 10."
+
+[[tables]]
+id = "P.10.IE.458"
+section = "P.10"
+title = "Biển số IE.458 — Thông số kỹ thuật yêu cầu"
+part = 5
+pages = [11, 11]
+sign_codes = ["IE.458"]
+unit = "cm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Tên trạm dừng nghỉ", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; H₂=33", ""],
+  ["Số km", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₁=H₁=40; H₂=33", ""],
+  ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+  ["Biểu tượng trạm dừng nghỉ", "Nền xanh lam, chữ trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "100 x 250", ""],
+]
+note = "Tiêu đề nguồn ghi 'a) Biển số IE.458' (không có mục b). Trên hình: a, b khoảng cách căn giữa; k₁=H₁; mỗi ô cao 140; hộp biểu tượng 250x100."
+
+[[tables]]
+id = "P.11.IE.459a"
+section = "P.11"
+title = "Biển số IE.459a — Thông số kỹ thuật yêu cầu"
+part = 5
+pages = [12, 12]
+sign_codes = ["IE.459a"]
+unit = "cm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Tên khu du lịch", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₂=H₂=40", ""],
+  ["Số m", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; H₁=40; h₂=25", ""],
+  ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+  ["Biểu tượng khu du lịch", "Nền xanh lam, chữ trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "100 x 180", ""],
+]
+note = "Trên hình: a, b khoảng cách căn giữa; k₂=H₂; hộp biểu tượng 180x100; khung cao 140 / 100."
+
+[[tables]]
+id = "P.11.IE.459b"
+section = "P.11"
+title = "Biển số IE.459b — Thông số kỹ thuật yêu cầu"
+part = 5
+pages = [13, 13]
+sign_codes = ["IE.459b"]
+unit = "mm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Tên khu du lịch", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₁=H₁=400", ""],
+  ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+  ["Biểu tượng khu du lịch", "Nền xanh lam, chữ trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "1 000 x 1 800", ""],
+  ["Mũi tên", "Trắng", "", "", ""],
+]
+note = "Đơn vị nguồn là mm (khác IE.459a dùng cm). Trên hình: a, b khoảng cách căn giữa; k₁=H₁; khung cao 1 400 / 1 000; mũi tên cao 630; hộp biểu tượng 1 800x1 000."
+
+[[tables]]
+id = "P.11.bieu-tuong-khu-du-lich"
+section = "P.11"
+title = "P.11 d) Biểu tượng khu du lịch — Thông số kỹ thuật yêu cầu"
+part = 5
+pages = [14, 14]
+sign_codes = ["IE.459a", "IE.459b"]
+unit = "cm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Nội dung", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt1; H₁=33; H₁'=25", ""],
+  ["Nền", "Xanh lam", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+]
+note = "Nguồn nhảy từ b) sang d) (không có mục c). Trên hình: rộng 180, cao 100, bo góc 3, khoảng cách hai dòng chữ 13."
+
+[[tables]]
+id = "P.12.IE.461a"
+section = "P.12"
+title = "Biển số IE.461a — Thông số kỹ thuật yêu cầu"
+part = 5
+pages = [15, 15]
+sign_codes = ["IE.461a"]
+unit = "mm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Chữ", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; H₁=400; k₂=H₂=330; h₂=250", ""],
+  ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+  ["Biểu tượng", "Nền trắng, hình vẽ đen", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "750 x 750", ""],
+]
+note = "Đơn vị nguồn là mm. Trên hình: a khoảng cách căn giữa; u=0.5 x H₁; k₂=H₂; khung dưới cao 1000."
+
+[[tables]]
+id = "P.12.IE.461b"
+section = "P.12"
+title = "Biển số IE.461b — Thông số kỹ thuật yêu cầu"
+part = 5
+pages = [16, 16]
+sign_codes = ["IE.461b"]
+unit = "mm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Chữ", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₁=H₁=330", ""],
+  ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+  ["Biểu tượng", "Nền trắng, hình vẽ đen", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "750 x 750", ""],
+  ["Mũi tên", "Trắng", "", "", ""],
+]
+note = "Đơn vị nguồn là mm. Trên hình: a khoảng cách căn giữa; u=0.5 x H₁; k₁=H₁; khung dưới cao 1000."
+
+[[tables]]
+id = "P.12.IE.461cd"
+section = "P.12"
+title = "Biển số IE.461c và IE.461d — Thông số kỹ thuật yêu cầu"
+part = 5
+pages = [17, 17]
+sign_codes = ["IE.461c", "IE.461d"]
+unit = "mm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Chữ", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₁=H₁=330", ""],
+  ["Nền (Biển số IE.461c)", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+  ["Nền (Biển số IE.461d)", "Nâu", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+  ["Biểu tượng", "Nền trắng, hình vẽ đen", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "750 x 750", ""],
+]
+note = "Đơn vị nguồn là mm. Trên hình: đầu mũi nhọn góc 120°, viền 250 và 85; a khoảng cách căn giữa; k₁=H₁."
+
+[[tables]]
+id = "P.13.1"
+section = "P.13"
+title = "Biểu tượng khu công nghiệp, dịch vụ công cộng và giải trí — 1. Sân bay (cảng hàng không)"
+part = 5
+pages = [18, 18]
+sign_codes = ["IE.461a", "IE.461b", "IE.461c", "IE.461d"]
+unit = "cm"
+columns = ["Kích thước", "A", "B", "C", "D", "E"]
+rows = [["Loại B", "60,0", "1,5", "5,0", "50,0", "5,0"], ["Loại A", "75,0", "2,0", "6,2", "62,6", "5,0"]]
+
+[[tables]]
+id = "P.13.2"
+section = "P.13"
+title = "Biểu tượng khu công nghiệp, dịch vụ công cộng và giải trí — 2. Bến xe khách"
+part = 5
+pages = [18, 18]
+sign_codes = ["IE.461a", "IE.461b", "IE.461c", "IE.461d"]
+unit = "cm"
+columns = ["Kích thước", "A", "B", "C", "D", "E"]
+rows = [["Loại B", "60,0", "1,5", "5,0", "50,0", "5,0"], ["Loại A", "75,0", "2,0", "6,2", "62,6", "5,0"]]
+
+[[tables]]
+id = "P.13.3"
+section = "P.13"
+title = "Biểu tượng khu công nghiệp, dịch vụ công cộng và giải trí — 3. Bến tàu"
+part = 5
+pages = [19, 19]
+sign_codes = ["IE.461a", "IE.461b", "IE.461c", "IE.461d"]
+unit = "cm"
+columns = ["Kích thước", "A", "B", "C", "D", "E"]
+rows = [["Loại B", "60,0", "1,5", "5,0", "50,0", "5,0"], ["Loại A", "75,0", "2,0", "6,2", "62,6", "5,0"]]
+
+[[tables]]
+id = "P.13.4"
+section = "P.13"
+title = "Biểu tượng khu công nghiệp, dịch vụ công cộng và giải trí — 4. Bến tàu thuỷ"
+part = 5
+pages = [19, 19]
+sign_codes = ["IE.461a", "IE.461b", "IE.461c", "IE.461d"]
+unit = "cm"
+columns = ["Kích thước", "A", "B", "C", "D", "E"]
+rows = [["Loại B", "60,0", "1,5", "5,0", "50,0", "5,0"], ["Loại A", "75,0", "2,0", "6,2", "62,6", "5,0"]]
+
+[[tables]]
+id = "P.13.5"
+section = "P.13"
+title = "Biểu tượng khu công nghiệp, dịch vụ công cộng và giải trí — 5. Khu công nghiệp"
+part = 5
+pages = [20, 20]
+sign_codes = ["IE.461a", "IE.461b", "IE.461c", "IE.461d"]
+unit = "cm"
+columns = ["Kích thước", "A", "B", "C", "D", "E"]
+rows = [["Loại B", "60,0", "1,5", "5,0", "50,0", "5,0"], ["Loại A", "75,0", "2,0", "6,2", "62,6", "5,0"]]
+
+[[tables]]
+id = "P.13.6"
+section = "P.13"
+title = "Biểu tượng khu công nghiệp, dịch vụ công cộng và giải trí — 6. Đập thuỷ điện"
+part = 5
+pages = [20, 20]
+sign_codes = ["IE.461a", "IE.461b", "IE.461c", "IE.461d"]
+unit = "cm"
+columns = ["Kích thước", "A", "B", "C", "D", "E"]
+rows = [["Loại B", "60,0", "1,5", "16,2", "27,6", "5,0"], ["Loại A", "75,0", "2,0", "20,0", "35,0", "5,0"]]
+
+[[tables]]
+id = "P.13.7"
+section = "P.13"
+title = "Biểu tượng khu công nghiệp, dịch vụ công cộng và giải trí — 7. Sân gôn"
+part = 5
+pages = [21, 21]
+sign_codes = ["IE.461a", "IE.461b", "IE.461c", "IE.461d"]
+unit = "cm"
+columns = ["Kích thước", "A", "B", "C", "D", "E"]
+rows = [["Loại B", "60,0", "1,5", "5,0", "50,0", "5,0"], ["Loại A", "75,0", "2,0", "6,0", "63,0", "5,0"]]
+
+[[tables]]
+id = "P.13.8"
+section = "P.13"
+title = "Biểu tượng khu công nghiệp, dịch vụ công cộng và giải trí — 8. Khu câu cá"
+part = 5
+pages = [21, 21]
+sign_codes = ["IE.461a", "IE.461b", "IE.461c", "IE.461d"]
+unit = "cm"
+columns = ["Kích thước", "A", "B", "C", "D", "E"]
+rows = [["Loại B", "60,0", "1,5", "3,0", "54,0", "5,0"], ["Loại A", "75,0", "2,0", "4,0", "67,0", "5,0"]]
+
+[[tables]]
+id = "P.13.9"
+section = "P.13"
+title = "Biểu tượng khu công nghiệp, dịch vụ công cộng và giải trí — 9. Bãi tắm biển, khu bơi lội"
+part = 5
+pages = [22, 22]
+sign_codes = ["IE.461a", "IE.461b", "IE.461c", "IE.461d"]
+unit = "cm"
+columns = ["Kích thước", "A", "B", "C", "D", "E"]
+rows = [["Loại B", "60,0", "1,5", "17,5", "25,0", "5,0"], ["Loại A", "75,0", "2,0", "21,5", "32,0", "50"]]
+note = "Cảnh báo nguồn: Loại A cột E in '50' (khác các biểu tượng khác đều '5,0'). Giữ nguyên số in trên Công báo."
+
+[[tables]]
+id = "P.13.10"
+section = "P.13"
+title = "Biểu tượng khu công nghiệp, dịch vụ công cộng và giải trí — 10. Rừng sinh thái"
+part = 5
+pages = [22, 22]
+sign_codes = ["IE.461a", "IE.461b", "IE.461c", "IE.461d"]
+unit = "cm"
+columns = ["Kích thước", "A", "B", "C", "D", "E"]
+rows = [["Loại B", "60,0", "1,5", "7,0", "46,0", "5,0"], ["Loại A", "75,0", "2,0", "8,5", "58,0", "5,0"]]
+
+[[tables]]
+id = "P.14.IE.462"
+section = "P.14"
+title = "Biển số IE.462 — Thông số kỹ thuật yêu cầu"
+part = 5
+pages = [23, 23]
+sign_codes = ["IE.462"]
+unit = "cm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Chữ", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₁=H₁=40; H₂=33; k₂'=H₂'=25", ""],
+  ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+]
+note = "Tiêu đề nguồn ghi '1. Biển số IE.462' (chỉ có 1 mẫu). Trên hình: k₁=H₁; k₂'=H₂'; L chiều rộng, W chiều cao."
+
+[[tables]]
+id = "P.15.IE.463a"
+section = "P.15"
+title = "Biển số IE.463a — Thông số kỹ thuật yêu cầu"
+part = 5
+pages = [24, 24]
+sign_codes = ["IE.463a"]
+unit = "mm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Chữ", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; H₁=400; k₂=H₂=330; k₂'=H₂'=250; h₂=250", ""],
+  ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+]
+note = "Đơn vị nguồn là mm. Trên hình: khung trên 1 490, khung dưới 1 000 (biên 300/H₁/300); k₂=H₂; k₂'=H₂'."
+
+[[tables]]
+id = "P.15.IE.463b"
+section = "P.15"
+title = "Biển số IE.463b — Thông số kỹ thuật yêu cầu"
+part = 5
+pages = [25, 25]
+sign_codes = ["IE.463b"]
+unit = "cm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Chữ", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₁=H₁=33; k₁'=H₁'=25", ""],
+  ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+  ["Mũi tên", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+]
+note = "Cảnh báo nguồn: bảng ghi 'Đơn vị: cm' và dùng ký hiệu k₁/H₁/k₁'/H₁', trong khi hình vẽ không in đơn vị và ghi 1 490, 1 000, 300 cùng nhãn k₂/H₂/k₂'/H₂' (so với IE.463a vốn ghi mm và cùng trị số). Giữ nguyên nguồn."
+
+[[tables]]
+id = "P.15.IE.463c"
+section = "P.15"
+title = "Biển số IE.463c — Thông số kỹ thuật yêu cầu"
+part = 5
+pages = [26, 26]
+sign_codes = ["IE.463c"]
+unit = "cm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Chữ", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₁=H₁=33; k₁'=H₁'=25", ""],
+  ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+]
+note = "Cảnh báo nguồn: bảng ghi 'Đơn vị: cm', nhưng đầu mũi nhọn trên hình không ghi đơn vị và in góc 120° cùng số 250 và 85 (so với IE.461c/d vốn ghi cùng trị số với đơn vị bảng mm). Giữ nguyên nguồn."
+
+[[tables]]
+id = "P.16.IE.464a"
+section = "P.16"
+title = "Biển số IE.464a — Thông số kỹ thuật yêu cầu"
+part = 5
+pages = [27, 28]
+sign_codes = ["IE.464a"]
+unit = "cm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Tên địa điểm", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₁=H₁=40", ""],
+  ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+  ["Mũi tên", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "Phụ lục", ""],
+  ["Ký hiệu đường cao tốc", "Nền vàng huỳnh quang, chữ số đen", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+  ["Ký hiệu quốc lộ", "Nền trắng, chữ số đen", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+]
+note = "Hình CT.01 ở trang 27, hình QL.62 và bảng ở trang 28. Cảnh báo nguồn: ô Kiểu chữ & Kích thước của Mũi tên chỉ ghi cụt chữ 'Phụ lục'. Trên hình: rộng hộp ký hiệu 150, cao 70; khung trên 230, khung dưới 100; mũi tên cao 55."
+
+[[tables]]
+id = "P.16.IE.464b"
+section = "P.16"
+title = "Biển số IE.464b — Thông số kỹ thuật yêu cầu"
+part = 5
+pages = [29, 29]
+sign_codes = ["IE.464b"]
+unit = "mm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Tên địa điểm", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₁=H₁=400", ""],
+  ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+]
+note = "Đơn vị nguồn là mm. Trên hình: đầu mũi nhọn góc 120°, viền 250 và 85; k₁=H₁."
+
+[[tables]]
+id = "P.17.IE.465a"
+section = "P.17"
+title = "Biển số IE.465a — Thông số kỹ thuật yêu cầu"
+part = 5
+pages = [30, 30]
+sign_codes = ["IE.465a"]
+unit = "cm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Tên địa điểm, số km", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₁=H₁=40; H₂=33", ""],
+  ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+]
+note = "Trên hình: k₁=H₁; L chiều rộng, W chiều cao; mẫu hiển thị 2 dòng (ĐT.830 8 km, TP. TÂN AN 23 km)."
+
+[[tables]]
+id = "P.17.IE.465b"
+section = "P.17"
+title = "Biển số IE.465b — Thông số kỹ thuật yêu cầu"
+part = 5
+pages = [31, 31]
+sign_codes = ["IE.465b"]
+unit = "cm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Tên địa điểm, số km", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₁=H₁=40; H₂=33", ""],
+  ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+]
+note = "Trên hình: k₁=H₁; L chiều rộng, W chiều cao; mẫu hiển thị 3 dòng (ĐT.830 8 km, TP. TÂN AN 23 km, TP. MỸ THO 50 km)."
+
+[[tables]]
+id = "P.18.IE.466"
+section = "P.18"
+title = "Biển số IE.466 — Thông số kỹ thuật yêu cầu"
+part = 5
+pages = [32, 32]
+sign_codes = ["IE.466"]
+unit = "cm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Chữ", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₁=H₁=40", ""],
+  ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+  ["Ký hiệu đường cao tốc", "Nền vàng huỳnh quang, chữ số đen", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; 70 x 150", ""],
+  ["Ký hiệu đường tỉnh", "Nền trắng, chữ số đen", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; 70 x 150", ""],
+  ["Biểu tượng", "Nền trắng, hình vẽ đen", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+]
+note = "Trên hình: k₁=H₁; u=½ H₁; biểu tượng vuông 75; mũi tên nhánh góc 45°, thân rộng 30, cao 70; khoảng cách ngang 150 / k₁ / 190 / k₁ / 150."
+
+[[tables]]
+id = "P.19.IE.467a"
+section = "P.19"
+title = "Biển số IE.467a (chỉ dẫn vị trí nhập làn) — Thông số kỹ thuật yêu cầu"
+part = 5
+pages = [33, 33]
+sign_codes = ["IE.467a"]
+unit = "cm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Chữ", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₁=H₁=33; k₁'=H₁'=25", ""],
+  ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+  ["Biểu tượng nhập làn", "Nền đen, mũi tên trắng, vàng huỳnh quang", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "200 x 200", ""],
+]
+note = "Trên hình: a khoảng cách căn giữa; k₁=H₁; k₁'=H₁'; biểu tượng 200x200."
+
+[[tables]]
+id = "P.19.IE.467b"
+section = "P.19"
+title = "Biển số IE.467b (chỉ dẫn khoảng cách đến vị trí nhập làn) — Thông số kỹ thuật yêu cầu"
+part = 5
+pages = [34, 34]
+sign_codes = ["IE.467b"]
+unit = "cm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Chữ", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₂=H₂=33; k₂'=H₂'=25", ""],
+  ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+  ["Số", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; H₁=40", ""],
+  ["Chữ m", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; h₂=25", ""],
+]
+note = "Trên hình: a khoảng cách căn giữa; k₂=H₂; k₂'=H₂'; biểu tượng 200x200; ô khoảng cách dưới cao 100."
+
+[[tables]]
+id = "P.19.bieu-tuong-nhap-lan"
+section = "P.19"
+title = "P.19 c) Kích thước biểu tượng vị trí nhập làn xe trên biển IE.467(a,b)"
+part = 5
+pages = [35, 35]
+sign_codes = ["IE.467a", "IE.467b"]
+unit = "cm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Nền đường", "Đen", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+  ["Mũi tên", "Trắng, vàng huỳnh quang", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "80 x 48", ""],
+]
+note = "Trên hình: tổng 200x200; vạch đứt 15/15; nhánh nhập góc 135°/45°, đoạn trên 45; mũi tên cao 80, rộng 48; khe hở đáy 6 / 3 / 6."
+
+[[tables]]
+id = "P.20.IE.468"
+section = "P.20"
+title = "Biển số IE.468a, b, c — Thông số kỹ thuật yêu cầu"
+part = 5
+pages = [36, 36]
+sign_codes = ["IE.468a", "IE.468b", "IE.468c"]
+unit = "cm"
+columns = ["A", "B", "C", "D", "E", "F"]
+rows = [["30", "90", "12,5", "7,5", "45°", "1,6"]]
+note = "Chênh lệch nguồn: Phụ lục P và Bảng 5 đều có IE.468(a,b,c), nhưng Bảng 46.8 chỉ liệt kê IE.468(a,b)."
+
+[[tables]]
+id = "P.21.IE.469"
+section = "P.21"
+title = "Tiêu phản quang — Biển số IE.469"
+part = 5
+pages = [37, 37]
+sign_codes = ["IE.469"]
+unit = "cm"
+columns = ["Kích thước", "A", "B", "C", "D", "E", "F"]
+rows = [["Loại B", "30", "50", "15", "25", "1,5", "1,5"], ["Loại A", "60", "80", "30", "40", "2,0", "2,0"]]
+note = "Khớp gấp 10× với hai hàng tốc độ 60-80 và >80 của Bảng 56.3.2 (mm)."
+
+[[tables]]
+id = "P.22.IE.470"
+section = "P.22"
+title = "Biển số IE.470 — Thông số kỹ thuật yêu cầu"
+part = 5
+pages = [38, 38]
+sign_codes = ["IE.470"]
+unit = "cm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Chữ", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; Bề rộng 80% (spacing)", ""],
+  ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+  ["Biểu tượng", "Nền trắng, hình vẽ đen", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "75 x 75", ""],
+]
+note = "Bảng gốc có 1 cột trống không tiêu đề giữa 'Vật liệu' và 'Kiểu chữ & Kích thước'. Trên hình: cao các dải 15 / 20 / 10 / 15 / 10 / 75 / 10 / 20 / 15 (tổng 190)."
+
+[[tables]]
+id = "P.23.IE.471"
+section = "P.23"
+title = "Biển số IE.471 — Thông số kỹ thuật yêu cầu"
+part = 5
+pages = [39, 39]
+sign_codes = ["IE.471"]
+unit = "cm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Chữ", "Đen", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₁=H₁=40; k₁'=H₁'=30", ""],
+  ["Nền", "Vàng huỳnh quang", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+]
+note = "Tiêu đề bảng gốc in 'Thông số kỹ thuật yêu cầu của'. Trên hình: k₁=H₁; k₁'=H₁'; L chiều rộng, W chiều cao."
+
+[[tables]]
+id = "P.24.IE.472a"
+section = "P.24"
+title = "Biển số IE.472a — Thông số kỹ thuật yêu cầu"
+part = 5
+pages = [40, 40]
+sign_codes = ["IE.472a"]
+unit = "cm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Chữ", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₁=H₁=40; k₁'=H₁'=30; h₂=25", ""],
+  ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+]
+note = "Trên hình: a khoảng cách căn giữa; k₁=H₁; k₁'=H₁'; khung trên 180, khung dưới 100. Chênh lệch nguồn: Phụ lục P và Bảng 5 có IE.472(a..e), Bảng 46.8 chỉ ghi IE.472(a,b)."
+
+[[tables]]
+id = "P.24.IE.472b"
+section = "P.24"
+title = "Biển số IE.472b (Trạm thu phí) — Thông số kỹ thuật yêu cầu"
+part = 5
+pages = [41, 41]
+sign_codes = ["IE.472b"]
+unit = "cm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Chữ", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₁=H₁=40; k₁'=H₁'=30", ""],
+  ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+]
+note = "Trên hình: k₁=H₁; k₁'=H₁'; L chiều rộng, W chiều cao."
+
+[[tables]]
+id = "P.24.IE.472c"
+section = "P.24"
+title = "Biển số IE.472c (Thu phí không dừng) — Thông số kỹ thuật yêu cầu"
+part = 5
+pages = [42, 42]
+sign_codes = ["IE.472c"]
+unit = "cm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Chữ", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt1; H₁=33; H₁'=25", ""],
+  ["Viền", "Đen", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+  ["Nền", "Vàng huỳnh quang", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+]
+note = "Trên hình: rộng 230, cao 100, biên 5 và 6."
+
+[[tables]]
+id = "P.24.IE.472d"
+section = "P.24"
+title = "Biển số IE.472d (Rút thẻ) — Thông số kỹ thuật yêu cầu"
+part = 5
+pages = [42, 42]
+sign_codes = ["IE.472d"]
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Chữ", "Đen", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt1; H₁=33; H₁'=25", "Đơn vị: mm"],
+  ["Nền", "Vàng huỳnh quang", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+]
+note = "Cảnh báo nguồn (chưa giải quyết): bảng d không có nhãn đơn vị chung phía trên (nhãn 'Đơn vị: cm' phía trên trang thuộc bảng IE.472c); chỉ cột Ghi chú hàng Chữ in 'Đơn vị: mm' trong khi trị số H₁=33, H₁'=25 trùng với IE.472c và IE.472e (đều ghi cm). Không gán unit chung cho bảng. Trên hình: rộng 160, cao 100, biên 5 và 6."
+
+[[tables]]
+id = "P.24.IE.472e"
+section = "P.24"
+title = "Biển số IE.472e (Thu phí) — Thông số kỹ thuật yêu cầu"
+part = 5
+pages = [43, 43]
+sign_codes = ["IE.472e"]
+unit = "cm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Chữ", "Đen", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt1; H₁=33; H₁'=25", ""],
+  ["Nền", "Vàng huỳnh quang", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+]
+note = "Trên hình: rộng 160, cao 100, biên 5 và 6."
+
+[[tables]]
+id = "P.25.IE.473"
+section = "P.25"
+title = "Biển số IE.473 — Thông số kỹ thuật yêu cầu"
+part = 5
+pages = [44, 44]
+sign_codes = ["IE.473"]
+unit = "cm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Chữ", "Đen", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₁=H₁=40; k₁'=H₁'=30", ""],
+  ["Nền", "Vàng huỳnh quang", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+]
+note = "Trên hình: k₁=H₁; k₁'=H₁'; L chiều rộng, W chiều cao."
+
+[[tables]]
+id = "P.26.IE.474"
+section = "P.26"
+title = "Biển số IE.474 — Thông số kỹ thuật yêu cầu"
+part = 5
+pages = [45, 45]
+sign_codes = ["IE.474"]
+unit = "cm"
+columns = ["Hạng mục", "Màu sắc", "Vật liệu", "Kiểu chữ & Kích thước", "Ghi chú"]
+rows = [
+  ["Chữ", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "gt2; k₁=H₁=40; k₁'=H₁'=30", ""],
+  ["Nền", "Xanh lá cây", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+  ["Mũi tên", "Trắng", "Màng phản quang loại VIII, IX, XI cấu trúc kim cương", "", ""],
+]
+note = "Trên hình: a khoảng cách căn giữa; k₁=H₁; k₁'=H₁'; khung trên 180, khung dưới 100; mũi tên cao 61,5."

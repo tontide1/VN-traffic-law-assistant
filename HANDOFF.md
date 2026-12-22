@@ -15,6 +15,87 @@ Không ghi bí mật, khoá API, nội dung `.env`.
 
 ---
 
+## Phiên 2026-12-22 — Sửa lỗi sau review PR #13
+
+- Nhánh `feat/qcvn41`: `5a50bf2` sửa kiểm trích dẫn đơn vị ghép; `f445e81` sửa URL Công báo phần 5 cho báo cáo và bản dựng mới, dùng chung các kiểm tra toàn vẹn; `4b816cb` cập nhật mục lục ADR, backlog QCVN, tham chiếu nguồn và [cách đếm 97 bảng thành 119 đoạn](docs/runbooks/legal-corpus-operations.md). Không đổi kết quả benchmark hay trạng thái P7/M4.
+- Trước sửa, 5 ca đơn vị ghép và URL báo cáo thất bại. Sau sửa: `uv run ruff check` sạch, `REQUIRE_CORPUS_V3=1 uv run pytest -q --tb=short` trên pgvector riêng đạt 630, 1 cảnh báo OpenTelemetry; `bun run test` đạt 130, `bun run build` thành công. `sha256sum -c` đạt 86/86 (v2), 87/87 (v3), 6/6 (hồ sơ).
+- Dựng thử ở thư mục tạm với tokenizer đã ghim, đối chiếu nội dung và thứ tự 942 đoạn trước khi dùng lại vector. Chỉ `README.md`, `provenance/sources.md` và `MANIFEST.sha256` khác bản đã duyệt. Không thay gói đóng băng bằng bản thử. Staging vẫn chạy image cũ; cần kiểm tra lại trên ingress đích trước phát hành.
+
+## Phiên 2026-12-22 — Nạp corpus 3.0 lên staging MCP và kiểm tra sau nạp
+
+- Nhánh `feat/qcvn41`, image backend dựng từ `01db6fc`. Chủ dự án chấp nhận đối chiếu tương đương vì VBPL không hiện tab lịch sử; xem [hồ sơ](docs/approvals/qcvn41/README.md) (`sha256sum -c SHA256SUMS`: 6/6). Đã thử khôi phục dump 2.0 vào DB tạm: số văn bản, đoạn, mã băm nội dung, phiên bản và manifest khớp. Chủ dự án xác nhận đã chuyển bản sao ra ngoài máy.
+- Trước nạp: `sha256sum -c MANIFEST.sha256` đạt 86/86 (v2), 87/87 (v3); `uv run ruff check` sạch, `REQUIRE_CORPUS_V3=1 uv run pytest` trên pgvector riêng đạt 625, 1 cảnh báo; `bun run test` đạt 130 và `bun run build` thành công.
+- Staging: đã cấp quyền đọc PDF Công báo phần 5 cho UID 10001. `bootstrap` thoát 0, API và bootstrap cùng image, cùng mount `corpus_v3` chỉ đọc tại `/srv/corpus_v2`. `corpus_meta` khớp manifest 3.0 của phiên dưới; 4.132 đoạn, gồm 942 đoạn QCVN. Sáu dịch vụ healthy, tunnel vẫn tắt. Rollback phải hoàn nguyên đồng thời DB, mount và image tương thích theo [runbook](docs/runbooks/legal-corpus-operations.md#9-rollback).
+- `deploy/smoke-test.sh` **không đạt trên nginx staging MCP**: danh sách đường dẫn cho phép chặn health API, Admin, tra cứu và chat (404). Không mở thêm đường dẫn. Metadata OAuth trả 200, `/mcp` không token với Host hợp lệ trả 401. Đã trả cấu hình provider về ban đầu.
+- Stack cô lập cùng image backend, corpus 3.0, nginx chuẩn và OpenRouter giả: `SMOKE_MIN_FRAME_GAP_MS=1500 deploy/smoke-test.sh` đạt 11/11 (SSE 2.655 ms); tra cứu đúng 6/6 mẫu. Admin ghi nhận hai lượt P.107a và W.229; đối chiếu mã đoạn trên SSE, không phải trong chi tiết Admin. Đã dọn stack tạm. Chưa kiểm chất lượng LLM thật hoặc phát hành production; nếu cần phục vụ Chat/Admin, phải kiểm lại trên môi trường cho phép các tuyến này.
+
+## Phiên 2026-12-22 — Chặng D: sửa C1–C3, `agy` review kỹ thuật PASS
+
+- Nhánh `feat/qcvn41`, commit `dfcff7e`. `backend/src/traffic_law_chatbot/corpus/build_v3.py` lấy đơn vị từ cột hoặc tiêu đề của 11 bảng, ghép chú thích như runtime. Thêm kiểm thử mất đơn vị, giả mạo chú thích `visual_only` và rollback v3 → v2 trên DB tạm.
+- Dựng lại 22/4.132 đoạn và vector tương ứng bằng ONNX ghim; giữ nguyên nền v2 và 350 đoạn hình. SHA-256 của `corpus_v3/MANIFEST.sha256`: `4e70abffaeeb36a78a1b51f1ed39b029641adf14d318bb319391502995c6718a`. Bản trước ở `.scratch/qcvn-r2/pre-c1/`. Đối chiếu 526 trị số: đúng đơn vị đều được chấp nhận, thử một đơn vị sai cho mỗi trị số đều có cảnh báo.
+- `sha256sum -c MANIFEST.sha256`: v2 86/86, v3 87/87. `uv run ruff check` sạch; `REQUIRE_CORPUS_V3=1 uv run pytest -q --tb=short` trên `pgvector/pgvector:0.8.7-pg17` tạm: **625 passed, 1 warning** (FastAPI/OpenTelemetry). `agy` review độc lập C1–C3: **PASS kỹ thuật**, không thay thế ký duyệt.
+- Tiếp theo: lưu biên bản Chặng D ngoài `.scratch/` ở nơi bền vững, đủ ba vai trò, manifest mới, URL nguồn và ngày truy cập. Chưa push, chưa phát hành, chưa đổi CI hay staging.
+
+## Phiên 2026-12-22 — Chặng D: sửa F01–F10, dựng lại `corpus_v3`, review vòng 3 đạt
+
+- Nhánh `feat/qcvn41`, commit `a553482` (sạch sau commit, chưa push). Sửa `backend/src/traffic_law_chatbot/corpus/{build_v3,integrity}.py`, `retrieval/search.py`, `mcp/tools/lookup.py` và các test backend. Thiếu `corpus_meta` chặn khởi động; ID `QCVN41:...` dùng MCP search, không mở rộng lookup theo ADR-0007.
+- Dựng ngoại tuyến bằng ONNX ghim: 4.132 đoạn (3.190 đoạn và vector nền v2 bất biến + 942 QCVN: 473 chữ, 119 bảng, 350 hình). Có 8 đoạn chữ trên 512 token, tối đa 657. SHA-256 của `corpus_v3/MANIFEST.sha256`: `c53a4d189dc69dd249b09f9db0bd460cc3e8ef469839abec5fdaef999c9b46a1`. Dữ liệu nặng chỉ có trên đĩa, không nằm trong Git.
+- Review độc lập vòng 2 phát hiện ghi chú I.440 lộ kích thước và test rollback giả định có gói v3. Đã chuyển ghi chú sang bảng `M.4.z.i440`, giữ đủ 29 ghi chú M, khóa cả chú thích hình bằng digest, tính lại 29 vector thay đổi và sửa fixture. Vòng 3 rà lại hai điểm: **PASS**.
+- Kiểm chứng gói cuối: `cd backend && uv run ruff check` sạch; `REQUIRE_CORPUS_V3=1 TEST_DATABASE_URL=... uv run pytest -q --tb=short` trên `pgvector/pgvector:0.8.7-pg17` tạm: **622 passed, 1 warning** (FastAPI/OpenTelemetry). `sha256sum -c MANIFEST.sha256`: v2 **86/86**, v3 **87/87**. Đối chiếu đủ 942 đoạn với bản gửi review. Bản dựng cũ giữ tại `.scratch/qcvn-r2/{round1,round2}`.
+- Tiếp theo: xác nhận ký duyệt 3 vai trò theo ADR-0014 trước khi phục vụ; chuẩn bị Release asset và CI, sao lưu DB 2.0 trước khi chuyển staging. **Chưa phát hành, chưa đổi staging hoặc CI**; tiếp tục phục vụ v2.
+
+## Phiên 2026-12-22 — Triển khai Chặng D (`corpus_v3` QCVN 41) và review độc lập vòng 1 (`pi`: FAIL)
+
+- **Đã làm** (nhánh `feat/qcvn41`, commit `e0ec803`, chưa push):
+  - Viết bộ dựng ngoại tuyến `backend/src/traffic_law_chatbot/corpus/build_v3.py` và bổ sung `write_npy` thuần stdlib tại `backend/src/traffic_law_chatbot/corpus/npy.py`.
+  - Dựng gói đóng băng `corpus_v3/` ngoại tuyến từ `corpus_v2/` (giữ nguyên `corpus_v2/` chỉ đọc) + `sources/51-2024-TT-BGTVT.congbao-p5.pdf` (`dbcbc88a366c...`) + 943 đoạn trích QCVN 41:2024/BGTVT (tổng 4.133 chunk), tính vector nhúng bằng ONNX ghim `AITeamVN/Vietnamese_Embedding` (`/home/tontide1/.cache/vn-traffic-law-assistant/vietnamese_embedding/onnx`, kiểm 3/3 SHA-256, parity cosine `0.999998` với `corpus_v2`), sinh `corpus_v3/{dataset.json,MANIFEST.sha256,README.md,SCHEMA.md,.gitignore}` (`MANIFEST.sha256` = `26df7a20d42439a3cf91c365a20f1fab3c997d6ae734dfa920eec438b8516271`).
+  - Cập nhật `backend/src/traffic_law_chatbot/corpus/integrity.py` hỗ trợ đồng thời `SUPPORTED_DATASET_VERSIONS = {"2.0", "3.0"}` kèm `_verify_v3_qcvn41()`, cập nhật thông báo thiếu corpus tại `backend/src/traffic_law_chatbot/retrieval/search.py`, và thêm bộ test `backend/tests/test_corpus_v3.py`.
+  - Gửi agent `pi` (pane `wH:p1C`, chỉ đọc) review độc lập diff `dbd02a2..e0ec803` + `corpus_v3/` trước khi xuất bản CI/staging.
+- **Kiểm chứng đã chạy**:
+  - `cd backend && uv run ruff check` → sạch.
+  - `REQUIRE_CORPUS_V3=1 TEST_DATABASE_URL=... uv run pytest -q` trên PostgreSQL/`pgvector` thật (`pgvector/pgvector:0.8.7-pg17`, container tạm `vn-tl-qcvn41-v3-pg` đã dừng và xoá) → **600 passed, 1 warning** (gồm 13/13 ca `tests/test_corpus_v3.py`).
+  - `cd corpus_v2 && sha256sum -c MANIFEST.sha256` → **86/86 OK** (`af5044ed1c11...`, bất biến).
+  - `cd corpus_v3 && sha256sum -c MANIFEST.sha256` → **87/87 OK**.
+  - Review độc lập vòng 1 của `pi`: **`VERDICT: FAIL`** (3 HIGH, 4 MEDIUM, 3 LOW; đồng ý với toàn bộ finding).
+- **Việc còn dở & việc tiếp theo (ưu tiên phiên sau — chưa xuất bản CI/staging)**:
+  1. **Vá 3 HIGH chặn phát hành**:
+     - **F01 (`visual_only` rò trị số hình học)** — `build_v3.py:346-405`: tách nhánh render `visual_only` cho `Bảng O`, `P.3.phan-lan-toc-do`, `P.4.IE.453c` để không đưa hàng bảng chứa kích thước vào chunk truy hồi (chỉ giữ nhãn, tiêu đề, mã nhận diện, tham chiếu trang Công báo và cảnh báo `visual_only`), thêm regression test kiểm nội dung.
+     - **F02 (Bảng thông số mất nhóm đơn vị khi `citation_check`)** — `build_v3.py:259-261,388-400,432-438,503-521`: đơn vị `mm`/`cm` nằm tách ở dòng lời dẫn khiến `extract_legal_numbers` ra `unit=None` và `check_citations` báo oan `con_so_khong_khop` (vd `56.25 mm [1]`, `40 cm [1]`). Gắn đơn vị tường minh cạnh từng trị số có đơn vị được nguồn xác định (tuyệt đối không gắn cho 3 mục `unit=null`), nâng cấp `verify_qcvn_chunks_citation_check` kiểm kết quả thật (đúng đơn vị pass, sai đơn vị cảnh báo).
+     - **F03 (Fail-open khi `corpus_meta` rỗng)** — `retrieval/search.py:148-174`: đóng nhánh `if row is None: return` thành fail-closed trên đường khởi động production (tách xử lý riêng cho fixture test nhỏ hoặc cấp `corpus_meta` hợp lệ), bổ sung test thiếu `corpus_meta`, cùng version khác manifest và rollback hai chiều `v3 ↔ v2`.
+  2. **Vá 4 MEDIUM + 3 LOW**:
+     - **F04**: Tách `K.1`/`K.2` theo nhóm hàng logic hoàn chỉnh thay vì dòng OCR thô (tránh rách hàng ký tự `Q`), lặp lại tiêu đề cột/đơn vị và thêm test biên tách.
+     - **F05**: Siết `_verify_v3_qcvn41()` trong `integrity.py` khóa chặt inventory bắt buộc (471 mục text, tách `K.1`/`K.2`, đúng tập 350 ID `visual_only`, `base_corpus_manifest_sha256`, nội dung `visual_only`) + gọi lại `load_dataset(output_dir)` cuối `build_corpus_v3()` + thêm negative tests cho từng guard.
+     - **F06**: Chốt rõ phạm vi MCP `lookup` với địa chỉ `QCVN41:...` (hiện đòi có `Điều` nên trả `dia_chi_thieu_dieu`), thêm test RAG evidence + MCP search trên QCVN mà không làm lệch bảng phân giải ADR-0007.
+     - **F07**: Cô lập DB/vòng đời fixture `test_corpus_v3.py` và truyền `bootstrap_*=""` tường minh.
+     - **F08/F09/F10**: Đồng bộ `status_note` trong `corpus_v3/provenance/units.toml` (5 part), cập nhật các số liệu thực trong `corpus_v3/SCHEMA.md`, và ghi nhận lại số đo thực tế 8 chunk text > 512 token (`max = 657 ≤ 768`).
+  3. **Dựng lại & re-review**:
+     - Xoá và dựng lại gói `corpus_v3/` ngoại tuyến sạch (tính lại embeddings ONNX cho các chunk thay đổi và sinh lại `MANIFEST.sha256`).
+     - Chạy lại full `ruff` + `pytest` trên PostgreSQL/`pgvector` thật (`REQUIRE_CORPUS_V3=1`).
+     - Gửi `pi` review độc lập vòng 2 tới `VERDICT: pass` trước khi đóng gói GitHub Release asset `corpus_v3`, cập nhật CI, sao lưu DB `2.0` và chuyển `CORPUS_DIR_HOST=../corpus_v3`.
+- **Cảnh báo**:
+  - Giữ nguyên `corpus_v2/` làm bản phục vụ và rollback hiện tại; tuyệt đối chưa đẩy `e0ec803` hay nạp `corpus_v3/` lên staging.
+  - Gói `corpus_v3/` trên đĩa hiện chứa dữ liệu nặng (đã gitignore) của lần dựng vòng 1 — phiên sau phải dựng lại sạch sau khi vá F01/F02/F04/F08/F09.
+- **Trạng thái git**: nhánh `feat/qcvn41` tại `e0ec803` (cộng commit cập nhật `HANDOFF.md` này), chưa push; working tree sạch sau commit.
+
+## Phiên 2026-12-21 — Đồng bộ sau PR #12 và dọn dẹp môi trường
+
+- **Đã làm**:
+  - Fast-forward `master` lên `4b3f994` (PR #12 `fix/mcp-oauth-followup` sau PR #11 `cc6233d` `integration/mcp-oauth`), xoá nhánh local `fix/mcp-oauth-followup` đã merge, bỏ thay đổi chỉnh format cục bộ tại `backend/src/traffic_law_chatbot/config.py`.
+  - Xoá 4 container PostgreSQL test cũ `vn-tl-mcp-t0{2,4,5,6}-postgres-1` (cổng `5439`, `5441`, `5445`, `5446`) cùng 4 volume `vn-tl-mcp-t0{2,4,5,6}_pgdata`; giữ nguyên stack `vn-mcp-staging-*` (6 container).
+  - Xác nhận `.env.example` đã khai báo sẵn `EVAL_JUDGE_MODEL=anthropic/claude-sonnet-4.5` (ghi chú thiếu từ mục 2026-12-13 đã cũ), không sửa `.env.example`.
+- **Kiểm chứng trên `master` (`4b3f994`)**:
+  - Corpus: `cd corpus_v2 && sha256sum -c MANIFEST.sha256 --quiet` → **86/86 OK**.
+  - Frontend: `cd frontend && bun run test && bun run build` → **22 tệp / 130 passed**, `tsc --noEmit` + build Chat và Admin sạch.
+  - Embedding service: `cd embedding-service && uv run ruff check && uv run pytest -q` → ruff sạch, **17 passed, 1 deselected** (`model_gate`).
+  - Backend: `cd backend && uv run ruff check` sạch.
+  - CI GitHub-hosted trên `master` (`4b3f994`): [run 50655612355](https://github.com/tontide1/VN-traffic-law-assistant/actions/runs/50655612355) → **completed / success**.
+  - Ticket MCP: `.scratch/remote-mcp-server/issues/01..15` đều `resolved`.
+- **Chưa kiểm / còn lại**:
+  - Chưa chạy `backend` `pytest` local vì `.env` trỏ `127.0.0.1:5433` và hiện không có PostgreSQL dev lắng nghe ở cổng đó (CI đã xanh).
+  - Công việc chính còn lại để khép M4: **P7** (Golden Set / ngưỡng số / chạy `e2e` với provider thật / ablation) và 2 backlog ngoài phạm vi v1 trong `ROADMAP.md`.
+  - Hạ tầng production ngoài repo (TLS/HSTS/CSP, `COOKIE_SECURE`, `SETTINGS_KEY`, `ALLOWED_ORIGINS`) vẫn nằm ở phía triển khai.
+- **Trạng thái git**: `master` tại `4b3f994` khớp `origin/master`; commit cập nhật `HANDOFF.md` này là thay đổi duy nhất.
+
 ## Phiên 2026-12-19 — Kiểm chứng cuối và review độc lập trước PR (Chặng 2 Remote MCP OAuth)
 
 - **Phạm vi**: Thực hiện kiểm chứng toàn diện (A) và review độc lập 5 mảng trên diff `4788c5f...807391c` (B) cho nhánh `integration/mcp-oauth` (`HEAD=807391c`, base `master=4788c5f`). Không sửa code nguồn, không commit/push/PR/merge, không thay đổi staging hay `corpus_v2/`. Báo cáo đầy đủ đặt tại `~/.herdr-orch/VN-traffic-law-assistant/task-mcp-preflight/agy.md`; đã cập nhật ticket cục bộ `.scratch/remote-mcp-server/issues/14-claude-staging.md` (`Status: resolved`) và thêm mục này để `pi` rà soát trước khi commit.

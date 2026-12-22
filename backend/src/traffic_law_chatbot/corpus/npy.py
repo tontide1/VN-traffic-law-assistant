@@ -68,3 +68,22 @@ def read_npy(path: Path) -> NpyArray:
     if sys.byteorder == "big":
         values.byteswap()
     return NpyArray(shape=shape, dtype=dtype, values=values)
+
+
+def write_npy(path: Path, values: array, shape: tuple[int, int]) -> None:
+    """Ghi mảng float32 little-endian thứ tự C theo định dạng `.npy` v1.0."""
+    if values.typecode != "f":
+        raise NpyFormatError(f"write_npy chỉ hỗ trợ float32 ('f'), nhận {values.typecode!r}")
+    rows, width = shape
+    if len(values) != rows * width:
+        raise NpyFormatError(f"số phần tử {len(values)} không khớp shape {shape}")
+    header_dict = f"{{'descr': '<f4', 'fortran_order': False, 'shape': ({rows}, {width}), }}"
+    header_bytes = header_dict.encode("latin-1")
+    # Tổng preamble (10 byte) + header + '\n' phải chia hết cho 64 theo đặc tả .npy v1.0.
+    pad = (64 - (10 + len(header_bytes) + 1) % 64) % 64
+    header = header_bytes + (b" " * pad) + b"\n"
+    payload = array("f", values)
+    if sys.byteorder == "big":
+        payload.byteswap()
+    preamble = NPY_MAGIC + b"\x01\x00" + len(header).to_bytes(2, "little")
+    path.write_bytes(preamble + header + payload.tobytes())

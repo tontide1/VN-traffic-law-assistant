@@ -1,0 +1,261 @@
+# Bản chép phục vụ đối chiếu, không thay thế Công báo. pages là khoảng trang PDF, tính từ 1.
+# orders gồm cả hai đầu; bảng N và O chỉ có ảnh nên không có order.
+[[tables]]
+id = "1"
+title = "Kích thước cơ bản của biển báo hệ số 1"
+orders = [203, 273]
+part = 1
+pages = [15, 15]
+columns = ["Loại biển", "Kích thước", "Độ lớn (mm)"]
+rows = [
+  ["Biển tròn", "Đường kính ngoài của biển báo, D", "700"],
+  ["Biển tròn", "Chiều rộng của mép viền đỏ, B", "100"],
+  ["Biển tròn", "Chiều rộng của vạch đỏ, A", "50"],
+  ["Biển bát giác", "Đường kính ngoài biển báo, D", "600"],
+  ["Biển bát giác", "Độ rộng viền trắng xung quanh, B", "30"],
+  ["Biển tam giác", "Chiều dài cạnh của hình tam giác, L", "700"],
+  ["Biển tam giác", "Chiều rộng của viền mép đỏ, B", "50"],
+  ["Biển tam giác", "Bán kính lượn tròn của viền mép đỏ, R", "35"],
+  ["Biển tam giác", "Khoảng cách đỉnh cung tròn đến đỉnh tam giác cơ bản, C", "30"],
+  ["Biển vuông, chữ nhật", "Khoảng cách đỉnh cung tròn đến đỉnh chữ nhật cơ bản, C", "20-30"],
+]
+
+[[tables]]
+id = "2"
+title = "Hệ số kích thước biển báo"
+orders = [274, 297]
+part = 1
+pages = [15, 16]
+columns = ["Loại biển", "Đường cao tốc", "Đường đôi ngoài đô thị", "Đường ô tô thông thường (*)", "Đường đô thị (***)"]
+rows = [
+  ["Biển báo cấm, biển hiệu lệnh, biển báo nguy hiểm và cảnh báo", "2", "1,8", "1,25", "1"],
+  ["Biển chỉ dẫn", "(**)", "2,0", "1,5", "1"],
+]
+
+[[tables]]
+id = "3"
+title = "Biểu tượng đối với từng loại phương tiện"
+orders = [318, 336]
+part = 1
+pages = [18, 18]
+visual_only = true
+columns = ["Hàng hình", "Cột từ trái sang", "Nhãn"]
+rows = [
+  ["1", "1", "Ô tô"], ["1", "2", "Xe con"], ["1", "3", "Xe tải"], ["1", "4", "Xe buýt"],
+  ["1", "5", "Xe khách"], ["1", "6", "Xe sơ-mi rơ-moóc"], ["1", "7", "Xe kéo rơ-moóc"],
+  ["2", "1", "Xe mô tô (Xe máy)"], ["2", "2", "Xe chở hàng bốn bánh gắn động cơ"],
+  ["2", "3", "Xe chở người bốn bánh gắn động cơ"], ["2", "4", "Xe gắn máy"], ["2", "5", "Xe đạp"],
+]
+
+[[tables]]
+id = "4"
+title = "Quy định về chiều cao chữ viết tối thiểu"
+orders = [779, 791]
+part = 1
+pages = [40, 40]
+columns = ["Loại biển chỉ dẫn", "Tốc độ thiết kế (km/h)", "Chiều cao chữ tiếng Việt (cm)", "Chiều cao chữ tiếng Anh (cm)"]
+rows = [["B", "60", "30,0", "20,0"], ["B", "80", "36,0", "24,0"], ["A", "100", "33,0", "25,0"], ["A", "120", "40,0", "30,0"]]
+
+[[tables]]
+id = "5"
+title = "Quy định về kiểu chữ, màu sắc của biển chỉ dẫn"
+orders = [808, 1071]
+part = 1
+pages = [41, 43]
+columns = ["TT", "Mô tả biển chỉ dẫn", "Kiểu chữ", "Màu chữ, số", "Màu nền", "Màu viền"]
+rows = [
+  ["1", "Ký hiệu đường cao tốc", "gt2", "đen", "vàng huỳnh quang", "đen"],
+  ["2", "Ký hiệu quốc lộ, đường tỉnh, đường huyện", "gt2", "đen", "trắng", "đen"],
+  ["3", "Biển số IE.450 (a,b) chỉ dẫn sơ đồ, khoảng cách đến nút giao với đường dẫn vào đường cao tốc", "gt2", "trắng", "xanh lam", "trắng"],
+  ["4", "Biển số IE.451 (a,b) chỉ dẫn lối vào, khoảng cách đến lối vào đường cao tốc", "gt2", "trắng", "xanh lam", "trắng"],
+  ["5", "Biển số IE.452 chỉ dẫn bắt đầu đường cao tốc", "gt2", "trắng", "xanh lá cây", "trắng"],
+  ["6", "Biển số IE.453 (a,b) chỉ dẫn điểm kết thúc, khoảng cách đến điểm kết thúc đường cao tốc", "gt2", "trắng", "xanh lá cây", "trắng"],
+  ["7", "Biển số IE.454 chỉ dẫn khoảng cách đến lối ra phía trước", "gt2", "trắng", "xanh lá cây", "trắng"],
+  ["8", "Biển số IE.455 (a,b) chỉ dẫn khoảng cách đến các lối ra tiếp theo", "gt2", "trắng", "xanh lá cây", "trắng"],
+  ["9", "Biển số IE.456 (a,b,c) chỉ dẫn khoảng cách, hướng rẽ đến trạm dừng nghỉ", "gt2", "trắng", "xanh lá cây", "trắng"],
+  ["10", "Biển số IE.457 (a,b) chỉ dẫn nơi đỗ xe trong trạm dừng nghỉ", "gt2", "trắng", "xanh lá cây", "trắng"],
+  ["11", "Biển số IE.458 chỉ dẫn khoảng cách đến các trạm dừng nghỉ tiếp theo", "gt2", "trắng", "xanh lá cây", "trắng"],
+  ["12", "Biển số IE.459 (a,b) chỉ dẫn khoảng cách đến khu tham quan, du lịch", "gt2", "trắng", "xanh lá cây", "trắng"],
+  ["13", "Biển số IE.460 chỉ dẫn cột lý trình kilômét", "gt2", "trắng", "xanh lá cây", "trắng"],
+  ["14", "Biển số IE.461 (a,b,c) chỉ dẫn khoảng cách đến khu dịch vụ công cộng, giải trí", "gt2", "trắng", "xanh lá cây", "trắng"],
+  ["15", "Biển số IE.461d chỉ dẫn hướng rẽ vào khu giải trí", "gt2", "trắng", "nâu", "trắng"],
+  ["16", "Biển số IE.462 chỉ dẫn tần số trên sóng radio", "gt2", "trắng", "xanh lá cây", "trắng"],
+  ["17", "Biển số IE.463 (a,b,c) chỉ dẫn khoảng cách, hướng rẽ vào Công trình kiểm soát tải trọng xe", "gt2", "trắng", "xanh lá cây", "trắng"],
+  ["18", "Biển số IE.464 (a,b) chỉ dẫn địa điểm và phương hướng", "gt2", "trắng", "xanh lá cây", "trắng"],
+  ["19", "Biển số IE.465 (a,b) chỉ dẫn địa điểm và khoảng cách", "gt2", "trắng", "xanh lá cây", "trắng"],
+  ["20", "Biển số IE.466 chỉ dẫn sơ đồ lối ra một chiều", "gt2", "trắng", "xanh lá cây", "trắng"],
+  ["21", "Biển số IE.467 (a,b) chỉ dẫn vị trí nhập làn, khoảng cách đến vị trí nhập làn", "gt2", "trắng", "xanh lá cây", "trắng"],
+  ["22", "Biển số IE.468 (a,b,c) chỉ dẫn chướng ngại vật phía trước", "-", "-", "vàng huỳnh quang", "đen"],
+  ["23", "Biển số IE.469 chỉ dẫn hướng rẽ", "-", "-", "vàng huỳnh quang", "đen"],
+  ["24", "Biển số IE.470 chỉ dẫn số điện thoại khẩn cấp", "gt2", "trắng", "xanh lá cây", "trắng"],
+  ["25", "Biển số IE.471 chỉ dẫn giữ khoảng cách lái xe an toàn", "gt2", "đen", "vàng huỳnh quang", "đen"],
+  ["26", "Biển số IE.472 (a,b,c,d,e) chỉ dẫn khoảng cách đến trạm thu phí, trạm thu phí, thu phí không dừng, rút thẻ, thu phí", "gt2", "trắng", "xanh lá cây", "trắng"],
+  ["27", "Biển số IE.473 chỉ dẫn giảm tốc độ", "gt2", "đen", "vàng huỳnh quang", "đen"],
+  ["28", "Biển số IE.474 chỉ dẫn lối ra", "gt2", "trắng", "xanh lá cây", "trắng"],
+  ["29", "Các biển chỉ dẫn khác: biển chỉ dẫn địa danh; địa phận hành chính cấp tỉnh, thành phố; biển tên cầu, tên công trình lớn. (Thiết kế chi tiết các biển chỉ dẫn khác có thể vận dụng các quy định về biển chỉ dẫn cho đường ô tô không phải là đường cao tốc ngoại trừ các quy định nêu trong Bảng này)", "gt2", "trắng", "xanh lá cây", "trắng"],
+]
+
+[[tables]]
+id = "46.5.3"
+title = "Kích thước mũi tên (cm)"
+orders = [1081, 1117]
+part = 1
+pages = [44, 45]
+columns = ["Mũi tên", "A", "B", "C", "D", "E", "R"]
+rows = [["Chỉ làn", "80,0", "40,0", "16,25", "7,5", "55,0", "2,5"], ["Chỉ hướng", "48,0", "40,0", "18,0", "4,0", "80,0", "3,0"]]
+
+[[tables]]
+id = "46.8"
+title = "Số hiệu và tên biển chỉ dẫn"
+orders = [1152, 1191]
+part = 1
+pages = [49, 50]
+columns = ["TT", "Số hiệu", "Tên biển chỉ dẫn"]
+rows = [
+  ["1", "IE.450(a,b)", "Sơ đồ, khoảng cách đến nút giao với đường dẫn vào đường cao tốc"],
+  ["2", "IE.451(a,b)", "Lối vào và khoảng cách đến lối vào đường cao tốc"],
+  ["3", "IE.452", "Bắt đầu đường cao tốc"], ["4", "IE.453(a,b)", "Kết thúc đường cao tốc"],
+  ["5", "IE.454", "Khoảng cách đến lối ra phía trước"], ["6", "IE.455(a,b)", "Khoảng cách đến các lối ra tiếp theo"],
+  ["7", "IE.456(a,b,c)", "Trạm dừng nghỉ và khoảng cách đến trạm dừng nghỉ"], ["8", "IE.457(a,b)", "Nơi đỗ xe trong trạm dừng nghỉ"],
+  ["9", "IE.458", "Khoảng cách đến các trạm dừng nghỉ tiếp theo"], ["10", "IE.459(a,b)", "Khoảng cách đến khu tham quan, du lịch"],
+  ["11", "IE.460", "Cột lý trình kilômét"], ["12", "IE.461(a,b,c,d)", "Khu dịch vụ công cộng, giải trí"],
+  ["13", "IE.462", "Tần số trên sóng radio"], ["14", "IE.463(a,b,c)", "Công trình kiểm soát tải trọng xe"],
+  ["15", "IE.464(a,b)", "Địa điểm và phương hướng"], ["16", "IE.465(a,b)", "Địa điểm và khoảng cách"],
+  ["17", "IE.466", "Sơ đồ lối ra một chiều"], ["18", "IE.467(a,b)", "Nhập làn"],
+  ["19", "IE.468(a,b)", "Chướng ngại vật phía trước"], ["20", "IE.469", "Hướng rẽ"],
+  ["21", "IE.470", "Số điện thoại khẩn cấp"], ["22", "IE.471", "Giữ khoảng cách lái xe an toàn"],
+  ["23", "IE.472(a,b)", "Trạm thu phí"], ["24", "IE.473", "Giảm tốc độ"], ["25", "IE.474", "Lối ra"],
+]
+
+[[tables]]
+id = "6"
+title = "Tầm nhìn tối thiểu trên đường nhánh"
+orders = [1208, 1220]
+part = 1
+pages = [52, 52]
+columns = ["Tốc độ thiết kế trên đường nhánh (km/h)", "Tầm nhìn (m)"]
+rows = [["80", "110"], ["60", "75"], ["50", "65"], ["40", "45"], ["35", "35"], ["30", "30"]]
+
+[[tables]]
+id = "7"
+title = "Quy định về khoảng cách đặt Biển số IE.469"
+orders = [1327, 1342]
+part = 1
+pages = [65, 65]
+columns = ["Tốc độ (km/h)", "Bán kính cong (m)", "Khoảng cách biển (m)"]
+rows = [["< 30", "< 60", "12"], ["30 - 50", "60 - 120", "24"], ["50 - 70", "120 - 220", "36"], ["70 - 100", "220 - 380", "48"]]
+
+[[tables]]
+id = "56.3.2"
+title = "Kích thước tiêu phản quang dạng mũi tên (mm)"
+orders = [1448, 1473]
+part = 1
+pages = [73, 74]
+columns = ["Tốc độ thiết kế (km/h)", "A", "B", "C", "D", "E", "F"]
+rows = [
+  ["< 60", "220", "400", "110", "200", "10", "10"],
+  ["60 - 80", "300", "500", "150", "250", "15", "15"],
+  ["> 80", "600", "800", "300", "400", "20", "20"],
+]
+
+[[tables]]
+id = "A.1"
+title = "Khoảng cách tối thiểu nhìn thấy đèn tín hiệu"
+orders = [1653, 1669]
+part = 1
+pages = [87, 87]
+columns = ["Tốc độ V85 (km/h)", "Khoảng cách nhìn thấy nhỏ nhất (m)"]
+rows = [["30", "50"], ["40", "65"], ["50", "85"], ["60", "110"], ["70", "140"], ["80", "165"], ["90", "195"]]
+
+[[tables]]
+id = "G.1"
+title = "Chiều dài tầm nhìn vượt xe tối thiểu dùng để xác định vùng cấm vượt"
+orders = [2740, 2776]
+part = 2
+pages = [83, 83]
+columns = ["Tốc độ hạn chế lớn nhất hoặc tốc độ V85 (km/h)", "Tầm nhìn vượt xe tối thiểu (m) (chỉ dùng để xác định vùng cấm vượt)"]
+rows = [
+  ["30", "120"], ["40", "140"], ["50", "160"], ["60", "180"], ["70", "210"],
+  ["80", "245"], ["90", "280"], ["100", "320"], ["110", "355"], ["120", "395"],
+]
+
+[[tables]]
+id = "I.3"
+title = "Bảng các giá trị kích thước trên Hình I.3 (mm)"
+orders = [3728, 3749]
+part = 3
+pages = [34, 34]
+columns = ["A", "B", "C", "D", "E", "F", "G", "H", "J"]
+rows = [["300", "600", "12", "90", "100", "70", "250", "90", "40"]]
+
+# Mỗi ký tự ở K.1/K.2 có 4 ô liên tiếp trong provisions; không chép lại 528 ô.
+[[tables]]
+id = "K.1"
+title = "Kiểu chữ thường (gt2), đơn vị mm, chiều cao chữ 100 mm"
+orders = [3761, 4034]
+part = 3
+pages = [37, 38]
+columns = ["Chữ", "Lề trái", "Giữa", "Lề phải"]
+
+[[tables]]
+id = "K.2"
+title = "Kiểu chữ nén (gt1), đơn vị mm, chiều cao chữ 100 mm"
+orders = [4051, 4324]
+part = 3
+pages = [41, 41]
+columns = ["Chữ", "Lề trái", "Giữa", "Lề phải"]
+
+[[tables]]
+id = "N"
+title = "Mã hiệu đường cao tốc"
+part = 4
+pages = [75, 76]
+columns = ["Mã đường cao tốc", "Tên đường cao tốc", "Ghi chú"]
+rows = [
+  ["CT.01", "Đường cao tốc Bắc - Nam phía Đông Hà Nội - Cần Thơ", "Điểm đầu: tại nút giao Pháp Vân. Điểm cuối: TP. Cần Thơ. Tuyến đi qua các vị trí: Pháp Vân - Cầu Giẽ - Ninh Bình - Nghi Sơn (Thanh Hoá) - Vũng Áng (Hà Tĩnh) - Bùng (Quảng Bình) - Cam Lộ (Quảng Trị) - La Sơn (Thừa Thiên Huế) - Tuý Loan (Đà Nẵng) - Quảng Ngãi - An Nhơn (Bình Định) - Nha Trang - Phan Thiết (Bình Thuận) - Dầu Giây (Đồng Nai) - Long Thành (Đồng Nai) - Bến Lức (Long An) - Trung Lương (Tiền Giang) - Mỹ Thuận (Vĩnh Long) - Cần Thơ"],
+  ["CT.02", "Đường cao tốc Bắc - Nam phía Tây - Đoạn Đoan Hùng - Khe Cò - Đoạn Ngọc Hồi - Rạch Giá", "* Đoạn Đoan Hùng - Khe Cò. Điểm đầu: Đoan Hùng (Phú Thọ). Điểm cuối: Khe Cò (Hà Tĩnh). Tuyến đi qua các vị trí: Đoan Hùng (Phú Thọ) - Chợ Bến (Hoà Bình) - Thạch Quảng (Thanh Hoá) - Tân Kỳ (Nghệ An) - Khe Cò (Hà Tĩnh). * Đoạn Ngọc Hồi - Rạch Giá. Ngọc Hồi (Kon Tum) - Gia Lai - Đắk Lắk – Đắk Nông - Bình Phước - Chơn Thành (Đồng Nai) - Đức Hoà (Long An) – Mỹ An (Đồng Tháp) - Rạch Sỏi (Kiên Giang)"],
+  ["CT.03", "Đường cao tốc Lạng Sơn - Bắc Giang - Bắc Ninh - Hà Nội", "Điểm đầu: Cửa khẩu hữu nghị (Lạng Sơn). Điểm cuối: Nam cầu Phù Đổng (Hà Nội)"],
+  ["CT.04", "Đường cao tốc Hà Nội - Hải Phòng", "Điểm đầu: Hà Nội. Điểm cuối: Hải Phòng"],
+  ["CT.05", "Đường cao tốc Hà Nội - Việt Trì - Lào Cai", "Điểm đầu: Hà Nội. Điểm cuối: Lào Cai"],
+  ["CT.06", "Đường cao tốc Nội Bài - Hạ Long - Móng Cái", "Điểm đầu: Nội Bài. Điểm cuối: Móng Cái"],
+  ["CT.07", "Đường cao tốc Hà Nội - Thái Nguyên - Chợ Mới", "Điểm đầu: Hà Nội. Điểm cuối: Chợ Mới (Bắc Kạn)"],
+  ["CT.08", "Đường cao tốc Láng - Hoà Lạc - Hoà Bình", "Điểm đầu: Láng (Hà Nội). Điểm cuối: Hoà Bình"],
+  ["CT.09", "Đường cao tốc Ninh Bình - Hải Phòng - Quảng Ninh", "Điểm đầu: Ninh Bình. Điểm cuối: Quảng Ninh"],
+  ["CT.10", "Đường cao tốc Hồng Lĩnh - Hương Sơn", "Điểm đầu: Hồng Lĩnh (Hà Tĩnh). Điểm cuối: Hương Sơn (Hà Tĩnh)"],
+  ["CT.11", "Đường cao tốc Cam Lộ - Lao Bảo", "Điểm đầu: Cam Lộ (Quảng Trị). Điểm cuối: Lao Bảo (Quảng Trị)"],
+  ["CT.12", "Đường cao tốc Quy Nhơn - Pleiku", "Điểm đầu: Quy Nhơn (Bình Định). Điểm cuối: Pleiku (Gia Lai)"],
+  ["CT.13", "Đường cao tốc Biên Hoà - Vũng Tàu", "Điểm đầu: Biên Hoà (Đồng Nai). Điểm cuối: Vũng Tàu"],
+  ["CT.14", "Đường cao tốc Dầu Giây - Đà Lạt", "Điểm đầu: Dầu Giây (Đồng Nai). Điểm cuối: Đà Lạt (Lâm Đồng)"],
+  ["CT.15", "Đường cao tốc TP. Hồ Chí Minh - Thủ Dầu Một - Chơn Thành", "Điểm đầu: TP. Hồ Chí Minh. Điểm cuối: Nhơn Thành (Bình Phước)"],
+  ["CT.16", "Đường cao tốc TP. Hồ Chí Minh - Mộc Bài", "Điểm đầu: TP. Hồ Chí Minh. Điểm cuối: Mộc Bài (Tây Ninh)"],
+  ["CT.17", "Đường cao tốc Châu Đốc - Cần Thơ - Sóc Trăng", "Điểm đầu: Châu Đốc (An Giang). Điểm cuối: Sóc Trăng"],
+  ["CT.18", "Đường cao tốc Hà Tiên - Rạch Giá - Bạc Liêu", "Điểm đầu: Hà Tiên (Kiên Giang). Điểm cuối: Bạc Liêu"],
+  ["CT.19", "Đường cao tốc Cần Thơ - Cà Mau", "Điểm đầu: Cần Thơ. Điểm cuối: Cà Mau"],
+  ["CT.20", "Đường cao tốc vành đai 3 TP. Hà Nội", "Trên địa phận thành phố Hà Nội"],
+  ["CT.21", "Đường cao tốc vành đai 4 TP. Hà Nội", "Trên địa phận thành phố Hà Nội"],
+  ["CT.22", "Đường cao tốc vành đai 3 TP. Hồ Chí Minh", "Trên địa phận thành phố Hồ Chí Minh"],
+]
+note = "Ghi chú: Mã hiệu đường cao tốc chưa có trong Quy hoạch mạng lưới đường bộ thời kỳ 2021 - 2030, tầm nhìn đến năm 2050 đã được phê duyệt, sẽ được Bộ Giao thông vận tải cập nhật, bổ sung trong quá trình điều chỉnh quy hoạch và công bố."
+
+[[tables]]
+id = "O"
+title = "Kích thước mã hiệu đường bộ (tổng hợp từ hình và bảng)"
+part = 4
+pages = [77, 80]
+visual_only = true
+columns = ["Mục", "Loại đường", "Mẫu", "Cỡ chữ (cm)", "Rộng", "Cao", "R", "Màu nền"]
+rows = [
+  ["O.a", "Đường cao tốc", "CT.09", "40", "150", "70", "3", "Vàng huỳnh quang"],
+  ["O.a", "Đường cao tốc", "CT.09", "33", "120", "55", "2,4", "Vàng huỳnh quang"],
+  ["O.a", "Đường cao tốc", "CT.09", "30", "100", "50", "2", "Vàng huỳnh quang"],
+  ["O.b", "Quốc lộ", "QL.91B", "40", "150", "70", "3", "Trắng"],
+  ["O.b", "Quốc lộ", "QL.91B", "33", "120", "55", "2,4", "Trắng"],
+  ["O.b", "Quốc lộ", "QL.91B", "30", "100", "50", "2", "Trắng"],
+  ["O.c", "Đường tỉnh", "ĐT.909", "40", "150", "70", "3,0", "Trắng"],
+  ["O.c", "Đường tỉnh", "ĐT.909", "33", "120", "55", "2,4", "Trắng"],
+  ["O.c", "Đường tỉnh", "ĐT.909", "30", "100", "50", "2", "Trắng"],
+  ["O.d", "Đường huyện", "ĐH.23", "40", "150", "70", "3", "Trắng"],
+  ["O.d", "Đường huyện", "ĐH.23", "33", "120", "55", "2,4", "Trắng"],
+  ["O.d", "Đường huyện", "ĐH.23", "30", "100", "50", "2", "Trắng"],
+]
+note = "Chữ/Số/Khung: Đen. Màng phản quang loại VIII, IX, XI cấu trúc kim cương. Kiểu chữ gt2. Trên hình, a là khoảng cách căn giữa; xem hình gốc để đối chiếu các kích thước viền."
