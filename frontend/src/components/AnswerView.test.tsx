@@ -27,6 +27,19 @@ describe("câu trả lời hiển thị như văn bản thuần", () => {
     expect(html).toContain("[9]");
   });
 
+  it("nhãn QCVN phân biệt mã đoạn với Điều của Thông tư", () => {
+    const chunks = ["48", "Bang:1", "M.3.R.E,9a"].map((id, i) => ({
+      ...chunk(i + 1, ""), dieu: null, dia_chi: `Thông tư 51/2024/TT-BGTVT, QCVN41:${id}`,
+    }));
+    const html = renderToStaticMarkup(
+      <AnswerView text="Nguồn [1] [2] [3]" chunks={chunks} loi={[]} activeN={null} onCite={() => {}} />,
+    );
+    expect(html).toContain("QCVN 41 · đoạn 48");
+    expect(html).toContain("QCVN 41 · Bảng 1");
+    expect(html).toContain("QCVN 41 · Phụ lục M.3");
+    expect(html).not.toContain("Điều 48");
+  });
+
   it("chip hiển thị số theo thứ tự xuất hiện, data-cite giữ số nội bộ để mở panel đúng chunk", () => {
     const html = render("Áp dụng Điều 6 [2], trước đó Điều 7 [1] và [99] ngoài bảng.");
     // Người đọc thấy 1,2 theo thứ tự xuất hiện…

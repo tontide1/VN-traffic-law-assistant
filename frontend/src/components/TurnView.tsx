@@ -1,7 +1,7 @@
 import { Check, ChevronDown, ChevronRight, CircleAlert, CircleX, Circle, Compass, Copy, FileSearch, Hourglass, Loader2, Moon, RotateCcw, Scale, ShieldCheck, ThumbsDown, ThumbsUp, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { answerForCopy, citedNumbers, displayOrder, errorCiteN } from "../lib/answerText";
-import { formatDate } from "../lib/format";
+import { displayAddress, formatDate } from "../lib/format";
 import { ApiError, postCitationReport, postFeedback, type CitationReason } from "../lib/sse";
 import type { Chunk, Turn } from "../lib/types";
 import { AnswerView } from "./AnswerView";
@@ -169,7 +169,7 @@ function Feedback({ t, onRated }: { t: Turn; onRated: (r: 1 | -1) => void }) {
       {reportOpen && !reportDone && (
         <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
           <select value={reportChunk} onChange={(e) => setReportChunk(e.target.value)} aria-label="Trích dẫn" className="h-9 px-3 rounded-lg border border-line-3 bg-surface text-[13px] text-ink outline-none max-w-[260px]">
-            {t.chunks.map((c) => <option key={c.chunk_id} value={c.chunk_id}>{`${c.n}. ${c.dia_chi}`}</option>)}
+            {t.chunks.map((c) => <option key={c.chunk_id} value={c.chunk_id}>{`${c.n}. ${displayAddress(c.dia_chi)}`}</option>)}
           </select>
           <select value={reportReason} onChange={(e) => setReportReason(e.target.value as CitationReason)} aria-label="Lý do" className="h-9 px-3 rounded-lg border border-line-3 bg-surface text-[13px] text-ink outline-none">
             {CITATION_REASONS.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
