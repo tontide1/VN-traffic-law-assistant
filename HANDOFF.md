@@ -15,6 +15,13 @@ Không ghi bí mật, khoá API, nội dung `.env`.
 
 ---
 
+## Phiên 2026-12-22 — Chặng D: sửa C1–C3, `agy` review kỹ thuật PASS
+
+- Nhánh `feat/qcvn41`, commit `dfcff7e`. `backend/src/traffic_law_chatbot/corpus/build_v3.py` lấy đơn vị từ cột hoặc tiêu đề của 11 bảng, ghép chú thích như runtime. Thêm kiểm thử mất đơn vị, giả mạo chú thích `visual_only` và rollback v3 → v2 trên DB tạm.
+- Dựng lại 22/4.132 đoạn và vector tương ứng bằng ONNX ghim; giữ nguyên nền v2 và 350 đoạn hình. SHA-256 của `corpus_v3/MANIFEST.sha256`: `4e70abffaeeb36a78a1b51f1ed39b029641adf14d318bb319391502995c6718a`. Bản trước ở `.scratch/qcvn-r2/pre-c1/`. Đối chiếu 526 trị số: đúng đơn vị đều được chấp nhận, thử một đơn vị sai cho mỗi trị số đều có cảnh báo.
+- `sha256sum -c MANIFEST.sha256`: v2 86/86, v3 87/87. `uv run ruff check` sạch; `REQUIRE_CORPUS_V3=1 uv run pytest -q --tb=short` trên `pgvector/pgvector:0.8.7-pg17` tạm: **625 passed, 1 warning** (FastAPI/OpenTelemetry). `agy` review độc lập C1–C3: **PASS kỹ thuật**, không thay thế ký duyệt.
+- Tiếp theo: lưu biên bản Chặng D ngoài `.scratch/` ở nơi bền vững, đủ ba vai trò, manifest mới, URL nguồn và ngày truy cập. Chưa push, chưa phát hành, chưa đổi CI hay staging.
+
 ## Phiên 2026-12-22 — Chặng D: sửa F01–F10, dựng lại `corpus_v3`, review vòng 3 đạt
 
 - Nhánh `feat/qcvn41`, commit `a553482` (sạch sau commit, chưa push). Sửa `backend/src/traffic_law_chatbot/corpus/{build_v3,integrity}.py`, `retrieval/search.py`, `mcp/tools/lookup.py` và các test backend. Thiếu `corpus_meta` chặn khởi động; ID `QCVN41:...` dùng MCP search, không mở rộng lookup theo ADR-0007.
