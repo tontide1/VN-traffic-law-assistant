@@ -166,6 +166,20 @@ def test_corpus_v3_loader_and_pgvector_round_trip(loaded_corpus_v3: str, dataset
     assert load_corpus(loaded_corpus_v3, dataset_v3.root).status == "skipped"
 
 
+def test_rollback_to_v2_rebuilds_search_without_qcvn(loaded_corpus_v3: str, corpus_v3_dir: Path) -> None:
+    try:
+        result = load_corpus(loaded_corpus_v3, DEFAULT_CORPUS_DIR, force=True)
+        assert result.dataset_version == "2.0"
+        app = create_app(settings=_v3_settings(loaded_corpus_v3, DEFAULT_CORPUS_DIR))
+        with TestClient(app) as client:
+            hits = client.get("/api/documents/search", params={"q": "mũ bảo hiểm"}).json()
+            assert any(hit["doc_id"] == "168/2024/NĐ-CP" for hit in hits)
+        with psycopg.connect(loaded_corpus_v3) as conn:
+            assert conn.execute("SELECT count(*) FROM chunks WHERE kind LIKE 'qcvn_%'").fetchone() == (0,)
+    finally:
+        load_corpus(loaded_corpus_v3, corpus_v3_dir, force=True)
+
+
 def test_corpus_v3_rejects_mismatched_corpus_v2_mount(loaded_corpus_v3: str) -> None:
     async def check() -> None:
         pool = create_pool(loaded_corpus_v3)

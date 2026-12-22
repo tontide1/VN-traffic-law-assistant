@@ -37,6 +37,7 @@ from traffic_law_chatbot.corpus.qcvn_review import (
 )
 from traffic_law_chatbot.pipeline.citation_check import check_citations, extract_legal_numbers
 from traffic_law_chatbot.pipeline.types import EvidenceChunk
+from traffic_law_chatbot.retrieval.footnotes import format_chunk_footnotes
 
 PART5_REL_PATH = "sources/51-2024-TT-BGTVT.congbao-p5.pdf"
 QCVN_STANDARD_HEADER = "Thông tư 51/2024/TT-BGTVT — QCVN 41:2024/BGTVT"
@@ -287,8 +288,9 @@ FOLLOWING_UNIT_RE = re.compile(
     re.IGNORECASE,
 )
 NON_LENGTH_VALUE_COLUMNS = frozenset({"Hạng mục", "Màu sắc", "Vật liệu", "Ghi chú"})
-LENGTH_GROUP_UNITS = {"length_mm": "mm", "length_cm": "cm", "length_m": "m"}
-WRONG_LENGTH_UNIT = {"length_mm": "cm", "length_cm": "mm", "length_m": "cm"}
+MEASUREMENT_UNITS = {"length_mm": "mm", "length_cm": "cm", "length_m": "m", "speed": "km/h"}
+COLUMN_UNIT = re.compile(r"\((mm|cm|m|km/h)\)")
+TITLE_UNIT = re.compile(r"(?:\(|đơn vị )(mm|cm)\b")
 DECLARED_UNIT_LINE = re.compile(r"(?m)^Đơn vị theo nguồn: (mm|cm)\s*$")
 
 
@@ -304,14 +306,27 @@ def _attach_source_unit(value: str, unit: str | None) -> str:
     return NUMERIC_CELL_RE.sub(_replace, value)
 
 
-def _format_table_row(columns: Sequence[str], row: Sequence[str], *, unit: str | None = None) -> str:
+def _legacy_column_unit(column: str, title: str) -> str | None:
+    # Bảng 56.3.2 có tốc độ (km/h) xen với các kích thước (mm) theo tiêu đề.
+    if match := COLUMN_UNIT.search(column):
+        return match.group(1)
+    is_dimension = column in {"Lề trái", "Giữa", "Lề phải"} or re.fullmatch(r"[A-Z]", column)
+    if is_dimension and (match := TITLE_UNIT.search(title)):
+        return match.group(1)
+    return None
+
+
+def _format_table_row(
+    columns: Sequence[str], row: Sequence[str], *, unit: str | None = None, legacy_title: str | None = None
+) -> str:
     parts: list[str] = []
     for column, raw_value in zip(columns, row, strict=True):
         value = str(raw_value).strip()
         if not value:
             continue
-        if unit is not None and column not in NON_LENGTH_VALUE_COLUMNS:
-            value = _attach_source_unit(value, unit)
+        if column not in NON_LENGTH_VALUE_COLUMNS:
+            source_unit = _legacy_column_unit(column, legacy_title) if legacy_title is not None else unit
+            value = _attach_source_unit(value, source_unit)
         parts.append(f"{column}: {value}")
     return "- " + " | ".join(parts) if parts else "- (trống)"
 
@@ -431,7 +446,7 @@ def _build_legacy_table_chunks(tables: Sequence[dict], count_tokens: TokenCounte
         else:
             prefix.append("Cột bảng: " + " | ".join(table["columns"]))
             row_lines = [
-                _format_table_row(table["columns"], row, unit=table.get("unit")) for row in table["rows"]
+                _format_table_row(table["columns"], row, legacy_title=table["title"]) for row in table["rows"]
             ]
             suffix = [f"Ghi chú nguồn: {table['note']}"] if table.get("note") else []
             if table.get("note"):
@@ -598,7 +613,8 @@ def verify_qcvn_chunks_citation_check(chunks: Sequence[dict]) -> None:
     declared_units: dict[str, str] = {}
     groups_by_provision: dict[str, set[str]] = {}
     for chunk in chunks:
-        text = chunk["text"]
+        notes = format_chunk_footnotes(chunk["footnotes"])
+        text = "\n".join((chunk["text"], *notes))
         numbers = extract_legal_numbers(text)
         evidence = EvidenceChunk(
             n=1,
@@ -606,7 +622,7 @@ def verify_qcvn_chunks_citation_check(chunks: Sequence[dict]) -> None:
             dia_chi=chunk["chunk_id"],
             noi_dung=chunk["body"],
             doc_id=chunk["doc_id"],
-            check_text=chunk["text"],
+            check_text=text,
             so_hieu=chunk["doc_id"],
             hieu_luc="con_hieu_luc",
         )
@@ -617,6 +633,14 @@ def verify_qcvn_chunks_citation_check(chunks: Sequence[dict]) -> None:
                 continue
             if sentence.startswith("- "):
                 sentence = sentence[2:]
+                if chunk["kind"] == "qcvn_table" and ":Bang:" in chunk["provision_id"]:
+                    for cell in sentence.split(" | "):
+                        column, _, value = cell.partition(": ")
+                        expected = _legacy_column_unit(column, chunk["section_title"])
+                        if expected and any(
+                            MEASUREMENT_UNITS.get(n.group) != expected for n in extract_legal_numbers(value)
+                        ):
+                            raise ValueError(f"{chunk['chunk_id']} thiếu hoặc sai đơn vị {expected}: {cell}")
             outcome = check_citations(f"{sentence} [1].", [evidence])
             if outcome.status != "answer":
                 kinds = [error.kind for error in (*outcome.hard_errors, *outcome.soft_errors)]
@@ -630,37 +654,36 @@ def verify_qcvn_chunks_citation_check(chunks: Sequence[dict]) -> None:
             if previous_unit != unit:
                 raise ValueError(f"{provision_id} khai báo đơn vị mâu thuẫn: {previous_unit} và {unit}")
             groups_by_provision.setdefault(provision_id, set()).update(
-                number.group for number in numbers if number.group in LENGTH_GROUP_UNITS
+                number.group for number in extract_legal_numbers(chunk["body"]) if number.group in MEASUREMENT_UNITS
             )
 
         seen: set[tuple[float, str | None]] = set()
         for number in numbers:
-            if number.group not in LENGTH_GROUP_UNITS:
+            if number.group not in MEASUREMENT_UNITS:
                 continue
             key = (number.value, number.group)
             if key in seen:
                 continue
             seen.add(key)
             raw = text[number.start : number.end]
-            correct = check_citations(f"Giá trị {raw} {LENGTH_GROUP_UNITS[number.group]} [1].", [evidence])
+            correct = check_citations(f"Giá trị {raw} {MEASUREMENT_UNITS[number.group]} [1].", [evidence])
             if correct.status != "answer":
                 raise ValueError(f"{chunk['chunk_id']} không chấp nhận trị số đúng đơn vị: {raw} {number.group}")
-            wrong_group = f"length_{WRONG_LENGTH_UNIT[number.group]}"
+            wrong_group = "length_mm" if number.group == "length_cm" else "length_cm"
+            wrong_unit = MEASUREMENT_UNITS[wrong_group]
             if any(
                 candidate.group == wrong_group
                 and math.isclose(candidate.value, number.value, rel_tol=1e-9, abs_tol=1e-9)
                 for candidate in numbers
             ):
                 continue
-            wrong = check_citations(
-                f"Giá trị {raw} {WRONG_LENGTH_UNIT[number.group]} [1].", [evidence]
-            )
+            wrong = check_citations(f"Giá trị {raw} {wrong_unit} [1].", [evidence])
             if wrong.status != "answer_warning" or not any(
                 error.kind == "con_so_khong_khop" for error in wrong.soft_errors
             ):
                 raise ValueError(
                     f"{chunk['chunk_id']} không cảnh báo con_so_khong_khop cho trị số sai đơn vị: "
-                    f"{raw} {WRONG_LENGTH_UNIT[number.group]}"
+                    f"{raw} {wrong_unit}"
                 )
 
     for provision_id, unit in declared_units.items():

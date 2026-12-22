@@ -156,6 +156,13 @@ def test_verify_v3_pins_visual_only_content_by_digest(dataset_v3: CorpusDataset)
         _verify(dataset_v3, chunks=chunks)
 
 
+def test_verify_v3_rejects_dimensions_in_visual_footnotes(dataset_v3: CorpusDataset) -> None:
+    victim = next(c for c in dataset_v3.chunks if c["provision_id"].endswith(":M.4.I.440"))
+    notes = [*victim["footnotes"], {"anchor": "ghi_chu_hinh", "text": "56.25 mm"}]
+    with pytest.raises(CorpusIntegrityError, match="băm nội dung visual_only"):
+        _verify(dataset_v3, chunks=_mutate_chunk(dataset_v3, victim["chunk_id"], footnotes=notes))
+
+
 def test_verify_v3_rejects_text_header_body_mismatch(dataset_v3: CorpusDataset) -> None:
     victim = next(chunk for chunk in dataset_v3.chunks if chunk["kind"] == "qcvn_visual")
     chunks = _mutate_chunk(dataset_v3, victim["chunk_id"], text=f"{victim['text']} ")

@@ -236,7 +236,7 @@ def test_annex_p_and_m_rows_attach_source_units_and_citation_check_enforces_them
     verify_qcvn_chunks_citation_check(chunks)
 
     # Bỏ hết đơn vị khỏi hàng bảng phải bị quét phát hiện, không chỉ ném ngoại lệ hình thức.
-    broken = dict(m_chunk)
+    broken = {**m_chunk, "footnotes": [{"text": "Ghi chú riêng: 10 mm"}]}
     for with_unit in ("75 mm", "56.25 mm", "37,5 mm"):
         broken["body"] = broken["body"].replace(with_unit, with_unit.removesuffix(" mm"))
     broken["text"] = f"{broken['header']}\n{broken['body']}"
@@ -275,6 +275,36 @@ def test_unit_null_table_and_non_length_markers_are_not_assigned_units() -> None
     assert "E: 80%" in p20_chunk["body"] and "80 cm" not in p20_chunk["body"]
     assert "F: 1,6 cm" in p20_chunk["body"]
     verify_qcvn_chunks_citation_check(chunks)
+
+
+def test_legacy_measurements_are_citable_with_their_source_units() -> None:
+    corpus = load_dataset(DEFAULT_CORPUS_DIR)
+    assert corpus.manifest_sha256 == MANIFEST
+    rows = {row["order"]: row for row in corpus.provisions if row["doc_id"] == DOC_ID}
+    sources = next(document["sources"] for document in corpus.documents if document["doc_id"] == DOC_ID)
+    chunks = _build_legacy_table_chunks(review_tables(rows, sources), _words_tokens)
+    examples = {
+        "1": ("700 mm", "20 mm", "30 mm"),
+        "4": ("60 km/h", "30,0 cm"),
+        "46.5.3": ("80,0 cm",),
+        "6": ("110 m",),
+        "7": ("30 km/h", "50 km/h", "120 m", "12 m"),
+        "56.3.2": ("60 km/h", "220 mm"),
+        "A.1": ("50 m",),
+        "G.1": ("120 m",),
+        "I.3": ("300 mm",),
+        "K.1": ("85,86 mm",),
+        "K.2": ("57,10 mm",),
+    }
+    for tid, values in examples.items():
+        chunk = next(c for c in chunks if c["provision_id"] == f"{DOC_ID}:QCVN41:Bang:{tid}")
+        for value in values:
+            assert check_citations(f"Giá trị {value} [1].", [_evidence(chunk)]).status == "answer", (tid, value)
+    mixed = next(c for c in chunks if c["provision_id"].endswith(":Bang:56.3.2"))
+    assert "60 mm" not in mixed["body"]
+    broken = {**mixed, **{key: mixed[key].replace("220 mm", "220") for key in ("body", "text")}}
+    with pytest.raises(ValueError, match=r"56\.3\.2"):
+        verify_qcvn_chunks_citation_check([broken])
 
 
 def _k_fixture(start: int, table_id: str) -> tuple[list[dict], list[list[str]]]:
