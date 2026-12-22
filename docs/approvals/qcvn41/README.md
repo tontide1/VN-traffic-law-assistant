@@ -1,7 +1,7 @@
 # Hồ sơ phê duyệt QCVN 41:2024/BGTVT — corpus 3.0
 
 **Đã ghi nhận quyết định của chủ dự án ngày 22/12/2026. Chưa mở triển khai.**
-Cần đối chiếu lịch sử hiệu lực của Thông tư 51/2024/TT-BGTVT trên VBPL hoặc có xác nhận tương đương theo [runbook §5–6](../../runbooks/legal-corpus-operations.md). Phải sao lưu DB 2.0 trước khi nạp.
+[VBPL xác nhận Thông tư 51/2024/TT-BGTVT còn hiệu lực](vbpl-verification.md). Vẫn cần đối chiếu lịch sử hiệu lực trên VBPL hoặc có xác nhận tương đương theo [runbook §5–6](../../runbooks/legal-corpus-operations.md). Phải sao lưu DB 2.0 trước khi nạp.
 
 | Tài liệu | Phạm vi |
 |---|---|
