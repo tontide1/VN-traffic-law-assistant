@@ -15,6 +15,12 @@ Không ghi bí mật, khoá API, nội dung `.env`.
 
 ---
 
+## Phiên 2026-12-22 — Sửa lỗi sau review PR #13
+
+- Nhánh `feat/qcvn41`: `5a50bf2` sửa kiểm trích dẫn đơn vị ghép; `f445e81` sửa URL Công báo phần 5 cho báo cáo và bản dựng mới, dùng chung các kiểm tra toàn vẹn; `4b816cb` cập nhật mục lục ADR, backlog QCVN, tham chiếu nguồn và [cách đếm 97 bảng thành 119 đoạn](docs/runbooks/legal-corpus-operations.md). Không đổi kết quả benchmark hay trạng thái P7/M4.
+- Trước sửa, 5 ca đơn vị ghép và URL báo cáo thất bại. Sau sửa: `uv run ruff check` sạch, `REQUIRE_CORPUS_V3=1 uv run pytest -q --tb=short` trên pgvector riêng đạt 630, 1 cảnh báo OpenTelemetry; `bun run test` đạt 130, `bun run build` thành công. `sha256sum -c` đạt 86/86 (v2), 87/87 (v3), 6/6 (hồ sơ).
+- Dựng thử ở thư mục tạm với tokenizer đã ghim, đối chiếu nội dung và thứ tự 942 đoạn trước khi dùng lại vector. Chỉ `README.md`, `provenance/sources.md` và `MANIFEST.sha256` khác bản đã duyệt. Không thay gói đóng băng bằng bản thử. Staging vẫn chạy image cũ; cần kiểm tra lại trên ingress đích trước phát hành.
+
 ## Phiên 2026-12-22 — Nạp corpus 3.0 lên staging MCP và kiểm tra sau nạp
 
 - Nhánh `feat/qcvn41`, image backend dựng từ `01db6fc`. Chủ dự án chấp nhận đối chiếu tương đương vì VBPL không hiện tab lịch sử; xem [hồ sơ](docs/approvals/qcvn41/README.md) (`sha256sum -c SHA256SUMS`: 6/6). Đã thử khôi phục dump 2.0 vào DB tạm: số văn bản, đoạn, mã băm nội dung, phiên bản và manifest khớp. Chủ dự án xác nhận đã chuyển bản sao ra ngoài máy.
