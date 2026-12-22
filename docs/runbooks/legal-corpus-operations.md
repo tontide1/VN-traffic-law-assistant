@@ -126,7 +126,7 @@ theo mục; nhãn tra cứu không phải nguyên văn. Hai khoảng ghi cùng m
 | O | 4: 77–80 | Mẫu cao tốc, quốc lộ, đường tỉnh, đường huyện; cần xem hình |
 | P | 4: 81–94; 5: 1–45 | 68 mục trong `annex_p.json` (66 bảng thông số + 2 bản vẽ `visual_only`; 185 hàng gồm 3 hàng tóm tắt bản vẽ), P.7 nối từ phần 4 sang phần 5 |
 
-Phần 5 **ngoài** `corpus_v2`. Trên [trang Công báo của Thông tư 51/2024/TT-BGTVT](https://congbao.chinhphu.vn/van-ban/thong-tu-so-51-2024-tt-bgtvt-43387/53152.htm),
+Phần 5 **ngoài** `corpus_v2`. Trên [trang Công báo phần 5 của Thông tư 51/2024/TT-BGTVT](https://congbao.chinhphu.vn/van-ban/thong-tu-so-51-2024-tt-bgtvt-43387/53161.htm),
 chọn PDF số **1367 + 1368** ngày 19/12/2024 (tệp 45 trang, đối chiếu ngày 21/12/2026).
 Lưu riêng và chạy từ `backend/`:
 
@@ -145,6 +145,20 @@ chứng nhận nội dung. P đã có bảng nháp `pending` (`annex_p_tables=68
 `M.4.z.i440`, `M.5.SH.3a`–`c`; không đo pixel hay suy kích thước từ bản vẽ lưới). Công thức (1) dòng `2881–2883`
 đối chiếu ảnh phần 2 trang 93 là $L = V^2 W / 155$ khi $V \le 60$ km/h (và công thức (2)
 $L = 0.625 V \cdot W$ khi $V > 60$ km/h).
+
+#### Đối chiếu số bảng với số đoạn trích đã phát hành
+
+Trong [corpus 3.0 đã duyệt](../approvals/qcvn41/stage-d-signoff.md), đếm bảng theo
+`provision_id` và đoạn trích theo `chunk_id` trong `data/chunks.jsonl`:
+
+- Trong 15 bảng phần chữ, Bảng 3 chỉ ghi nhãn biểu tượng. Còn **97 bảng cấu trúc**:
+  14 bảng phần chữ + Bảng N + 66 bảng P + 16 bảng M.
+- Khi vượt ngưỡng mềm 512 token, bảng được tách theo hàng, giữ nguyên `provision_id`.
+  Có 89 bảng nguyên, 4 bảng tách đôi, 2 bảng tách 5 và 2 bảng tách 6. Tổng cộng
+  **119 đoạn** `qcvn_table` (89 + 4 × 2 + 2 × 5 + 2 × 6), tăng 22 đoạn, không thêm bảng.
+- Bảng 3, Bảng O, 2 bản vẽ P và 346 hình biển M thuộc **350 mục** `qcvn_visual`,
+  không cộng vào số bảng cấu trúc. Cờ `visual_only` nằm trong gói dữ liệu; xem trang
+  Công báo gốc, không suy kích thước từ nhãn.
 
 #### Đo token trước khi chấp nhận bản cắt
 

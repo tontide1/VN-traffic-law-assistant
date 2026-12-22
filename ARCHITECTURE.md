@@ -175,5 +175,6 @@ Mỗi ADR khai trạng thái trong header (`Status: active | superseded | withdr
 - [ADR-0007](docs/adr/0007-legal-structure-and-effectivity-resolution.md) — Phân giải sửa đổi VBHN/hậu-VBHN, bãi bỏ, hiệu lực tương lai và alias địa chỉ pháp lý lúc nạp kho
 - [ADR-0008](docs/adr/0008-auth-security-and-budget-reservation.md) — Bảo mật phiên tách biệt, CSRF, mã hoá `SETTINGS_KEY` và đặt giữ ngân sách nguyên tử (`Budget Guard`)
 - [ADR-0009](docs/adr/0009-backend-v1-foundations.md) — Nền tảng backend v1: Python 3.13, Alembic SQL thuần, chiến lược test, ranh giới env/`pipeline.toml`, `traces`/`turns`, Budget Guard theo lượt, 1 process không Redis, phụ thuộc spike
-- [ADR-0010](docs/adr/0010-p7-release-evaluation.md) — Nghiệm thu P7 bằng Golden Set và truy vết ngoại tuyến
+- [ADR-0010](docs/adr/0010-p7-release-evaluation.md) — *(superseded bởi ADR-0012)* Nghiệm thu P7 bằng Golden Set và truy vết ngoại tuyến
+- [ADR-0012](docs/adr/0012-p7-independent-benchmark-acceptance.md) — Nghiệm thu P7 / M4 theo bộ benchmark độc lập
 - [ADR-0011](docs/adr/0011-remote-mcp-server-and-oauth.md) — Remote MCP Server (Streamable HTTP) và Xác thực OAuth 2.1 cho trợ lý AI bên ngoài

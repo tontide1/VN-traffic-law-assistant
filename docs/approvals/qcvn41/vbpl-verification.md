@@ -5,7 +5,7 @@ Tra cứu ngày 22/12/2026 (Asia/Ho_Chi_Minh). Bổ sung cho [lần tra cứu tr
 ## Kết quả đối chiếu
 
 - [Thuộc tính VBPL, hồ sơ 173121](https://vbpl.vn/van-ban/chi-tiet/thong-tu-so-51-2024-tt-bgtvt-ban-hanh-quy-chuan-ky-thuat-quoc-gia-ve-bao-hieu-duong-bo--173121?tabs=thuoc-tinh): Bộ Giao thông vận tải ban hành ngày 15/11/2024, hiệu lực từ 01/01/2025. Dữ liệu của chính văn bản trong HTML (`initialDoc`) ghi `docNum=51/2024/TT-BGTVT`, `effStatus.name=Còn hiệu lực`, `effStatus.code=CHL`. Dữ liệu JSON-LD ghi `legislationLegalForce=InForce`.
-- Toàn văn trong cùng hồ sơ ghi số hiệu QCVN 41:2024/BGTVT. Điều 2 khoản 1 xác nhận ngày hiệu lực; khoản 2 quy định Thông tư 51 thay thế Thông tư 54/2019/TT-BGTVT, không phải chiều ngược lại. Các ngày và trạng thái hiện tại phù hợp với [dòng 59 của bảng nguồn corpus 3.0](../../../corpus_v3/provenance/sources.md#L59). Trạng thái này không tự chứng minh văn bản chưa từng được sửa đổi.
+- Toàn văn trong cùng hồ sơ ghi số hiệu QCVN 41:2024/BGTVT. Điều 2 khoản 1 xác nhận ngày hiệu lực; khoản 2 quy định Thông tư 51 thay thế Thông tư 54/2019/TT-BGTVT, không phải chiều ngược lại. Các ngày và trạng thái hiện tại phù hợp với dòng 59 của `provenance/sources.md` trong gói corpus 3.0 (`2024-11-15`, `2025-01-01`, `in-force`; tệp được phân phối ngoài Git, xem [manifest](../../../corpus_v3/MANIFEST.sha256) và [đối chiếu Công báo](legal-verification.md)). Trạng thái này không tự chứng minh văn bản chưa từng được sửa đổi.
 
 ## Tra cứu lại trên Chromium lúc 22:41 ngày 22/12/2026 (giờ Việt Nam)
 
