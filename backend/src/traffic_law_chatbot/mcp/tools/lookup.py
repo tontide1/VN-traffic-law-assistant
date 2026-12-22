@@ -54,10 +54,9 @@ def register_lookup_tools(server: MCPServer, executor: McpToolExecutor) -> None:
             "Điều, Khoản, Điểm) trên cây provisions; trả trạng thái found/not_found/ambiguous/"
             "metadata_only, lời dẫn, địa chỉ, số hiệu, trạng thái văn bản tách khỏi hiệu lực điều khoản, "
             "bãi bỏ toàn phần/một phần, liên kết sửa đổi, ngày áp dụng và ghi chú có cấu trúc. "
-            "Chỉ phân giải nút trên cây provisions (Điều/Khoản/Điểm); mục QCVN 41 có ID dạng "
-            "QCVN41:... không có nút trên cây nên trả not_found với lý do dia_chi_thieu_dieu — "
-            "dùng search_traffic_law cho các mục này (giới hạn chỉ áp dụng cho ID QCVN41:..., "
-            "không suy rộng cho toàn văn bản 51/2024/TT-BGTVT). "
+            "Với 51/2024/TT-BGTVT, chỉ tra trực tiếp Điều 1 và Điều 2 của Thông tư ban hành. "
+            "QCVN 41 không phải bí danh của Thông tư. Dùng search_traffic_law cho mọi Điều, bảng "
+            "và phụ lục của quy chuẩn; QCVN41:... là mã đoạn trích, không phải số Điều. "
             f"Địa chỉ dài 1-{MAX_ADDRESS_CHARS} ký tự."
         ),
         annotations=READ_ONLY_TOOL_ANNOTATIONS,

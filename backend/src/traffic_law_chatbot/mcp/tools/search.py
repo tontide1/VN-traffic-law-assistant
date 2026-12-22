@@ -152,7 +152,9 @@ def register_search_tools(server: MCPServer, executor: McpToolExecutor) -> None:
         description=tool_description(
             "Tìm kiếm lai (BM25 + vector + RRF) và chạy Bước cấu trúc pháp lý, trả tối đa limit đoạn trích "
             "(mặc định 8, tối đa 10) kèm lời dẫn, số hiệu, địa chỉ, trạng thái văn bản, hiệu lực từng phần, "
-            "ngày áp dụng và ghi chú; không sinh câu trả lời."
+            "ngày áp dụng và ghi chú; không sinh câu trả lời. Dùng cho các Điều, bảng và phụ lục QCVN 41. "
+            "Nếu ghi_chu chứa phần tử 'visual_only', chỉ dùng nhãn, tiêu đề và trang Công báo; "
+            "không suy kích thước, tọa độ hay tỷ lệ từ hình hoặc mã biển."
         ),
         annotations=READ_ONLY_TOOL_ANNOTATIONS,
     )

@@ -282,7 +282,7 @@ class LegalSearchService:
                     ngay_ap_dung=future_dates,
                     hieu_luc_tung_phan={"co_phan_bi_bai_bo": bool(partial_spans), "phan_bi_bai_bo": partial_spans},
                     hieu_luc_tuong_lai=future_entries,
-                    ghi_chu=chunk.ghi_chu,
+                    ghi_chu=("visual_only", *chunk.ghi_chu) if chunk.visual_only else chunk.ghi_chu,
                 )
             )
         return tuple(evidence), missing

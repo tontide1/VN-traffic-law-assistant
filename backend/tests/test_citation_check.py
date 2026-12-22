@@ -279,6 +279,41 @@ def test_compound_units_do_not_supply_lengths_or_formula_coefficients(
     assert check_citations(answer, [chunk(1, f"{number} {length} / s")]).status == "answer"
 
 
+@pytest.mark.parametrize(
+    ("source", "correct", "wrong", "number"),
+    [
+        ("Biển R.412m", "Biển R.412m", "Dài 412 m", "412"),
+        ("Ø40 - Ø50", "Ø 50", "Ø999", "999"),
+        ("L = V²W / 155", "L = V²W/155", "L = V²W/999", "999"),
+        ("0.50mg/l", "0,5 mg/l", "0.25mg/l", "0.25"),
+        ("1.5km/h", "1,5 km/h", "1.6km/h", "1.6"),
+        ("1,5 m²", "1.5m²", "1,7m²", "1,7"),
+        ("10 mm/s và 20 mm/s", "10-20 milimét/s", "11-20 mm/s", "11"),
+        ("Bề rộng 10 và vận tốc 20 mm/s", "20 mm/s", "10-20 mm/s", "10"),
+        ("50 mm / 100 m", "50mm/100m", "50mm/101m", "101"),
+    ],
+)
+def test_quantity_boundaries_and_offsets(source: str, correct: str, wrong: str, number: str) -> None:
+    evidence = [chunk(1, source)]
+    assert check_citations(f"{correct} [1].", evidence).status == "answer"
+    result = check_citations(f"{wrong} [1].", evidence)
+    assert result.status == "answer_warning"
+    assert [(e.kind, e.text) for e in result.soft_errors] == [("con_so_khong_khop", number)]
+    error = result.soft_errors[0]
+    assert result.normalized_text[error.start : error.end] == number
+
+
+def test_non_length_tokens_cannot_supply_bare_numbers() -> None:
+    assert extract_legal_numbers("R.412m, R.413m và Hình I.444m") == []
+    assert extract_legal_numbers("10-20 mm/s") == []
+    assert [(n.value, n.group) for n in extract_legal_numbers("50 mm / 100 m")] == [
+        (50, "length_mm"),
+        (100, "length_m"),
+    ]
+    for quantity in ("1,5m²", "1.5m2", "1.5kg"):
+        assert check_citations(f"{quantity} [1].", [chunk(1, "1 và 1,5")]).status == "answer_warning"
+
+
 def test_decimal_zero_prefix_and_formula_coefficients() -> None:
     formula_line = "hoặc L = 0.625V.W (khi V > 60 km/h) (2)"
     parsed = extract_legal_numbers(formula_line)

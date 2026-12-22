@@ -19,6 +19,7 @@ from traffic_law_chatbot.corpus.integrity import (
 )
 from traffic_law_chatbot.corpus.loader import load_corpus
 from traffic_law_chatbot.db.pool import create_pool
+from traffic_law_chatbot.pipeline.citation_check import check_citations
 from traffic_law_chatbot.retrieval.search import verify_corpus_meta
 from traffic_law_chatbot.retrieval.structure import LegalStructureStep
 
@@ -117,6 +118,18 @@ def test_fine_evidence_follows_only_applicable_point_deductions(
         expected = candidates if deduction is None else [doc + fine, doc + deduction, *candidates[1:-1]]
         assert [chunk.chunk_id for chunk in outcome.chunks] == expected
         assert [chunk.n for chunk in outcome.chunks] == list(range(1, 11))
+
+    asyncio.run(check())
+
+
+def test_v2_weight_keeps_attached_thousands(loaded_corpus: str) -> None:
+    async def check() -> None:
+        async with create_pool(loaded_corpus) as pool:
+            evidence = await LegalStructureStep(pool).run(["47/2024/TT-BGTVT:Điều22.Khoản2"])
+        assert "1.000kg" in evidence.chunks[0].noi_dung
+        assert check_citations("Sức nâng từ 1.000 kg [1].", evidence.chunks).status == "answer"
+        wrong = check_citations("Sức nâng từ 1.999kg [1].", evidence.chunks)
+        assert [(e.kind, e.text) for e in wrong.soft_errors] == [("con_so_khong_khop", "1.999")]
 
     asyncio.run(check())
 

@@ -91,6 +91,8 @@ def _evidence_block(evidence: Sequence[EvidenceChunk]) -> str:
     blocks: list[str] = ["BẰNG CHỨNG:"]
     for chunk in evidence:
         header = f"[{chunk.n}] {chunk.dia_chi}"
+        if getattr(chunk, "visual_only", False):
+            header += " (visual_only)"
         source = chunk.so_hieu or chunk.doc_id
         kind = f" - {chunk.loai_van_ban}" if chunk.loai_van_ban else ""
         blocks.append(f"{header} ({source}{kind}; hiệu lực: {chunk.hieu_luc})")
@@ -109,8 +111,15 @@ def build_generator_messages(
         user_parts.append(_guard_line(document))
     user_parts.append(f"CÂU HỎI: {question.strip()}")
     user_parts.append(_evidence_block(evidence))
+    system = _SYSTEM_PROMPT
+    if any(getattr(chunk, "visual_only", False) for chunk in evidence):
+        system += (
+            "- Đoạn visual_only chỉ dùng nhận diện nhãn, tiêu đề và trang Công báo. "
+            "Không suy kích thước, tọa độ hay tỷ lệ từ hình, mã biển hoặc số trang. "
+            "Chỉ nêu thông số nếu có đoạn chữ hoặc bảng ghi rõ và trích chính đoạn đó.\n"
+        )
     return [
-        Message(role="system", content=_SYSTEM_PROMPT),
+        Message(role="system", content=system),
         Message(role="user", content="\n\n".join(user_parts)),
     ]
 

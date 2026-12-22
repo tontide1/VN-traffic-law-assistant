@@ -611,6 +611,7 @@ def verify_qcvn_chunks_citation_check(chunks: Sequence[dict]) -> None:
             noi_dung=chunk["body"],
             doc_id=chunk["doc_id"],
             check_text=text,
+            visual_only=chunk["kind"] == "qcvn_visual",
             so_hieu=chunk["doc_id"],
             hieu_luc="con_hieu_luc",
         )
@@ -655,6 +656,13 @@ def verify_qcvn_chunks_citation_check(chunks: Sequence[dict]) -> None:
             seen.add(key)
             raw = text[number.start : number.end]
             correct = check_citations(f"Giá trị {raw} {MEASUREMENT_UNITS[number.group]} [1].", [evidence])
+            if evidence.visual_only:
+                # Nhãn trong chú thích hình (I.448: '300 m') không xác nhận số đo.
+                if correct.status != "answer_warning" or not any(
+                    error.kind == "con_so_khong_khop" for error in correct.soft_errors
+                ):
+                    raise ValueError(f"{chunk['chunk_id']} dùng hình làm bằng chứng cho số đo: {raw}")
+                continue
             if correct.status != "answer":
                 raise ValueError(f"{chunk['chunk_id']} không chấp nhận trị số đúng đơn vị: {raw} {number.group}")
             wrong_group = "length_mm" if number.group == "length_cm" else "length_cm"
