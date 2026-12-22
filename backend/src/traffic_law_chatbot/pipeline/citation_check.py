@@ -46,7 +46,8 @@ _HEADING = re.compile(r"(?m)^#{1,6}\s*")
 _NUMBER = re.compile(r"(?:(?<!\w)|(?<=[Øø]))\d+(?:[.,]\d+)*")
 _DIVISION = re.compile(r"(?:[A-Za-z²)]|mét) */$", re.IGNORECASE)
 _CODE_PREFIX = re.compile(
-    r"(?:\b[A-Za-z]{1,3}\.|\b[A-Za-z]\.[A-Za-z],|\bsources/(?:\d+-)?|\bQCVN (?:\d+:)?)$", re.IGNORECASE
+    r"(?:\b[A-Za-zĐđ]{1,3}\.|\b[A-Za-z]\.[A-Za-z],|\bsources/(?:\d+-)?|\bQCVN (?:\d+(?:-\d+)*[-:])?)$",
+    re.IGNORECASE,
 )
 _TABLE_PREFIX = re.compile(r"\bbảng $", re.IGNORECASE)
 _FIGURE_PREFIX = re.compile(r"\bhình (?:[A-Za-z]\.)?$", re.IGNORECASE)
@@ -272,7 +273,9 @@ def _citation_numbers(text: str, start: int = 0, end: int | None = None) -> list
     for index in range(len(candidates) - 2, -1, -1):
         prev = candidates[index]
         curr = candidates[index + 1]
-        if prev.is_structured_label or prev.group is not None or prev.compound_unit or prev.symbol:
+        if prev.is_structured_label or prev.group is not None or prev.compound_unit:
+            continue
+        if prev.symbol and not (prev.symbol == "Ø" and curr.group in _LENGTH_GROUPS):
             continue
         if curr.group not in _LENGTH_GROUPS and not curr.compound_unit and curr.symbol not in {"kg", "m2"}:
             continue

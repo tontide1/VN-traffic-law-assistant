@@ -286,6 +286,8 @@ def test_compound_units_do_not_supply_lengths_or_formula_coefficients(
         ("Biển R.412m", "Biển R.412m", "Dài 412 m", "412"),
         ("Ø40 - Ø50", "Ø 50", "Ø999", "999"),
         ("Ø40 - Ø50", "Ø40-50", "Ø40-51", "51"),
+        ("Đường kính 40 mm và 50 mm", "Đường kính Ø40-50 mm", "Đường kính Ø41-50 mm", "41"),
+        ("Đường kính Ø40-50 mm", "Đường kính 40-50 mm", "Đường kính 40 cm", "40"),
         ("L = V²W / 155", "L = V²W/155", "L = V²W/999", "999"),
         ("0.50mg/l", "0,5 mg/l", "0.25mg/l", "0.25"),
         ("1.5km/h", "1,5 km/h", "1.6km/h", "1.6"),
@@ -297,6 +299,8 @@ def test_compound_units_do_not_supply_lengths_or_formula_coefficients(
         ("4.000 m2 và 20.000 m2", "4.000 đến 20.000 m²", "4.001 đến 20.000 m²", "4.001"),
         ("trang 4; trang 5; trang 6", "trang 4, 5 và 6", "trang 4, 5 và 7", "7"),
         ("QCVN 41:2024/BGTVT", "Theo QCVN 41:2024", "Độ dài 2024", "2024"),
+        ("Tuyến ĐT.830", "Tuyến ĐT.830", "Hệ số 830", "830"),
+        ("QCVN 07-4:2023/BXD", "Theo QCVN 07-4:2023", "Gồm 4 phần", "4"),
     ],
 )
 def test_quantity_boundaries_and_offsets(source: str, correct: str, wrong: str, number: str) -> None:
@@ -317,7 +321,7 @@ def test_visual_table_title_is_not_geometry() -> None:
 
 
 def test_non_length_tokens_cannot_supply_bare_numbers() -> None:
-    assert extract_legal_numbers("R.412m, R.413m và Hình I.444m") == []
+    assert extract_legal_numbers("R.412m, R.413m, ĐT.830, QCVN 07-4:2023/BXD và Hình I.444m") == []
     assert extract_legal_numbers("10-20 mm/s") == []
     assert [(n.value, n.group) for n in extract_legal_numbers("50 mm / 100 m")] == [
         (50, "length_mm"),
