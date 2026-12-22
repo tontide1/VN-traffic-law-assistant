@@ -11,6 +11,7 @@ import math
 import re
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 from typing import Literal
 
 from traffic_law_chatbot.pipeline.types import (
@@ -44,9 +45,12 @@ _HEADING = re.compile(r"(?m)^#{1,6}\s*")
 # Dấu / sau biến hoặc đơn vị khác dấu / trong ngày và số hiệu văn bản.
 _NUMBER = re.compile(r"(?:(?<!\w)|(?<=[Øø]))\d+(?:[.,]\d+)*")
 _DIVISION = re.compile(r"(?:[A-Za-z²)]|mét) */$", re.IGNORECASE)
-_CODE_PREFIX = re.compile(r"(?:\b[A-Za-z]{1,3}\.|\b[A-Za-z]\.[A-Za-z],|\bsources/(?:\d+-)?|\bQCVN )$", re.IGNORECASE)
+_CODE_PREFIX = re.compile(
+    r"(?:\b[A-Za-z]{1,3}\.|\b[A-Za-z]\.[A-Za-z],|\bsources/(?:\d+-)?|\bQCVN (?:\d+:)?)$", re.IGNORECASE
+)
+_TABLE_PREFIX = re.compile(r"\bbảng $", re.IGNORECASE)
 _FIGURE_PREFIX = re.compile(r"\bhình (?:[A-Za-z]\.)?$", re.IGNORECASE)
-_PAGE_PREFIX = re.compile(r"\btrang (?:PDF )?(?:\d+ *[-\u2013] *)?$", re.IGNORECASE)
+_PAGE_PREFIX = re.compile(r"\btrang (?:PDF )?$", re.IGNORECASE)
 _ITEM_PREFIX = re.compile(r"\bmục thứ $", re.IGNORECASE)
 _VARIABLE = re.compile(r"[A-Za-z](?:\b|[.\u00b7\u00d7*])")
 _LENGTH_UNIT = r"(?:mm|cm|m|milimét|xentimét|mét)"
@@ -233,6 +237,8 @@ def _citation_numbers(text: str, start: int = 0, end: int | None = None) -> list
                 symbol = "page"
             elif _ITEM_PREFIX.search(prefix):
                 symbol = "item"
+            elif _TABLE_PREFIX.search(prefix):
+                symbol = "table"
             elif figure:
                 symbol = "figure"
         if group is None and not compound_unit and not symbol:
@@ -268,7 +274,7 @@ def _citation_numbers(text: str, start: int = 0, end: int | None = None) -> list
         curr = candidates[index + 1]
         if prev.is_structured_label or prev.group is not None or prev.compound_unit or prev.symbol:
             continue
-        if curr.group not in _LENGTH_GROUPS and not curr.compound_unit:
+        if curr.group not in _LENGTH_GROUPS and not curr.compound_unit and curr.symbol not in {"kg", "m2"}:
             continue
         if index > 0:
             left = candidates[index - 1]
@@ -285,7 +291,18 @@ def _citation_numbers(text: str, start: int = 0, end: int | None = None) -> list
             continue
         prev.group = curr.group
         prev.compound_unit = curr.compound_unit
+        prev.symbol = curr.symbol
         prev.is_marking_code = False
+
+    for prev, curr in pairwise(candidates):
+        if (
+            prev.symbol in {"page", "Ø"}
+            and curr.group is None
+            and not curr.compound_unit
+            and not curr.symbol
+            and _LENGTH_LIST_SEP.fullmatch(text[prev.end : curr.start])
+        ):
+            curr.symbol = prev.symbol
 
     numbers: list[LegalNumber] = []
     for candidate in candidates:
@@ -501,7 +518,7 @@ def check_citations(
         numbers = _citation_numbers(chunk.check_text)
         if chunk.visual_only:
             # Chỉ dùng chỉ dẫn tra cứu, không dùng số trên nhãn hay hình để xác nhận hình học.
-            numbers = [number for number in numbers if number.symbol in {"page", "item"}]
+            numbers = [number for number in numbers if number.symbol in {"page", "item", "table"}]
         numbers_by_chunk[n] = numbers
 
     hard: list[CheckErrorData] = []

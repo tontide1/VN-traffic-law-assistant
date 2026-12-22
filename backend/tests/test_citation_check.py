@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -284,6 +285,7 @@ def test_compound_units_do_not_supply_lengths_or_formula_coefficients(
     [
         ("Biển R.412m", "Biển R.412m", "Dài 412 m", "412"),
         ("Ø40 - Ø50", "Ø 50", "Ø999", "999"),
+        ("Ø40 - Ø50", "Ø40-50", "Ø40-51", "51"),
         ("L = V²W / 155", "L = V²W/155", "L = V²W/999", "999"),
         ("0.50mg/l", "0,5 mg/l", "0.25mg/l", "0.25"),
         ("1.5km/h", "1,5 km/h", "1.6km/h", "1.6"),
@@ -291,6 +293,10 @@ def test_compound_units_do_not_supply_lengths_or_formula_coefficients(
         ("10 mm/s và 20 mm/s", "10-20 milimét/s", "11-20 mm/s", "11"),
         ("Bề rộng 10 và vận tốc 20 mm/s", "20 mm/s", "10-20 mm/s", "10"),
         ("50 mm / 100 m", "50mm/100m", "50mm/101m", "101"),
+        ("3.500 kg đến 7.500 kg", "3.500 đến 7.500 kg", "3.501 đến 7.500 kg", "3.501"),
+        ("4.000 m2 và 20.000 m2", "4.000 đến 20.000 m²", "4.001 đến 20.000 m²", "4.001"),
+        ("trang 4; trang 5; trang 6", "trang 4, 5 và 6", "trang 4, 5 và 7", "7"),
+        ("QCVN 41:2024/BGTVT", "Theo QCVN 41:2024", "Độ dài 2024", "2024"),
     ],
 )
 def test_quantity_boundaries_and_offsets(source: str, correct: str, wrong: str, number: str) -> None:
@@ -301,6 +307,13 @@ def test_quantity_boundaries_and_offsets(source: str, correct: str, wrong: str, 
     assert [(e.kind, e.text) for e in result.soft_errors] == [("con_so_khong_khop", number)]
     error = result.soft_errors[0]
     assert result.normalized_text[error.start : error.end] == number
+
+
+def test_visual_table_title_is_not_geometry() -> None:
+    evidence = [replace(chunk(1, "Bảng 3 — Biểu tượng, trang PDF 18"), visual_only=True)]
+    assert check_citations("Bảng 3 (trang 18) [1].", evidence).status == "answer"
+    for claim in ("Bảng 18", "Tọa độ 3", "Chiều dài 3 m"):
+        assert check_citations(f"{claim} [1].", evidence).status == "answer_warning"
 
 
 def test_non_length_tokens_cannot_supply_bare_numbers() -> None:
