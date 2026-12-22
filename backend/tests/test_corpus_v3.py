@@ -38,7 +38,10 @@ from traffic_law_chatbot.corpus.integrity import (
 from traffic_law_chatbot.corpus.loader import load_corpus
 from traffic_law_chatbot.corpus.npy import read_npy, write_npy
 from traffic_law_chatbot.db.pool import create_pool
+from traffic_law_chatbot.pipeline.citation_check import check_citations
+from traffic_law_chatbot.pipeline.generator import build_generator_messages
 from traffic_law_chatbot.retrieval.search import verify_corpus_meta
+from traffic_law_chatbot.retrieval.structure import LegalStructureStep
 
 QCVN_TEST_DB_SUFFIX = "_corpus_v3"
 QCVN_SEARCH_QUERY = "biển P.107a cấm xe ô tô khách"
@@ -223,6 +226,44 @@ def test_corpus_v3_bm25_search_hits_qcvn41_and_preserves_v2(
     )
 
 
+@pytest.mark.parametrize(
+    ("suffix", "correct", "wrong", "number"),
+    [
+        ("M.3.R.412m", "Biển R.412m", "Chiều dài 412 m", "412"),
+        ("M.4.I.448-300m", "Biển I.448", "Chiều dài 300 m", "300"),
+        ("2257", "Biển R.413m", "Chiều dài 413 m", "413"),
+        ("2518", "Biển I.444m", "Chiều dài 444 m", "444"),
+        ("1606", "Ống thép Ø40", "Ống thép Ø999", "999"),
+        ("P.3.IE.452~1", "Đường kính Ø100", "Đường kính Ø999", "999"),
+        ("2866", "L = V²W/155", "L = V²W/999", "999"),
+        ("1647", "Vận tốc 1,2 mét/s", "Vận tốc 1,3 m/s", "1,3"),
+    ],
+)
+def test_real_qcvn_quantities(loaded_corpus_v3: str, suffix: str, correct: str, wrong: str, number: str) -> None:
+    async def check() -> None:
+        async with create_pool(loaded_corpus_v3) as pool:
+            result = await LegalStructureStep(pool).run([f"{QCVN_DOC_ID}:QCVN41:{suffix}"])
+        assert check_citations(f"{correct} [1].", result.chunks).status == "answer"
+        mismatch = check_citations(f"{wrong} [1].", result.chunks)
+        assert [(e.kind, e.text) for e in mismatch.soft_errors] == [("con_so_khong_khop", number)]
+
+    asyncio.run(check())
+
+
+def test_visual_page_number_cannot_support_geometry(loaded_corpus_v3: str) -> None:
+    async def check() -> None:
+        async with create_pool(loaded_corpus_v3) as pool:
+            result = await LegalStructureStep(pool).run([f"{QCVN_DOC_ID}:QCVN41:M.1.P.107a"])
+        assert "trang PDF 47" in result.chunks[0].noi_dung
+        assert check_citations("Xem trang PDF 47 [1].", result.chunks).status == "answer"
+        assert check_citations("Tọa độ là 47 [1].", result.chunks).status == "answer_warning"
+        messages = build_generator_messages("Kích thước biển?", result.chunks)
+        assert "visual_only" in messages[0].content
+        assert "visual_only" not in result.chunks[0].to_wire_dict()
+
+    asyncio.run(check())
+
+
 def test_corpus_v3_mcp_search_and_lookup_scope(loaded_corpus_v3: str, corpus_v3_dir: Path) -> None:
     app = make_mcp_app(
         loaded_corpus_v3,
@@ -246,6 +287,10 @@ def test_corpus_v3_mcp_search_and_lookup_scope(loaded_corpus_v3: str, corpus_v3_
         assert item["trang_thai"] == "in-force"
         assert item["hieu_luc"] == "con_hieu_luc"
         assert "P.107a" in item["noi_dung"]
+
+        visual = next(entry for entry in evidence if entry["chunk_id"].endswith(":M.1.P.107a"))
+        assert "visual_only" in visual["ghi_chu"]
+        assert "visual_only" not in item["ghi_chu"]
 
         lookup_result = call_tool_sync(client, "lookup_legal_address", {"address": item["dia_chi"]})
         tree_result = call_tool_sync(

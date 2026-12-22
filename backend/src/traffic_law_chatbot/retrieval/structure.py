@@ -41,6 +41,7 @@ _POINTER_CHUNKS_LIMIT = MAX_PINNED_ARTICLE_CHUNKS
 
 _CHUNK_COLUMNS = """
     c.chunk_id, c.provision_id, c.doc_id, c.header, c.body, c.footnotes, c.status,
+    c.kind = 'qcvn_visual' AS visual_only,
     d.number, d.label, d.type, d.status AS doc_status, d.status_note,
     d."index" AS doc_index, d.loaded, d.effective,
     EXISTS (SELECT 1 FROM repeal_spans r WHERE r.chunk_id = c.chunk_id AND r.kind = 'stub') AS is_stub
@@ -151,6 +152,7 @@ class _ChunkRow:
     loaded: bool
     effective: date | None
     is_stub: bool
+    visual_only: bool
     footnotes: object = ()
 
 
@@ -209,6 +211,7 @@ def _evidence(row: _ChunkRow, *, n: int, ghi_chu: Sequence[str] = (), hieu_luc: 
         hieu_luc=hieu_luc or _hieu_luc_of(row),
         ngay_hieu_luc=row.effective.isoformat() if row.effective else None,
         ghi_chu=notes,
+        visual_only=row.visual_only,
     )
 
 

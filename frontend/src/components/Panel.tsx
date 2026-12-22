@@ -3,11 +3,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { DisplayOrder } from "../lib/answerText";
 import { fetchDocument, trangThaiLabel } from "../lib/documents";
 import type { DocumentDetail, DocumentProvision } from "../lib/documents";
-import { formatDate, hieuLucLabel, splitSoHieu } from "../lib/format";
+import { displayAddress, formatDate, hieuLucLabel, splitSoHieu } from "../lib/format";
 import type { Chunk } from "../lib/types";
 
 export function Address({ c }: { c: Chunk }) {
-  const [a, code, b] = splitSoHieu(c.dia_chi, c.so_hieu);
+  const [a, code, b] = splitSoHieu(displayAddress(c.dia_chi), c.so_hieu);
   return <>{a}{code && <span className="code">{code}</span>}{b}</>;
 }
 
@@ -165,7 +165,7 @@ export function Panel({ chunks, n, onN, onClose, order }: Props) {
             )}
           </div>
           <div className="shrink-0 px-4 sm:px-6 py-3 border-t border-line flex items-center justify-end text-[13px] text-ink-mute">
-            <button type="button" onClick={() => navigator.clipboard?.writeText(`${c.dia_chi}\n${c.noi_dung}`)} className="inline-flex items-center gap-1.5 min-h-[24px]"><Copy className="w-3.5 h-3.5" />Sao chép trích dẫn</button>
+            <button type="button" onClick={() => navigator.clipboard?.writeText(`${displayAddress(c.dia_chi)}\n${c.noi_dung}`)} className="inline-flex items-center gap-1.5 min-h-[24px]"><Copy className="w-3.5 h-3.5" />Sao chép trích dẫn</button>
           </div>
         </div>
       </aside>

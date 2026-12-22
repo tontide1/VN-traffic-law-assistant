@@ -2,6 +2,7 @@ name: CI
 
 on:
   pull_request:
+  workflow_dispatch:
   push:
     branches: [master]
 
@@ -52,6 +53,9 @@ jobs:
       DATABASE_URL: postgresql://traffic_law:ci_password@127.0.0.1:5432/traffic_law_ci
       TEST_DATABASE_URL: postgresql://traffic_law:ci_password@127.0.0.1:5432/traffic_law_ci_test
       CORPUS_DIR: ${{ github.workspace }}/corpus_v2
+      REQUIRE_CORPUS_V3: ${{ (github.event_name == 'workflow_dispatch' || vars.REQUIRE_CORPUS_V3 == '1') && '1' || '0' }}
+      CORPUS_V3_TAG: corpus-v3-4e70abffaeeb
+      CORPUS_V3_ARCHIVE_SHA256: ca9b90114f82d465a9fb9064490cea0b7be2ab1a05d86488d61f7b6ab7d51ff3
     steps:
       - uses: actions/checkout@v4
       - name: Download pinned corpus release asset
@@ -74,6 +78,28 @@ jobs:
             --corpus-dir "$GITHUB_WORKSPACE/corpus_v2"
       - name: Verify corpus manifest
         run: cd corpus_v2 && sha256sum -c MANIFEST.sha256
+      - name: Verify approved QCVN 41 release metadata
+        run: |
+          set -euo pipefail
+          (cd docs/approvals/qcvn41 && sha256sum -c SHA256SUMS)
+          cd corpus_v3
+          echo '4e70abffaeeb36a78a1b51f1ed39b029641adf14d318bb319391502995c6718a  MANIFEST.sha256' | sha256sum -c -
+          grep -E '  (\.gitignore|README\.md|SCHEMA\.md|dataset\.json)$' MANIFEST.sha256 | sha256sum -c -
+          if [[ "$REQUIRE_CORPUS_V3" != 1 ]]; then
+            echo "::warning::Metadata only for corpus_v3; run the full corpus gate before release."
+          fi
+      - name: Restore required corpus_v3 release asset
+        if: env.REQUIRE_CORPUS_V3 == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download "$CORPUS_V3_TAG" --repo "$GITHUB_REPOSITORY" \
+            --pattern "$CORPUS_V3_TAG.tar.gz" --dir "$RUNNER_TEMP/corpus-release"
+          python3 deploy/ci/prepare_corpus.py \
+            --archive "$RUNNER_TEMP/corpus-release/$CORPUS_V3_TAG.tar.gz" \
+            --sha256 "$CORPUS_V3_ARCHIVE_SHA256" \
+            --repo-root "$GITHUB_WORKSPACE" --corpus-dir "$GITHUB_WORKSPACE/corpus_v3"
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true

@@ -3,7 +3,7 @@ import {
   type CorpusDocument, type DocumentDetail, type LookupHit,
   fetchDocument, listDocuments, searchDocuments, trangThaiLabel,
 } from "../lib/documents";
-import { formatDate, hieuLucLabel } from "../lib/format";
+import { displayAddress, formatDate, hieuLucLabel } from "../lib/format";
 import { type Snippet, snippetAround } from "../lib/search";
 import { SidePanel } from "./SidePanel";
 
@@ -232,7 +232,7 @@ export function DocumentsView({ onBack }: { onBack: () => void }) {
                             <button key={`${h.dia_chi}-${i}`} type="button" onClick={() => void openDetail(g.doc_id, h.dieu)}
                               className="px-3 py-2.5 text-left flex flex-col gap-0.5 hover:bg-surface-2 transition-colors">
                               <span className="flex flex-wrap items-baseline gap-2">
-                                <span className="font-semibold text-ink">{h.dia_chi}</span>
+                                <span className="font-semibold text-ink">{displayAddress(h.dia_chi)}</span>
                                 {canhBao(h.hieu_luc) && <span className="text-[12px] font-semibold text-warn-title">{canhBao(h.hieu_luc)}</span>}
                               </span>
                               <span className="text-[13px] text-ink-mute line-clamp-2">{snip ? <Snip s={snip} /> : h.snippet}</span>

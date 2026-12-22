@@ -108,6 +108,7 @@ class EvidenceChunk:
     hieu_luc: HieuLuc = "con_hieu_luc"
     ngay_hieu_luc: str | None = None
     ghi_chu: tuple[str, ...] = ()
+    visual_only: bool = False
 
     def to_wire_dict(self) -> dict[str, object]:
         """14 trường wire của `Chunk`; tuyệt đối không lộ `check_text`."""

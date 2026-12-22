@@ -11,6 +11,7 @@ import math
 import re
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 from typing import Literal
 
 from traffic_law_chatbot.pipeline.types import (
@@ -40,20 +41,28 @@ UnitGroup = Literal[
 
 _CITE = re.compile(r"\[(\d+)\]")
 _HEADING = re.compile(r"(?m)^#{1,6}\s*")
-# Cho phép số dính đơn vị chiều dài (`30cm`) và hệ số thập phân 1 dấu trước biến (`0.625V.W`).
+# Đọc hết trị số trước khi xét hậu tố: không lùi từ 1.000kg về 1.
+# Dấu / sau biến hoặc đơn vị khác dấu / trong ngày và số hiệu văn bản.
+_NUMBER = re.compile(r"(?:(?<!\w)|(?<=[Øø]))\d+(?:[.,]\d+)*")
+_DIVISION = re.compile(r"(?:[A-Za-z²)]|mét) */$", re.IGNORECASE)
+_CODE_PREFIX = re.compile(
+    r"(?:\b[A-Za-zĐđ]{1,3}\.|\b[A-Za-z]\.[A-Za-z],|\bsources/(?:\d+-)?|\bQCVN (?:\d+(?:-\d+)*[-:])?)$",
+    re.IGNORECASE,
+)
+_TABLE_PREFIX = re.compile(r"\bbảng $", re.IGNORECASE)
+_FIGURE_PREFIX = re.compile(r"\bhình (?:[A-Za-z]\.)?$", re.IGNORECASE)
+_PAGE_PREFIX = re.compile(r"\btrang (?:PDF )?$", re.IGNORECASE)
+_ITEM_PREFIX = re.compile(r"\bmục thứ $", re.IGNORECASE)
+_VARIABLE = re.compile(r"[A-Za-z](?:\b|[.\u00b7\u00d7*])")
 _LENGTH_UNIT = r"(?:mm|cm|m|milimét|xentimét|mét)"
-_LENGTH_END = r"(?![\w/]|[ \t]*/)"
-_COMPOUND = rf"[ \t]*(?P<numerator>{_LENGTH_UNIT})[ \t]*/[ \t]*(?P<denominator>\w+)"
+_LENGTH_END = r"(?!\w|[ \t]*/(?![ \t]*\d))"
+_COMPOUND = re.compile(rf"[ \t]*({_LENGTH_UNIT})[ \t]*/[ \t]*([^\W\d_]+\w*)", re.IGNORECASE)
+_UNIT_NAMES = {"milimét": "mm", "xentimét": "cm", "mét": "m"}
+_SYMBOL = re.compile(r"[ \t]*(kg|m[2²])\b", re.IGNORECASE)
 _WS = re.compile(r"\s+")
 _INT = re.compile(r"\d+")
 _SINGLE_SEP = re.compile(r"\d+[.,]\d+")
 _THOUSANDS_DOT = re.compile(r"\d{1,3}(?:\.\d{3})+(?:,\d+)?")
-_NUMBER = re.compile(
-    rf"(?<![\w/])(?:\d+(?:[.,]\d+)*(?={_COMPOUND})"
-    rf"|\d+[.,]\d+(?=[A-Za-z]\b|[A-Za-z][.\u00b7\u00d7*])"
-    rf"|\d+(?:[.,]\d+)*(?={_LENGTH_UNIT}{_LENGTH_END}|(?![\w/])))",
-    re.IGNORECASE,
-)
 _ANY_DIGIT = re.compile(r"\d")
 _BULLET = re.compile(r"^\s*[-*•]\s+")
 _LABEL = re.compile(r"^(Kết luận|Chi tiết)\s*:\s*")
@@ -121,6 +130,7 @@ class LegalNumber:
     start: int
     end: int
     compound_unit: str | None = None
+    symbol: str | None = None
 
 
 @dataclass(slots=True)
@@ -131,6 +141,7 @@ class _NumberCandidate:
     group: UnitGroup | None
     multiplier: float
     compound_unit: str | None
+    symbol: str | None
     is_marking_code: bool
     in_measurement_vach_context: bool
     is_structured_label: bool
@@ -200,24 +211,44 @@ def _citation_numbers(text: str, start: int = 0, end: int | None = None) -> list
             continue
         # Chuẩn hoá khoảng trắng trên bản sao tiền tố để không lệch offset gốc.
         prefix = _WS.sub(" ", text[max(start, token_start - 40) : token_start])
-        if _PREFIX_EXCLUDE.search(prefix):
+        if prefix.endswith("/") and not _DIVISION.search(prefix):
+            continue
+        figure = _FIGURE_PREFIX.search(prefix) and not text[token_end : token_end + 1].isalpha()
+        if _PREFIX_EXCLUDE.search(prefix) or (_CODE_PREFIX.search(prefix) and not figure):
             continue
         if _DENOMINATOR_TAIL.match(text[token_end : token_end + 12]):
             continue
-        compound_unit = None
-        if match["numerator"]:
-            compound_unit = f"{match['numerator']}/{match['denominator']}".casefold()
+        raw = match.group()
+        tail = text[token_end : token_end + 40]
+        compound_unit = symbol = None
+        if compound := _COMPOUND.match(tail):
+            numerator, denominator = (part.casefold() for part in compound.groups())
+            compound_unit = f"{_UNIT_NAMES.get(numerator, numerator)}/{denominator}"
             group, multiplier = None, 1.0
         else:
             group, multiplier = _unit_at(text, token_end)
         if group is None and not compound_unit:
+            if unit := _SYMBOL.match(tail):
+                symbol = unit[1].casefold().replace("²", "2")
+            elif re.match(r"[\w/]", tail) and not (_SINGLE_SEP.fullmatch(raw) and _VARIABLE.match(tail)):
+                continue
+            elif prefix.rstrip().endswith(("Ø", "ø", "⌀")):
+                symbol = "Ø"
+            elif _PAGE_PREFIX.search(prefix):
+                symbol = "page"
+            elif _ITEM_PREFIX.search(prefix):
+                symbol = "item"
+            elif _TABLE_PREFIX.search(prefix):
+                symbol = "table"
+            elif figure:
+                symbol = "figure"
+        if group is None and not compound_unit and not symbol:
             range_tail = _RANGE_MONEY_TAIL.match(text[token_end : token_end + 40])
             if range_tail:
                 group = "money"
                 multiplier = _MULTIPLIER.get((range_tail.group(1) or "").casefold(), 1.0)
-        raw = match.group()
         marking_match = None
-        if group is None and not compound_unit and "." in raw:
+        if group is None and not compound_unit and not symbol and "." in raw:
             marking_match = _MARKING_PREFIX_EXCLUDE.search(prefix)
         is_marking_code = marking_match is not None
         in_measurement_vach_context = bool(
@@ -231,17 +262,22 @@ def _citation_numbers(text: str, start: int = 0, end: int | None = None) -> list
                 group=group,
                 multiplier=multiplier,
                 compound_unit=compound_unit,
+                symbol=symbol,
                 is_marking_code=is_marking_code,
                 in_measurement_vach_context=in_measurement_vach_context,
                 is_structured_label=_STRUCTURED_LABEL_PREFIX.search(prefix) is not None,
             )
         )
 
-    # Lan truyền đơn vị chiều dài từ phần tử cuối về các phần tử trước trong cùng danh sách/khoảng.
+    # Lan truyền cả đơn vị ghép từ cuối danh sách/khoảng, không vượt qua mã hay tỷ lệ.
     for index in range(len(candidates) - 2, -1, -1):
         prev = candidates[index]
         curr = candidates[index + 1]
-        if prev.is_structured_label or prev.group is not None or curr.group not in _LENGTH_GROUPS:
+        if prev.is_structured_label or prev.group is not None or prev.compound_unit:
+            continue
+        if prev.symbol and not (prev.symbol == "Ø" and curr.group in _LENGTH_GROUPS):
+            continue
+        if curr.group not in _LENGTH_GROUPS and not curr.compound_unit and curr.symbol not in {"kg", "m2"}:
             continue
         if index > 0:
             left = candidates[index - 1]
@@ -257,7 +293,19 @@ def _citation_numbers(text: str, start: int = 0, end: int | None = None) -> list
         if prev.is_marking_code and not prev.in_measurement_vach_context:
             continue
         prev.group = curr.group
+        prev.compound_unit = curr.compound_unit
+        prev.symbol = curr.symbol
         prev.is_marking_code = False
+
+    for prev, curr in pairwise(candidates):
+        if (
+            prev.symbol in {"page", "Ø"}
+            and curr.group is None
+            and not curr.compound_unit
+            and not curr.symbol
+            and _LENGTH_LIST_SEP.fullmatch(text[prev.end : curr.start])
+        ):
+            curr.symbol = prev.symbol
 
     numbers: list[LegalNumber] = []
     for candidate in candidates:
@@ -271,6 +319,7 @@ def _citation_numbers(text: str, start: int = 0, end: int | None = None) -> list
                     start=part_start,
                     end=part_end,
                     compound_unit=candidate.compound_unit,
+                    symbol=candidate.symbol,
                 )
             )
     return numbers
@@ -353,6 +402,7 @@ def _matches(answer: LegalNumber, chunk_numbers: Sequence[LegalNumber]) -> bool:
     return any(
         candidate.group == answer.group
         and candidate.compound_unit == answer.compound_unit
+        and candidate.symbol == answer.symbol
         and math.isclose(candidate.value, answer.value, rel_tol=1e-9, abs_tol=1e-9)
         for candidate in chunk_numbers
     )
@@ -466,9 +516,13 @@ def check_citations(
         if 1 <= n <= len(chunks) and n not in cited_numbers:
             cited_numbers.append(n)
 
-    numbers_by_chunk: dict[int, list[LegalNumber]] = {
-        n: _citation_numbers(chunk.check_text) for n, chunk in enumerate(chunks, start=1)
-    }
+    numbers_by_chunk: dict[int, list[LegalNumber]] = {}
+    for n, chunk in enumerate(chunks, start=1):
+        numbers = _citation_numbers(chunk.check_text)
+        if chunk.visual_only:
+            # Chỉ dùng chỉ dẫn tra cứu, không dùng số trên nhãn hay hình để xác nhận hình học.
+            numbers = [number for number in numbers if number.symbol in {"page", "item", "table"}]
+        numbers_by_chunk[n] = numbers
 
     hard: list[CheckErrorData] = []
     soft: list[CheckErrorData] = []

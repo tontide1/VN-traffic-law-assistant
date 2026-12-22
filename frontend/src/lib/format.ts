@@ -14,8 +14,25 @@ export const HIEU_LUC: Record<string, string> = {
 
 export const hieuLucLabel = (s: string) => HIEU_LUC[s] ?? s;
 
-/** Nhãn chip trong câu trả lời: "Điều 7" (rỗng nếu chunk không có điều). */
-export const citeTag = (c: Chunk | undefined) => c?.dieu ?? "";
+// Numeric QCVN keys identify excerpts, not articles of the issuing circular.
+function qcvnTag(address: string, compact = false): string {
+  const key = /(?:^|, )QCVN41:(.+)$/.exec(address)?.[1];
+  if (!key) return "";
+  if (key.startsWith("Bang:")) return `QCVN 41 · Bảng ${key.slice(5)}`;
+  const annex = /^([MP]\.\d+)\.(.+)$/.exec(key);
+  if (annex) {
+    const label = `QCVN 41 · Phụ lục ${annex[1]}`;
+    return compact ? label : `${label} · ${annex[2]}`;
+  }
+  return `QCVN 41 · đoạn ${key}`;
+}
+
+export const citeTag = (c: Chunk | undefined) => c ? c.dieu ?? qcvnTag(c.dia_chi, true) : "";
+
+export function displayAddress(address: string): string {
+  const tag = qcvnTag(address);
+  return tag ? address.slice(0, address.lastIndexOf("QCVN41:")) + tag : address;
+}
 
 /** Tách số hiệu văn bản trong địa chỉ để hiển thị font mono (vd. "168/2024/NĐ-CP"). */
 export function splitSoHieu(dia_chi: string, so_hieu: string | null): [string, string | null, string] {
