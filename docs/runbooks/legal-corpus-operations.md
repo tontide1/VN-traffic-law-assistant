@@ -160,6 +160,15 @@ Trong [corpus 3.0 đã duyệt](../approvals/qcvn41/stage-d-signoff.md), đếm 
   không cộng vào số bảng cấu trúc. Cờ `visual_only` nằm trong gói dữ liệu; xem trang
   Công báo gốc, không suy kích thước từ nhãn.
 
+Với MCP, dùng `search_traffic_law` cho nội dung quy chuẩn (kể cả các Điều).
+`QCVN41:48` là mã đoạn, **không** phải Điều 48. Dùng lời dẫn `loi_dan` để nhận diện
+mục. `lookup_legal_address` chỉ tra Điều 1 và Điều 2 của **Thông tư ban hành**
+51/2024/TT-BGTVT, không có bí danh QCVN 41 cho Thông tư. Nếu mảng `ghi_chu`
+chứa phần tử đúng bằng `visual_only`, chỉ dùng nhãn, tiêu đề và tham chiếu trang;
+tìm bảng hoặc đoạn chữ riêng để xác nhận số đo. Không dùng số trong ghi chú hình
+(ví dụ “300 m” ở I.448) làm kích thước. Chat dùng cờ nội bộ từ `chunks.kind`,
+không thêm trường HTTP/SSE.
+
 #### Đo token trước khi chấp nhận bản cắt
 
 Trần ký tự không thay cho trần token. Từ `embedding-service/`, dùng `tokenizer.json` ONNX đã ghim,
@@ -274,9 +283,59 @@ Thực hiện trên thư mục riêng, **không sửa trực tiếp** `corpus_v2
    trong `deploy/.env`, dừng `api` trong cửa sổ bảo trì, `$DC up -d --wait` để bootstrap + api
    recreate cùng mount (không `restart api` đơn lẻ), rồi kiểm `corpus_meta` khớp manifest mới.
 
+### 7.1. Tái lập và phân biệt hai bản dựng 3.0
+
+`dataset.version` mô tả định dạng, **không** định danh bản đã duyệt. Chỉ phát hành
+cặp phiên bản và SHA-256 của `MANIFEST.sha256` trong [biên bản Chặng D](../approvals/qcvn41/stage-d-signoff.md).
+
+- **Đã duyệt**: bộ dựng tại commit `dfcff7e80aeef7b8636135dd006d0ecde4e024bc`,
+  `built_at=2026-12-22`, manifest `4e70abffaeeb36a78a1b51f1ed39b029641adf14d318bb319391502995c6718a`.
+  Để tái lập, lấy `backend/src` từ commit này bằng `git archive` vào thư mục tạm,
+  đặt nó đầu `PYTHONPATH`, gọi `build_corpus_v3` với ngày trên, v2 đã ghim,
+  PDF phần 5 và tokenizer đã ghim. Chỉ dùng lại vector nếu cả 942 chuỗi đầu vào
+  và thứ tự khớp tuyệt đối. Đối chiếu cả manifest và từng tệp.
+- **Ứng viên, chưa duyệt**: bộ dựng sau đính chính với cùng đầu vào và ngày cho
+  manifest `7f9e50ff0dff5ec7f6118b85f752e80d5ae9b3b3326ba7d03efc4d5b229cd2da`.
+  Ngoài manifest, chỉ `README.md` (97 bảng thành 119 đoạn) và `provenance/sources.md`
+  (phần 5: `53161.htm` thay cho URL phần 2 `53152.htm`) khác bản đã duyệt.
+  Xem [phụ lục nguồn](../approvals/qcvn41/legal-verification.md) khi tra bản cũ.
+  Không chép đè, nạp hoặc phát hành bản dựng mới dưới phê duyệt cũ.
+
+### 7.2. Kiểm soát CI cho 3.0
+
+CI luôn kiểm băm hồ sơ, manifest đã duyệt và các tệp v3 trong Git. Nếu chưa có
+asset v3, CI thường **không chứng minh** đã chạy các test cần dữ liệu nặng.
+Phải chạy mục 8 trên máy có cả hai gói và lưu kết quả theo commit trước phát hành.
+
+Để bật cả bộ test trên CI, chủ dự án tạo archive ngoài kho từ gói đã duyệt
+(GNU tar, gzip; chạy trong Bash, từ gốc repo, thư mục đầu ra mới):
+
+```bash
+set -euo pipefail
+export LC_ALL=C
+out=$(mktemp -d)/corpus-v3-4e70abffaeeb.tar.gz
+(
+  cd corpus_v3
+  sha256sum -c MANIFEST.sha256
+  comm -23 <(cut -c67- MANIFEST.sha256 | sort) <(git ls-files | sort) |
+    tar --format=gnu --mtime=@0 --owner=0 --group=0 --numeric-owner --mode=0644 -cf - -T - |
+    gzip -n -1 > "$out"
+)
+sha256sum "$out"
+```
+
+So sánh với `CORPUS_V3_ARCHIVE_SHA256` trong `.github/workflows/ci.yml` trước khi
+đưa asset cùng tên lên Release riêng tư `corpus-v3-4e70abffaeeb`. Không tự đổi digest
+khi lệch. Đặt biến kho `REQUIRE_CORPUS_V3=1` để bắt buộc trên mọi PR và push.
+Chạy CI thủ công (`workflow_dispatch`) luôn bắt buộc cả hai gói: thiếu asset,
+sai digest hoặc thiếu dữ liệu v3 đều phải thất bại, không được bỏ qua test.
+
 ## 8. Kiểm tra trước phát hành
 
 - `cd corpus_vX && sha256sum -c MANIFEST.sha256` → toàn bộ mục `OK`.
+- Với 3.0: đối chiếu manifest theo mục 7.1, chạy `(cd docs/approvals/qcvn41 && sha256sum -c SHA256SUMS)`
+  và đặt `export REQUIRE_CORPUS_V3=1` trước khi chạy pytest. Giữ `CORPUS_DIR` trỏ v2;
+  fixture v3 đọc `corpus_v3/` cạnh v2 ở gốc repo.
 - `cd backend && uv run ruff check && uv run pytest` (PostgreSQL/pgvector thật, `TEST_DATABASE_URL`
   riêng; không chạy `-m live` nếu chưa có phê duyệt chi phí).
 - `cd frontend && bun run test && bun run build`.
@@ -288,6 +347,11 @@ Thực hiện trên thư mục riêng, **không sửa trực tiếp** `corpus_v2
   blocker và xử lý theo quy trình đánh giá riêng, không sửa ngưỡng P7 tuỳ ý.
 
 ## 9. Rollback
+
+**Không đổi mount rồi chạy `compose up` để thử.** Khác với API từ chối khởi động
+khi DB lệch gói, `bootstrap` chạy `load-corpus`: nếu phiên bản hoặc manifest khác,
+nó tự `TRUNCATE` các bảng corpus và nạp gói đang mount, kể cả khi không có `--force`.
+Thao tác này không khôi phục DB từ dump.
 
 Rollback phải trả lại **đồng thời** DB và mount corpus cũ (API kiểm tra khớp cặp
 `dataset_version` + `sha256(MANIFEST)` lúc khởi động):
