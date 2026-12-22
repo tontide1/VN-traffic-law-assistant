@@ -15,6 +15,14 @@ Không ghi bí mật, khoá API, nội dung `.env`.
 
 ---
 
+## Phiên 2026-12-22 — Chặng D: sửa F01–F10, dựng lại `corpus_v3`, review vòng 3 đạt
+
+- Nhánh `feat/qcvn41`, commit `a553482` (sạch sau commit, chưa push). Sửa `backend/src/traffic_law_chatbot/corpus/{build_v3,integrity}.py`, `retrieval/search.py`, `mcp/tools/lookup.py` và các test backend. Thiếu `corpus_meta` chặn khởi động; ID `QCVN41:...` dùng MCP search, không mở rộng lookup theo ADR-0007.
+- Dựng ngoại tuyến bằng ONNX ghim: 4.132 đoạn (3.190 đoạn và vector nền v2 bất biến + 942 QCVN: 473 chữ, 119 bảng, 350 hình). Có 8 đoạn chữ trên 512 token, tối đa 657. SHA-256 của `corpus_v3/MANIFEST.sha256`: `c53a4d189dc69dd249b09f9db0bd460cc3e8ef469839abec5fdaef999c9b46a1`. Dữ liệu nặng chỉ có trên đĩa, không nằm trong Git.
+- Review độc lập vòng 2 phát hiện ghi chú I.440 lộ kích thước và test rollback giả định có gói v3. Đã chuyển ghi chú sang bảng `M.4.z.i440`, giữ đủ 29 ghi chú M, khóa cả chú thích hình bằng digest, tính lại 29 vector thay đổi và sửa fixture. Vòng 3 rà lại hai điểm: **PASS**.
+- Kiểm chứng gói cuối: `cd backend && uv run ruff check` sạch; `REQUIRE_CORPUS_V3=1 TEST_DATABASE_URL=... uv run pytest -q --tb=short` trên `pgvector/pgvector:0.8.7-pg17` tạm: **622 passed, 1 warning** (FastAPI/OpenTelemetry). `sha256sum -c MANIFEST.sha256`: v2 **86/86**, v3 **87/87**. Đối chiếu đủ 942 đoạn với bản gửi review. Bản dựng cũ giữ tại `.scratch/qcvn-r2/{round1,round2}`.
+- Tiếp theo: xác nhận ký duyệt 3 vai trò theo ADR-0014 trước khi phục vụ; chuẩn bị Release asset và CI, sao lưu DB 2.0 trước khi chuyển staging. **Chưa phát hành, chưa đổi staging hoặc CI**; tiếp tục phục vụ v2.
+
 ## Phiên 2026-12-22 — Triển khai Chặng D (`corpus_v3` QCVN 41) và review độc lập vòng 1 (`pi`: FAIL)
 
 - **Đã làm** (nhánh `feat/qcvn41`, commit `e0ec803`, chưa push):
