@@ -15,6 +15,12 @@ Không ghi bí mật, khoá API, nội dung `.env`.
 
 ---
 
+## PR #13 — Kiểm chứng độc lập và sửa hồi quy trích dẫn QCVN 41
+
+- `feat/qcvn41`: `99be5e8` sửa nhận diện số và giới hạn `visual_only` qua retrieval, generator, MCP; `851865b` phân biệt đoạn, bảng, phụ lục trên giao diện; `6dd67e4` ghim gói CI và ghi rõ rollback; `6466697` sửa cảnh báo oan về khoảng kg/m², tiêu đề bảng, trang và mã quy chuẩn sau khi agy xác nhận đã xử lý 7 nhóm ban đầu. Giữ nguyên HTTP/SSE, corpus đóng băng và benchmark P7/M4.
+- `uv run ruff check` sạch; `REQUIRE_CORPUS_V3=1 uv run pytest -q --tb=short` đạt 656 trên pgvector riêng. Năm ca hồi quy trên dữ liệu thật đều hết cảnh báo oan. Frontend `bun run test` đạt 131, `bun run build` thành công; embedding-service Ruff sạch, 17 test đạt, 1 không chọn. Kiểm băm v2, v3 và hồ sơ đạt 86/86, 87/87, 6/6.
+- Dựng lại với tokenizer đã ghim và dùng lại vector sau khi so khớp 942 chuỗi: bản `dfcff7e` khớp tuyệt đối; bản ứng viên khác đúng ba tệp như [runbook §7.1–7.2](docs/runbooks/legal-corpus-operations.md). Khôi phục archive trên checkout tạm đạt, từ chối sai băm. Chưa tải asset v3 lên Release, chưa chạy GitHub Actions cho bản mới. Cần kiểm tra lại ingress trước phát hành; chưa cập nhật staging. Agy kiểm chứng độc lập delta bản vá cuối và chấp thuận merge; không còn phát hiện chặn.
+
 ## Phiên 2026-12-22 — Sửa lỗi sau review PR #13
 
 - Nhánh `feat/qcvn41`: `5a50bf2` sửa kiểm trích dẫn đơn vị ghép; `f445e81` sửa URL Công báo phần 5 cho báo cáo và bản dựng mới, dùng chung các kiểm tra toàn vẹn; `4b816cb` cập nhật mục lục ADR, backlog QCVN, tham chiếu nguồn và [cách đếm 97 bảng thành 119 đoạn](docs/runbooks/legal-corpus-operations.md). Không đổi kết quả benchmark hay trạng thái P7/M4.
