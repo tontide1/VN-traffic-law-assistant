@@ -11,6 +11,7 @@ import json
 import math
 import re
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -37,9 +38,21 @@ EXPECTED_REPEALED_PAYLOAD_IDS = 12
 QCVN_DOC_ID = "51/2024/TT-BGTVT"
 QCVN_PART5_REL_PATH = "sources/51-2024-TT-BGTVT.congbao-p5.pdf"
 QCVN_PART5_SHA256 = "dbcbc88a366ca522ddd40b414df1adf191cfb047407275344e03a780177a1c8e"
+BASE_CORPUS_MANIFEST_SHA256 = "af5044ed1c11a0e125d26995b02b7bcf7eee8020d699b557cb054c4eaf54bc39"
+QCVN_SOFT_TOKEN_LIMIT = 512
 QCVN_HARD_TOKEN_LIMIT = 768
+# 471 mục text QCVN 41 sau lọc; riêng Phụ lục K tách các phần `~1..~N` (tối thiểu 2 phần).
+EXPECTED_V3_QCVN_TEXT_ITEMS = 471
+QCVN_SPLIT_PROVISION_IDS = (
+    f"{QCVN_DOC_ID}:QCVN41:3760",
+    f"{QCVN_DOC_ID}:QCVN41:4050",
+)
 # Bảng 3 (1) + Bảng O (1) + 2 bản vẽ Phụ lục P + 346 hình biển Phụ lục M = 350 mục visual_only.
 EXPECTED_V3_VISUAL_ONLY_ITEMS = 350
+# SHA-256 của các provision_id visual_only đã duyệt, sắp xếp tăng dần, nối bằng "\n" (UTF-8).
+EXPECTED_V3_VISUAL_ONLY_IDS_SHA256 = "47e6476a66baa0d6721b03e74e4ea4a24c33be55397d6ea002dec99aa323c630"
+# Khóa cả nội dung truy hồi của 350 mục, theo định dạng _visual_content_digest.
+EXPECTED_V3_VISUAL_ONLY_CONTENT_SHA256 = "f84d5cae6181d49994771b61100ac7facefba873a0ce1b70bbe1cc24e0f85c3f"
 _QCVN_PRIVATE_GLYPH_RE = re.compile(r"[\ue000-\uf8ff\ufffd§¬Þ¹]")
 _QCVN_UNIT_NULL_IDS = (
     "51/2024/TT-BGTVT:QCVN41:P.3.phan-lan-toc-do",
@@ -204,6 +217,16 @@ def _verify_repealed_payload(chunks, provisions) -> None:
         )
 
 
+def _visual_content_digest(chunks: Iterable[dict]) -> str:
+    payload = json.dumps(
+        [[c["provision_id"], c["text"], c["footnotes"]] for c in sorted(chunks, key=lambda c: c["provision_id"])],
+        sort_keys=True,
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
 def _verify_v3_qcvn41(dataset: dict, root: Path, documents, chunks) -> None:
     """Kiểm bất biến bắt buộc của `corpus_v3` mở rộng phụ lục QCVN 41:2024/BGTVT (ADR-0014)."""
     meta = dataset.get("qcvn41")
@@ -223,9 +246,20 @@ def _verify_v3_qcvn41(dataset: dict, root: Path, documents, chunks) -> None:
     if _sha256_file(part5_path) != QCVN_PART5_SHA256:
         raise CorpusIntegrityError(f"SHA-256 của {QCVN_PART5_REL_PATH} không khớp bản đã duyệt")
 
+    for field, expected in (
+        ("part5_source", QCVN_PART5_REL_PATH),
+        ("part5_sha256", QCVN_PART5_SHA256),
+        ("base_corpus_manifest_sha256", BASE_CORPUS_MANIFEST_SHA256),
+    ):
+        if meta.get(field) != expected:
+            raise CorpusIntegrityError(f"dataset.json qcvn41.{field}={meta.get(field)!r}, cần {expected!r}")
+
     qcvn_chunks = [c for c in chunks if c["doc_id"] == QCVN_DOC_ID and str(c["kind"]).startswith("qcvn_")]
     if not qcvn_chunks:
         raise CorpusIntegrityError("corpus_v3 không có đoạn trích QCVN 41 mới")
+    unexpected_kinds = sorted({str(c["kind"]) for c in qcvn_chunks} - {"qcvn_text", "qcvn_table", "qcvn_visual"})
+    if unexpected_kinds:
+        raise CorpusIntegrityError(f"corpus_v3 có kind QCVN 41 không hỗ trợ: {unexpected_kinds}")
 
     text_count = sum(1 for c in qcvn_chunks if c["kind"] == "qcvn_text")
     table_count = sum(1 for c in qcvn_chunks if c["kind"] == "qcvn_table")
@@ -240,24 +274,73 @@ def _verify_v3_qcvn41(dataset: dict, root: Path, documents, chunks) -> None:
             f"dataset.json qcvn41 counts lệch: khai báo={meta}, "
             f"thực tế=({len(qcvn_chunks)}, {text_count}, {table_count}, {visual_count})"
         )
-    visual_items = {c["provision_id"] for c in qcvn_chunks if c["kind"] == "qcvn_visual"}
-    if len(visual_items) != EXPECTED_V3_VISUAL_ONLY_ITEMS:
+    measured_max_tokens = max(c["n_tokens"] for c in qcvn_chunks)
+    if meta.get("max_tokens") != measured_max_tokens:
         raise CorpusIntegrityError(
-            f"số mục visual_only QCVN 41 là {len(visual_items)}, cần {EXPECTED_V3_VISUAL_ONLY_ITEMS}"
+            f"dataset.json qcvn41.max_tokens={meta.get('max_tokens')!r} nhưng thực tế là {measured_max_tokens}"
         )
 
     by_id: dict[str, dict] = {}
     for chunk in qcvn_chunks:
         cid = chunk["chunk_id"]
+        if cid in by_id:
+            raise CorpusIntegrityError(f"chunk_id QCVN 41 trùng: {cid}")
         by_id[cid] = chunk
-        is_visual = bool(chunk.get("visual_only", False))
+        if not isinstance(chunk.get("visual_only"), bool):
+            raise CorpusIntegrityError(f"cờ visual_only phải là bool tại {cid}")
+        is_visual = chunk["visual_only"]
         if (chunk["kind"] == "qcvn_visual") != is_visual:
             raise CorpusIntegrityError(f"cờ visual_only không khớp kind tại {cid}")
+        if chunk["text"] != f"{chunk['header']}\n{chunk['body']}":
+            raise CorpusIntegrityError(f"{cid} có text lệch header/body")
         n_tokens = chunk["n_tokens"]
         if not (0 < n_tokens <= QCVN_HARD_TOKEN_LIMIT):
             raise CorpusIntegrityError(f"{cid} có n_tokens={n_tokens} ngoài giới hạn (1..{QCVN_HARD_TOKEN_LIMIT})")
         if _QCVN_PRIVATE_GLYPH_RE.search(chunk["text"]):
             raise CorpusIntegrityError(f"{cid} còn ký tự lỗi font (encoding)")
+
+    text_chunks = [c for c in qcvn_chunks if c["kind"] == "qcvn_text"]
+    text_items = {c["provision_id"] for c in text_chunks}
+    if len(text_items) != EXPECTED_V3_QCVN_TEXT_ITEMS:
+        raise CorpusIntegrityError(f"số mục text QCVN 41 là {len(text_items)}, cần {EXPECTED_V3_QCVN_TEXT_ITEMS}")
+    split_ids = set(QCVN_SPLIT_PROVISION_IDS)
+    unexpected_splits = {c["provision_id"] for c in text_chunks if c["part"] == "split"} - split_ids
+    if unexpected_splits:
+        raise CorpusIntegrityError(f"tách chunk text ngoài Phụ lục K đã duyệt: {sorted(unexpected_splits)}")
+    for provision_id in QCVN_SPLIT_PROVISION_IDS:
+        parts = [c for c in text_chunks if c["provision_id"] == provision_id]
+        if len(parts) < 2:
+            raise CorpusIntegrityError(f"mục Phụ lục K {provision_id} phải được tách thành ít nhất 2 phần")
+        expected_ids = [f"{provision_id}~{index}" for index in range(1, len(parts) + 1)]
+        actual_ids = [c["chunk_id"] for c in parts]
+        if actual_ids != expected_ids:
+            raise CorpusIntegrityError(f"chunk_id các phần {provision_id} phải tuần tự ~1..~{len(parts)}: {actual_ids}")
+        if any(c["part"] != "split" or c["n_tokens"] > QCVN_SOFT_TOKEN_LIMIT for c in parts):
+            raise CorpusIntegrityError(
+                f"các phần {provision_id} phải có part='split' và ≤ {QCVN_SOFT_TOKEN_LIMIT} token"
+            )
+
+    visual_chunks = [c for c in qcvn_chunks if c["kind"] == "qcvn_visual"]
+    visual_items = sorted({c["provision_id"] for c in visual_chunks})
+    if len(visual_items) != EXPECTED_V3_VISUAL_ONLY_ITEMS:
+        raise CorpusIntegrityError(
+            f"số mục visual_only QCVN 41 là {len(visual_items)}, cần {EXPECTED_V3_VISUAL_ONLY_ITEMS}"
+        )
+    visual_ids_digest = hashlib.sha256("\n".join(visual_items).encode("utf-8")).hexdigest()
+    if visual_ids_digest != EXPECTED_V3_VISUAL_ONLY_IDS_SHA256:
+        raise CorpusIntegrityError(
+            f"tập ID visual_only lệch bản đã duyệt: {visual_ids_digest} != {EXPECTED_V3_VISUAL_ONLY_IDS_SHA256}"
+        )
+    if len(visual_chunks) != len(visual_items):
+        raise CorpusIntegrityError(
+            f"mỗi mục visual_only phải có đúng 1 chunk: {len(visual_chunks)} chunk cho {len(visual_items)} mục"
+        )
+    visual_content_digest = _visual_content_digest(visual_chunks)
+    if visual_content_digest != EXPECTED_V3_VISUAL_ONLY_CONTENT_SHA256:
+        raise CorpusIntegrityError(
+            "băm nội dung visual_only lệch bản đã duyệt: "
+            f"{visual_content_digest} != {EXPECTED_V3_VISUAL_ONLY_CONTENT_SHA256}"
+        )
 
     formula_chunk = by_id.get(f"{QCVN_DOC_ID}:QCVN41:2866")
     if formula_chunk is None or "L = V²W / 155" not in formula_chunk["text"]:

@@ -202,14 +202,37 @@ def _build_qcvn_text_chunks(
 
         if raw["start"] in SPLIT_TEXT_STARTS:
             lines = body.splitlines()
-            # Giữ 3 dòng tiêu đề/đơn vị đầu bảng làm lời dẫn lặp lại cho từng nửa tách nhỏ.
-            prefix = lines[:3]
-            rest = lines[3:]
+            # Giữ trọn tiêu đề, đơn vị và 8 dòng tiêu đề cột để mỗi phần tự đọc được.
+            header_end = 0
+            idx = 0
+            while idx <= len(lines) - 3:
+                if lines[idx : idx + 3] == ["Lề trái", "Giữa", "Lề phải"]:
+                    header_end = idx + 3
+                    idx = header_end
+                elif header_end:
+                    break
+                else:
+                    idx += 1
+            if header_end != 11:
+                raise ValueError(f"Không nhận diện được tiêu đề cột Phụ lục K tại {provision_id}")
+            note_start = next(
+                (idx for idx in range(header_end, len(lines)) if lines[idx].startswith("Ghi chú:")),
+                None,
+            )
+            if note_start is None:
+                raise ValueError(f"Không tìm thấy ghi chú Phụ lục K tại {provision_id}")
+            cells = lines[header_end:note_start]
+            if len(cells) % 4:
+                raise ValueError(f"Số dòng ô Phụ lục K tại {provision_id} không chia hết cho 4: {len(cells)}")
+            # Mỗi hàng logic gồm ký tự + 3 trị số; không tách rời hàng ở biên chunk.
+            row_blocks = ["\n".join(cells[idx : idx + 4]) for idx in range(0, len(cells), 4)]
+            prefix = lines[:header_end]
+            suffix = lines[note_start:]
             parts = _split_lines_under_limit(
                 header=header,
                 prefix_lines=prefix,
-                item_lines=rest,
-                suffix_lines=[],
+                item_lines=row_blocks,
+                suffix_lines=suffix,
                 count_tokens=count_tokens,
                 max_tokens=QCVN_SOFT_TOKEN_LIMIT,
             )
@@ -256,9 +279,61 @@ def _build_qcvn_text_chunks(
     return built
 
 
-def _format_table_row(columns: Sequence[str], row: Sequence[str]) -> str:
-    parts = [f"{col}: {val}" for col, val in zip(columns, row, strict=True) if str(val).strip() != ""]
+NUMERIC_CELL_RE = re.compile(
+    r"(?<![\w/])(?:\d{1,3}(?:[ \u00a0]\d{3})+|\d+(?:[.,]\d+)*)(?![\w/])"
+)
+FOLLOWING_UNIT_RE = re.compile(
+    r"^[ \t]*(?:milimét|mm|xentimét|cm|mét|m|km\s*/\s*(?:h|giờ)|%|°)(?![\w/])",
+    re.IGNORECASE,
+)
+NON_LENGTH_VALUE_COLUMNS = frozenset({"Hạng mục", "Màu sắc", "Vật liệu", "Ghi chú"})
+LENGTH_GROUP_UNITS = {"length_mm": "mm", "length_cm": "cm", "length_m": "m"}
+WRONG_LENGTH_UNIT = {"length_mm": "cm", "length_cm": "mm", "length_m": "cm"}
+DECLARED_UNIT_LINE = re.compile(r"(?m)^Đơn vị theo nguồn: (mm|cm)\s*$")
+
+
+def _attach_source_unit(value: str, unit: str | None) -> str:
+    if unit is None:
+        return value
+
+    def _replace(match: re.Match[str]) -> str:
+        if FOLLOWING_UNIT_RE.match(value[match.end() :]):
+            return match.group(0)
+        return f"{match.group(0)} {unit}"
+
+    return NUMERIC_CELL_RE.sub(_replace, value)
+
+
+def _format_table_row(columns: Sequence[str], row: Sequence[str], *, unit: str | None = None) -> str:
+    parts: list[str] = []
+    for column, raw_value in zip(columns, row, strict=True):
+        value = str(raw_value).strip()
+        if not value:
+            continue
+        if unit is not None and column not in NON_LENGTH_VALUE_COLUMNS:
+            value = _attach_source_unit(value, unit)
+        parts.append(f"{column}: {value}")
     return "- " + " | ".join(parts) if parts else "- (trống)"
+
+
+def _visual_label_lines(table: dict) -> list[str]:
+    columns = [str(column) for column in table["columns"]]
+    rows = table["rows"]
+    if "Nhãn" in columns:
+        index = columns.index("Nhãn")
+        labels = list(dict.fromkeys(str(row[index]).strip() for row in rows if str(row[index]).strip()))
+        return ["Nhãn: " + "; ".join(labels)] if labels else []
+    if "Mục" in columns:
+        index = columns.index("Mục")
+        labels = list(
+            dict.fromkeys(
+                str(row[index]).strip()
+                for row in rows
+                if re.fullmatch(r"[A-Za-z]+\.[a-z]+", str(row[index]).strip())
+            )
+        )
+        return ["Mục: " + "; ".join(labels)] if labels else []
+    return []
 
 
 def _emit_table_chunks(
@@ -343,19 +418,24 @@ def _build_legacy_table_chunks(tables: Sequence[dict], count_tokens: TokenCounte
         source_pdf = table["source_pdf"]
         pages_desc = _format_pages(table["part"], table["pages"])
         prefix = [f"Nguồn: {source_pdf} ({pages_desc})."]
+        footnotes = [{"anchor": "nguon", "text": f"Nguồn: {source_pdf} ({pages_desc})."}]
         if is_visual:
+            prefix.extend(_visual_label_lines(table))
             prefix.append(
                 "Trạng thái hình học: visual_only (chỉ ghi nhãn, tiêu đề nhận diện và tham chiếu trang Công báo; "
                 "không suy kích thước, tọa độ hay tỷ lệ hình học từ văn bản thô)."
             )
-        prefix.append("Cột bảng: " + " | ".join(table["columns"]))
-        row_lines = [_format_table_row(table["columns"], row) for row in table["rows"]]
-        suffix = [f"Ghi chú nguồn: {table['note']}"] if table.get("note") else []
-        footnotes = [{"anchor": "nguon", "text": f"Nguồn: {source_pdf} ({pages_desc})."}]
-        if table.get("note"):
-            footnotes.append({"anchor": "ghi_chu_nguon", "text": str(table["note"])})
-        if is_visual:
+            row_lines = []
+            suffix = []
             footnotes.append(VISUAL_ONLY_FOOTNOTE)
+        else:
+            prefix.append("Cột bảng: " + " | ".join(table["columns"]))
+            row_lines = [
+                _format_table_row(table["columns"], row, unit=table.get("unit")) for row in table["rows"]
+            ]
+            suffix = [f"Ghi chú nguồn: {table['note']}"] if table.get("note") else []
+            if table.get("note"):
+                footnotes.append({"anchor": "ghi_chu_nguon", "text": str(table["note"])})
 
         built.extend(
             _emit_table_chunks(
@@ -385,24 +465,28 @@ def _build_annex_p_chunks(annex_p: Sequence[dict], count_tokens: TokenCounter) -
         prefix = [f"Nguồn: {source_pdf} ({pages_desc})."]
         if table.get("sign_codes"):
             prefix.append("Mã biển: " + ", ".join(table["sign_codes"]))
-        # Không tự suy hay điền đơn vị cho 3 mục unit=None (ADR-0014 §4).
-        if table.get("unit") is not None:
-            prefix.append(f"Đơn vị theo nguồn: {table['unit']}")
-        else:
-            prefix.append("Đơn vị theo nguồn: không ghi nhãn đơn vị chung (giữ nguyên nguồn, không tự suy).")
+        footnotes = [{"anchor": "nguon", "text": f"Nguồn: {source_pdf} ({pages_desc})."}]
         if is_visual:
             prefix.append(
-                "Trạng thái hình học: visual_only (chỉ mang nhãn, tiêu đề nhận diện và tham chiếu trang Công báo; "
+                "Trạng thái hình học: visual_only (chỉ ghi nhãn, tiêu đề nhận diện và tham chiếu trang Công báo; "
                 "không suy kích thước, tọa độ hay tỷ lệ hình học từ văn bản thô)."
             )
-        prefix.append("Cột bảng: " + " | ".join(table["columns"]))
-        row_lines = [_format_table_row(table["columns"], row) for row in table["rows"]]
-        suffix = [f"Ghi chú nguồn: {table['note']}"] if table.get("note") else []
-        footnotes = [{"anchor": "nguon", "text": f"Nguồn: {source_pdf} ({pages_desc})."}]
-        if table.get("note"):
-            footnotes.append({"anchor": "ghi_chu_nguon", "text": str(table["note"])})
-        if is_visual:
+            row_lines = []
+            suffix = []
             footnotes.append(VISUAL_ONLY_FOOTNOTE)
+        else:
+            # Không tự suy hay điền đơn vị cho 3 mục unit=None (ADR-0014 §4).
+            if table.get("unit") is not None:
+                prefix.append(f"Đơn vị theo nguồn: {table['unit']}")
+            else:
+                prefix.append("Đơn vị theo nguồn: không ghi nhãn đơn vị chung (giữ nguyên nguồn, không tự suy).")
+            prefix.append("Cột bảng: " + " | ".join(table["columns"]))
+            row_lines = [
+                _format_table_row(table["columns"], row, unit=table.get("unit")) for row in table["rows"]
+            ]
+            suffix = [f"Ghi chú nguồn: {table['note']}"] if table.get("note") else []
+            if table.get("note"):
+                footnotes.append({"anchor": "ghi_chu_nguon", "text": str(table["note"])})
 
         built.extend(
             _emit_table_chunks(
@@ -423,6 +507,12 @@ def _build_annex_p_chunks(annex_p: Sequence[dict], count_tokens: TokenCounter) -
 
 def _build_annex_m_chunks(annex_m: dict, count_tokens: TokenCounter) -> list[dict]:
     built: list[dict] = []
+    # Chú thích cũng vào check_text. Trị số I.440 chỉ thuộc bảng z, không thuộc hình.
+    dimension_notes = {
+        sign["table_id"]: sign["note"]
+        for sign in annex_m["signs"]
+        if sign["id"] == "M.4.I.440" and sign.get("note")
+    }
     for table in annex_m["tables"]:
         tid = str(table["id"])
         header = f"{QCVN_STANDARD_HEADER}\nPhụ lục M ({table['section']}) — {table['title']}"
@@ -434,12 +524,16 @@ def _build_annex_m_chunks(annex_m: dict, count_tokens: TokenCounter) -> list[dic
             f"Nguồn xuất hiện: {occ_desc}.",
             "Cột bảng: " + " | ".join(table["columns"]),
         ]
-        row_lines = [_format_table_row(table["columns"], row) for row in table["rows"]]
+        row_lines = [
+            _format_table_row(table["columns"], row, unit=table.get("unit")) for row in table["rows"]
+        ]
         suffix = [f"Ghi chú nguồn: {table['note']}"] if table.get("note") else []
         footnotes = [{"anchor": "nguon", "text": f"Nguồn: {occ_desc}."}]
         if table.get("note"):
             footnotes.append({"anchor": "ghi_chu_nguon", "text": str(table["note"])})
 
+        if tid in dimension_notes:
+            footnotes.append({"anchor": "ghi_chu_hinh", "text": dimension_notes[tid]})
         built.extend(
             _emit_table_chunks(
                 provision_id=f"{DOC_ID}:QCVN41:{tid}",
@@ -475,8 +569,7 @@ def _build_annex_m_chunks(annex_m: dict, count_tokens: TokenCounter) -> list[dic
             {"anchor": "nguon", "text": f"Nguồn: {sign['source_pdf']} ({page_desc})."},
             VISUAL_ONLY_FOOTNOTE,
         ]
-        if sign.get("note"):
-            lines.append(f"Ghi chú nguồn: {sign['note']}")
+        if sign.get("note") and sid != "M.4.I.440":
             footnotes.append({"anchor": "ghi_chu_nguon", "text": str(sign["note"])})
         body = "\n".join(lines)
         n_tokens = count_tokens(f"{header}\n{body}")
@@ -501,11 +594,12 @@ def _build_annex_m_chunks(annex_m: dict, count_tokens: TokenCounter) -> list[dic
 
 
 def verify_qcvn_chunks_citation_check(chunks: Sequence[dict]) -> None:
-    """Quét toàn bộ đoạn trích QCVN 41 mới qua `extract_legal_numbers` và `check_citations` (ADR-0014)."""
+    """Quét toàn bộ đoạn trích QCVN 41 mới qua Kiểm trích dẫn thật (ADR-0014/ADR-0013)."""
+    declared_units: dict[str, str] = {}
+    groups_by_provision: dict[str, set[str]] = {}
     for chunk in chunks:
         text = chunk["text"]
-        # Phải chạy không ném ngoại lệ trên toàn văn đoạn trích.
-        extract_legal_numbers(text)
+        numbers = extract_legal_numbers(text)
         evidence = EvidenceChunk(
             n=1,
             chunk_id=chunk["chunk_id"],
@@ -516,15 +610,75 @@ def verify_qcvn_chunks_citation_check(chunks: Sequence[dict]) -> None:
             so_hieu=chunk["doc_id"],
             hieu_luc="con_hieu_luc",
         )
-        # Kiểm trích dẫn trên câu đối chiếu trích từ chính chunk không được ném ngoại lệ.
-        first_line = chunk["body"].splitlines()[0] if chunk["body"] else chunk["header"]
-        check_citations(f"{first_line} [1].", [evidence])
+        # Mọi dòng nội dung trích dẫn nguyên văn từ chính chunk phải sạch lỗi nặng/mềm.
+        for body_line in chunk["body"].splitlines():
+            sentence = body_line.strip()
+            if not sentence:
+                continue
+            if sentence.startswith("- "):
+                sentence = sentence[2:]
+            outcome = check_citations(f"{sentence} [1].", [evidence])
+            if outcome.status != "answer":
+                kinds = [error.kind for error in (*outcome.hard_errors, *outcome.soft_errors)]
+                raise ValueError(f"Kiểm trích dẫn không sạch tại {chunk['chunk_id']}: {kinds}")
+
+        declared = DECLARED_UNIT_LINE.search(chunk["body"])
+        if declared:
+            unit = declared.group(1)
+            provision_id = chunk["provision_id"]
+            previous_unit = declared_units.setdefault(provision_id, unit)
+            if previous_unit != unit:
+                raise ValueError(f"{provision_id} khai báo đơn vị mâu thuẫn: {previous_unit} và {unit}")
+            groups_by_provision.setdefault(provision_id, set()).update(
+                number.group for number in numbers if number.group in LENGTH_GROUP_UNITS
+            )
+
+        seen: set[tuple[float, str | None]] = set()
+        for number in numbers:
+            if number.group not in LENGTH_GROUP_UNITS:
+                continue
+            key = (number.value, number.group)
+            if key in seen:
+                continue
+            seen.add(key)
+            raw = text[number.start : number.end]
+            correct = check_citations(f"Giá trị {raw} {LENGTH_GROUP_UNITS[number.group]} [1].", [evidence])
+            if correct.status != "answer":
+                raise ValueError(f"{chunk['chunk_id']} không chấp nhận trị số đúng đơn vị: {raw} {number.group}")
+            wrong_group = f"length_{WRONG_LENGTH_UNIT[number.group]}"
+            if any(
+                candidate.group == wrong_group
+                and math.isclose(candidate.value, number.value, rel_tol=1e-9, abs_tol=1e-9)
+                for candidate in numbers
+            ):
+                continue
+            wrong = check_citations(
+                f"Giá trị {raw} {WRONG_LENGTH_UNIT[number.group]} [1].", [evidence]
+            )
+            if wrong.status != "answer_warning" or not any(
+                error.kind == "con_so_khong_khop" for error in wrong.soft_errors
+            ):
+                raise ValueError(
+                    f"{chunk['chunk_id']} không cảnh báo con_so_khong_khop cho trị số sai đơn vị: "
+                    f"{raw} {WRONG_LENGTH_UNIT[number.group]}"
+                )
+
+    for provision_id, unit in declared_units.items():
+        expected_group = f"length_{unit}"
+        if expected_group not in groups_by_provision.get(provision_id, set()):
+            raise ValueError(f"{provision_id} khai báo đơn vị {unit} nhưng thiếu trị số mang nhóm {expected_group}")
 
 
 def _write_jsonl(path: Path, rows: Sequence[dict]) -> None:
     with path.open("w", encoding="utf-8", newline="\n") as handle:
         for row in rows:
             handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
+QCVN_STATUS_NOTE = (
+    "đơn vị 9; PDF 5 part (p1-p5 Công báo số 1359+1360 đến 1367+1368 ngày 19/12/2024; "
+    "bổ sung p5 và nạp phụ lục QCVN 41:2024/BGTVT theo ADR-0014)."
+)
 
 
 def _update_documents_for_v3(documents: Sequence[dict]) -> list[dict]:
@@ -538,10 +692,7 @@ def _update_documents_for_v3(documents: Sequence[dict]) -> list[dict]:
             if PART5_REL_PATH not in sources:
                 sources.append(PART5_REL_PATH)
             copy["sources"] = sources
-            copy["status_note"] = (
-                "đơn vị 9; PDF 5 part (p1-p5 Công báo số 1359+1360 đến 1367+1368 ngày 19/12/2024; "
-                "bổ sung p5 và nạp phụ lục QCVN 41:2024/BGTVT theo ADR-0014)."
-            )
+            copy["status_note"] = QCVN_STATUS_NOTE
         updated.append(copy)
     if not found:
         raise ValueError(f"Không tìm thấy văn bản {DOC_ID} trong documents.jsonl")
@@ -578,9 +729,11 @@ def _update_provenance_for_v3(provenance_dir: Path) -> None:
         '"sources/51-2024-TT-BGTVT.congbao-p4.pdf", '
         f'"{PART5_REL_PATH}"]'
     )
-    if old_list in toml_text:
-        toml_text = toml_text.replace(old_list, new_list, 1)
-        units_toml.write_text(toml_text, encoding="utf-8")
+    note_pattern = r'^status_note = "đơn vị 9; PDF 4 part .*"$'
+    toml_text, count = re.subn(note_pattern, f'status_note = "{QCVN_STATUS_NOTE}"', toml_text, flags=re.MULTILINE)
+    if count != 1 or toml_text.count(old_list) != 1:
+        raise ValueError("Không xác định được ghi chú và nguồn QCVN 41 trong units.toml")
+    units_toml.write_text(toml_text.replace(old_list, new_list), encoding="utf-8")
 
 
 def _write_manifest(root: Path) -> str:
@@ -608,6 +761,8 @@ def _write_v3_docs(
     qcvn_table_chunks: int,
     qcvn_visual_chunks: int,
     source_files: int,
+    text_over_soft_limit: int,
+    max_text_tokens: int,
 ) -> None:
     (output_dir / ".gitignore").write_text(
         (base_corpus_dir / ".gitignore").read_text(encoding="utf-8"),
@@ -630,7 +785,9 @@ nguồn Công báo phần 5 (`sources/51-2024-TT-BGTVT.congbao-p5.pdf`, SHA-256 
   - `{qcvn_chunks}` đoạn trích QCVN 41:2024/BGTVT mới:
     - `{qcvn_text_chunks}` đoạn trích phần chữ (`kind = "qcvn_text"`, loại 3 `front_matter`,
       áp `review_text` cho 15 đoạn lỗi font, bổ sung công thức `(1)` `L = V²W / 155`,
-      tách nhỏ riêng `Phụ lục K` `K.1`/`K.2`)
+      tách nhỏ riêng `Phụ lục K` `K.1`/`K.2`). Sau khi ghép ngữ cảnh, `{text_over_soft_limit}` đoạn chữ
+      vượt ngưỡng mềm `{QCVN_SOFT_TOKEN_LIMIT}` token; dài nhất `{max_text_tokens}` token
+      (trần cứng `{QCVN_HARD_TOKEN_LIMIT}`).
     - `{qcvn_table_chunks}` đoạn trích bảng thông số có cấu trúc (`kind = "qcvn_table"`:
       14 bảng phần chữ + Bảng `N` + 66 bảng Phụ lục P + 16 bảng `z(mm)` Phụ lục M,
       giữ nguyên 3 mục `unit = null` và toàn bộ ghi chú mâu thuẫn nguồn)
@@ -648,6 +805,23 @@ nguồn Công báo phần 5 (`sources/51-2024-TT-BGTVT.congbao-p5.pdf`, SHA-256 
     (output_dir / "README.md").write_text(readme, encoding="utf-8")
 
     base_schema = (base_corpus_dir / "SCHEMA.md").read_text(encoding="utf-8")
+    total_label = f"{total_chunks:,}".replace(",", ".")
+    active_label = f"{2772 + qcvn_chunks:,}".replace(",", ".")
+    schema = (
+        base_schema.replace("(corpus v2.0)", "(corpus v3.0)")
+        .replace("`51/2024/TT-BGTVT` 4 part", "`51/2024/TT-BGTVT` 5 part")
+        .replace("3.190 dòng", f"{total_label} dòng")
+        .replace("(3190, 1024)", f"({total_chunks}, 1024)")
+        .replace("65 tệp gốc", f"{source_files} tệp gốc")
+        .replace("33 PDF", "34 PDF")
+        .replace("`con_hieu_luc` (2.772)", f"`con_hieu_luc` ({active_label})")
+        .replace("Một dòng = một đơn vị truy hồi, sinh", "Một dòng = một đơn vị truy hồi. Ngoài §7, mỗi dòng sinh")
+        .replace(
+            "`article` (584)",
+            f"`article` (584) · `qcvn_text` ({qcvn_text_chunks}) · `qcvn_table` ({qcvn_table_chunks})"
+            f" · `qcvn_visual` ({qcvn_visual_chunks})",
+        )
+    )
     v3_addendum = f"""
 
 ## 7. Mở rộng `corpus v3.0` — QCVN 41:2024/BGTVT (ADR-0014)
@@ -661,10 +835,7 @@ nguồn Công báo phần 5 (`sources/51-2024-TT-BGTVT.congbao-p5.pdf`, SHA-256 
     (`8bf8afbfd11306bd872018c53bfdf2e160a56f8edbcf49933324404791c148d3`), mọi đoạn trích QCVN 41 đều `≤ 768`.
 - `sources/` bổ sung `sources/51-2024-TT-BGTVT.congbao-p5.pdf` (SHA-256 `{PART5_SHA256}`).
 """
-    (output_dir / "SCHEMA.md").write_text(
-        base_schema.replace("# Schema bộ dữ liệu (corpus v2.0)", "# Schema bộ dữ liệu (corpus v3.0)", 1) + v3_addendum,
-        encoding="utf-8",
-    )
+    (output_dir / "SCHEMA.md").write_text(schema + v3_addendum, encoding="utf-8")
 
 
 def build_corpus_v3(
@@ -823,9 +994,12 @@ def build_corpus_v3(
         qcvn_table_chunks=qcvn_table_count,
         qcvn_visual_chunks=qcvn_visual_count,
         source_files=source_files_count,
+        text_over_soft_limit=sum(c["n_tokens"] > QCVN_SOFT_TOKEN_LIMIT for c in qcvn_text_chunks),
+        max_text_tokens=max(c["n_tokens"] for c in qcvn_text_chunks),
     )
 
     manifest_sha256 = _write_manifest(output_dir)
+    load_dataset(output_dir)
     return BuildV3Result(
         output_dir=output_dir,
         manifest_sha256=manifest_sha256,

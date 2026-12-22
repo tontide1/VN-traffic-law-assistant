@@ -10,19 +10,21 @@ nguồn Công báo phần 5 (`sources/51-2024-TT-BGTVT.congbao-p5.pdf`, SHA-256 
 
 - **Tổng văn bản**: 50 (`38` `loaded=true`, `28` `index=true`)
 - **Tổng tệp nguồn (`sources/`)**: 66 (65 tệp của `corpus_v2` + `51-2024-TT-BGTVT.congbao-p5.pdf`)
-- **Tổng đoạn trích (`data/chunks.jsonl`)**: 4133
+- **Tổng đoạn trích (`data/chunks.jsonl`)**: 4132
   - `3.190` đoạn trích nền `corpus_v2` (giữ nguyên thứ tự hàng `0..3189` và vector nhúng)
-  - `943` đoạn trích QCVN 41:2024/BGTVT mới:
+  - `942` đoạn trích QCVN 41:2024/BGTVT mới:
     - `473` đoạn trích phần chữ (`kind = "qcvn_text"`, loại 3 `front_matter`,
       áp `review_text` cho 15 đoạn lỗi font, bổ sung công thức `(1)` `L = V²W / 155`,
-      tách nhỏ riêng `Phụ lục K` `K.1`/`K.2`)
-    - `118` đoạn trích bảng thông số có cấu trúc (`kind = "qcvn_table"`:
+      tách nhỏ riêng `Phụ lục K` `K.1`/`K.2`). Sau khi ghép ngữ cảnh, `8` đoạn chữ
+      vượt ngưỡng mềm `512` token; dài nhất `657` token
+      (trần cứng `768`).
+    - `119` đoạn trích bảng thông số có cấu trúc (`kind = "qcvn_table"`:
       14 bảng phần chữ + Bảng `N` + 66 bảng Phụ lục P + 16 bảng `z(mm)` Phụ lục M,
       giữ nguyên 3 mục `unit = null` và toàn bộ ghi chú mâu thuẫn nguồn)
-    - `352` đoạn trích hình vẽ/biểu tượng `visual_only = true`
+    - `350` đoạn trích hình vẽ/biểu tượng `visual_only = true`
       (`kind = "qcvn_visual"`: Bảng `3` + Bảng `O` + 2 bản vẽ Phụ lục P + 346 mục hình biển Phụ lục M)
 - **Embeddings**: `AITeamVN/Vietnamese_Embedding` (ONNX CPU, 1024 chiều float32 L2-normalized,
-  `chunks.npy` shape `(4133, 1024)`).
+  `chunks.npy` shape `(4132, 1024)`).
 
 ## 2. Toàn vẹn và Rollback
 

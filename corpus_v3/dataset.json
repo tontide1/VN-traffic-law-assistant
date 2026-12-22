@@ -9,7 +9,7 @@
     "documents_loaded": 38,
     "documents_indexed": 28,
     "provisions": 32040,
-    "chunks": 4133,
+    "chunks": 4132,
     "relations": 4947,
     "source_files": 66
   },
@@ -35,21 +35,21 @@
     "metric": "cosine",
     "normalized": true,
     "max_seq_length": 2048,
-    "rows": 4133,
+    "rows": 4132,
     "dtype": "float32",
     "norm_min": 0.9999997615814209,
     "norm_max": 1.000000238418579,
-    "chunk_id_matched": 4133,
+    "chunk_id_matched": 4132,
     "chunk_id_unmatched": 0
   },
   "qcvn41": {
     "doc_id": "51/2024/TT-BGTVT",
     "part5_source": "sources/51-2024-TT-BGTVT.congbao-p5.pdf",
     "part5_sha256": "dbcbc88a366ca522ddd40b414df1adf191cfb047407275344e03a780177a1c8e",
-    "chunks_total": 943,
+    "chunks_total": 942,
     "chunks_text": 473,
-    "chunks_table": 118,
-    "chunks_visual_only": 352,
+    "chunks_table": 119,
+    "chunks_visual_only": 350,
     "max_tokens": 657,
     "base_corpus_manifest_sha256": "af5044ed1c11a0e125d26995b02b7bcf7eee8020d699b557cb054c4eaf54bc39"
   }

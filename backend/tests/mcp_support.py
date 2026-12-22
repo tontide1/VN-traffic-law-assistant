@@ -177,6 +177,10 @@ def seed_dataset_documents(database_url: str) -> None:
     ]
     with psycopg.connect(database_url) as conn:
         conn.execute("TRUNCATE corpus_meta, documents CASCADE")
+        conn.execute(
+            "INSERT INTO corpus_meta (dataset_version, manifest_sha256) VALUES (%s, %s)",
+            (dataset.dataset_version, dataset.manifest_sha256),
+        )
         with conn.cursor() as cur:
             cur.executemany(
                 """

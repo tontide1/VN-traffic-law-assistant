@@ -146,7 +146,7 @@ class Bm25DocumentSearch:
 
 
 async def verify_corpus_meta(pool: AsyncConnectionPool, corpus_dir: Path) -> None:
-    """Fail-fast khi `corpus_meta` khác bộ dữ liệu trên đĩa; fixture test nhỏ không có bản ghi thì bỏ qua."""
+    """Fail-closed khi `corpus_meta` thiếu hoặc khác bộ dữ liệu trên đĩa."""
     if not (Path(corpus_dir) / "MANIFEST.sha256").is_file():
         raise CorpusIntegrityError(f"không tìm thấy corpus tại {corpus_dir}")
     expected = (dataset_version_of(corpus_dir), manifest_file_sha256(Path(corpus_dir) / "MANIFEST.sha256"))
@@ -154,7 +154,10 @@ async def verify_corpus_meta(pool: AsyncConnectionPool, corpus_dir: Path) -> Non
         await cur.execute("SELECT dataset_version, manifest_sha256 FROM corpus_meta")
         row = await cur.fetchone()
     if row is None:
-        return
+        raise CorpusVersionMismatchError(
+            "corpus_meta rỗng: database chưa nạp corpus khớp bản trên đĩa "
+            f"{expected[0]}/{expected[1]}"
+        )
     if (row["dataset_version"], row["manifest_sha256"]) != expected:
         raise CorpusVersionMismatchError(
             "corpus_meta không khớp corpus trên đĩa: "

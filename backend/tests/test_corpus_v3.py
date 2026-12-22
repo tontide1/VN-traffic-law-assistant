@@ -4,15 +4,24 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 from array import array
 from collections.abc import Iterator
 from pathlib import Path
 
 import psycopg
 import pytest
+from alembic import command
 from fastapi.testclient import TestClient
 
+from tests.fakes import FakeDecisionClient, FakeEmbeddingClient, FakeLLMClient
+from tests.mcp_support import call_tool_sync, make_mcp_app, structured, sync_mcp_client, text_content
+from tests.support import (
+    alembic_config,
+    drop_database,
+    recreate_database,
+    resolve_test_database,
+    with_dbname,
+)
 from traffic_law_chatbot.api import create_app
 from traffic_law_chatbot.config import DEFAULT_CORPUS_DIR, Settings
 from traffic_law_chatbot.corpus.build_v3 import verify_qcvn_chunks_citation_check
@@ -26,21 +35,15 @@ from traffic_law_chatbot.corpus.integrity import (
     _verify_v3_qcvn41,
     load_dataset,
 )
-from traffic_law_chatbot.corpus.loader import TRUNCATE_SQL, load_corpus
+from traffic_law_chatbot.corpus.loader import load_corpus
 from traffic_law_chatbot.corpus.npy import read_npy, write_npy
 from traffic_law_chatbot.db.pool import create_pool
 from traffic_law_chatbot.retrieval.search import verify_corpus_meta
 
-CORPUS_V3_DIR = DEFAULT_CORPUS_DIR.parent / "corpus_v3"
-HAS_CORPUS_V3_DATA = (CORPUS_V3_DIR / "data" / "chunks.jsonl").is_file()
-
-
-def _require_corpus_v3() -> Path:
-    if not HAS_CORPUS_V3_DATA:
-        if os.environ.get("REQUIRE_CORPUS_V3") == "1":
-            pytest.fail(f"REQUIRE_CORPUS_V3=1 nhưng thiếu dữ liệu tại {CORPUS_V3_DIR}")
-        pytest.skip(f"Chưa có dữ liệu nặng corpus_v3 trên đĩa: {CORPUS_V3_DIR}")
-    return CORPUS_V3_DIR
+QCVN_TEST_DB_SUFFIX = "_corpus_v3"
+QCVN_SEARCH_QUERY = "biển P.107a cấm xe ô tô khách"
+QCVN_SEARCH_CHUNK_ID = f"{QCVN_DOC_ID}:QCVN41:1706"
+QCVN_SEARCH_DIA_CHI = f"Thông tư {QCVN_DOC_ID}, QCVN41:1706"
 
 
 def test_write_and_read_npy_round_trip(tmp_path: Path) -> None:
@@ -78,31 +81,39 @@ def test_verify_v3_qcvn41_enforces_adr0014_guards(tmp_path: Path) -> None:
         _verify_v3_qcvn41(dataset, tmp_path, docs, ())
 
 
-@pytest.fixture(scope="module")
-def corpus_v3_dir() -> Path:
-    return _require_corpus_v3()
+def _v3_settings(database_url: str, corpus_dir: Path) -> Settings:
+    return Settings(
+        database_url=database_url,
+        corpus_dir=corpus_dir,
+        bootstrap_super_admin_email="",
+        bootstrap_super_admin_password="",
+    )
 
 
 @pytest.fixture(scope="module")
-def dataset_v3(corpus_v3_dir: Path) -> CorpusDataset:
-    return load_dataset(corpus_v3_dir)
-
-
-@pytest.fixture(scope="module")
-def loaded_corpus_v3(test_database_url: str, corpus_v3_dir: Path) -> Iterator[str]:
-    result = load_corpus(test_database_url, corpus_v3_dir, force=True)
-    assert result.status == "loaded"
+def corpus_v3_database_url(test_database_url: str) -> Iterator[str]:
+    """DB riêng cho nghiệm thu v3: tạo, migrate và xoá khi hết module thay vì sửa DB dùng chung."""
+    url, admin_dsn, dbname = resolve_test_database()
+    v3_dbname = dbname + QCVN_TEST_DB_SUFFIX
+    recreate_database(admin_dsn, v3_dbname)
+    v3_url = with_dbname(url, v3_dbname)
     try:
-        yield test_database_url
+        command.upgrade(alembic_config(v3_url), "head")
+        yield v3_url
     finally:
-        # Dọn corpus_v3 khỏi DB dùng chung để các module test sau (mặc định corpus_v2) không vướng corpus_meta 3.0.
-        with psycopg.connect(test_database_url) as conn, conn.transaction():
-            conn.execute(TRUNCATE_SQL)
+        drop_database(admin_dsn, v3_dbname)
+
+
+@pytest.fixture(scope="module")
+def loaded_corpus_v3(corpus_v3_database_url: str, corpus_v3_dir: Path) -> str:
+    result = load_corpus(corpus_v3_database_url, corpus_v3_dir, force=True)
+    assert result.status == "loaded"
+    return corpus_v3_database_url
 
 
 @pytest.fixture(scope="module")
 def corpus_v3_client(loaded_corpus_v3: str, corpus_v3_dir: Path) -> Iterator[TestClient]:
-    app = create_app(settings=Settings(database_url=loaded_corpus_v3, corpus_dir=corpus_v3_dir))
+    app = create_app(settings=_v3_settings(loaded_corpus_v3, corpus_v3_dir))
     with TestClient(app) as client:
         yield client
 
@@ -196,3 +207,85 @@ def test_corpus_v3_bm25_search_hits_qcvn41_and_preserves_v2(
     assert (expected_doc_id, expected_dia_chi) in addresses, (
         f"Không tìm thấy {(expected_doc_id, expected_dia_chi)!r} trong top hits của {query!r}: {list(addresses)[:5]}"
     )
+
+
+def test_corpus_v3_mcp_search_and_lookup_scope(loaded_corpus_v3: str, corpus_v3_dir: Path) -> None:
+    app = make_mcp_app(
+        loaded_corpus_v3,
+        auth_mode="none",
+        embedding_client=FakeEmbeddingClient(),
+        corpus_dir=corpus_v3_dir,
+        bootstrap_super_admin_email="",
+        bootstrap_super_admin_password="",
+    )
+    with sync_mcp_client(app) as client:
+        search_result = call_tool_sync(client, "search_traffic_law", {"query": QCVN_SEARCH_QUERY, "limit": 10})
+        assert search_result["isError"] is False, text_content(search_result)
+        evidence = structured(search_result)["evidence"]
+        item = next((entry for entry in evidence if entry["chunk_id"] == QCVN_SEARCH_CHUNK_ID), None)
+        assert item is not None, [entry["chunk_id"] for entry in evidence]
+        assert item["doc_id"] == QCVN_DOC_ID
+        assert item["so_hieu"] == QCVN_DOC_ID
+        assert item["dia_chi"] == QCVN_SEARCH_DIA_CHI
+        assert item["loai_van_ban"] == "Thông tư"
+        assert (item["dieu"], item["khoan"], item["diem"]) == (None, None, None)
+        assert item["trang_thai"] == "in-force"
+        assert item["hieu_luc"] == "con_hieu_luc"
+        assert "P.107a" in item["noi_dung"]
+
+        lookup_result = call_tool_sync(client, "lookup_legal_address", {"address": item["dia_chi"]})
+        tree_result = call_tool_sync(
+            client, "lookup_legal_address", {"address": "168/2024/NĐ-CP Điều 7 Khoản 2 Điểm h"}
+        )
+
+    assert lookup_result["isError"] is False, text_content(lookup_result)
+    lookup = structured(lookup_result)
+    assert lookup["status"] == "not_found"
+    assert lookup["ly_do"] == "dia_chi_thieu_dieu"
+    assert lookup["doc_id"] == QCVN_DOC_ID
+    assert lookup["so_hieu"] == QCVN_DOC_ID
+    assert lookup["doan_trich"] == []
+
+    assert tree_result["isError"] is False, text_content(tree_result)
+    assert structured(tree_result)["status"] == "found"
+
+
+def test_corpus_v3_rag_evidence_includes_qcvn_chunk(loaded_corpus_v3: str, corpus_v3_dir: Path) -> None:
+    app = create_app(
+        settings=_v3_settings(loaded_corpus_v3, corpus_v3_dir),
+        embedding_client=FakeEmbeddingClient(),
+        decision_client=FakeDecisionClient(),
+        llm_client=FakeLLMClient(),
+    )
+    client = TestClient(app, client=("127.0.0.1", 50000), headers={"Origin": "http://localhost:5173"})
+    with client:
+        response = client.post("/api/chat", json={"question": QCVN_SEARCH_QUERY, "history": []})
+    assert response.status_code == 200, response.text
+    events = _parse_sse(response.text)
+    evidence_frames = [data for event, data in events if event == "evidence"]
+    assert evidence_frames, response.text
+    chunks = evidence_frames[0]["chunks"]
+    item = next((chunk for chunk in chunks if chunk["chunk_id"] == QCVN_SEARCH_CHUNK_ID), None)
+    assert item is not None, [chunk["chunk_id"] for chunk in chunks]
+    assert item["doc_id"] == QCVN_DOC_ID
+    assert item["so_hieu"] == QCVN_DOC_ID
+    assert item["dia_chi"] == QCVN_SEARCH_DIA_CHI
+    assert item["loai_van_ban"] == "Thông tư"
+    assert item["hieu_luc"] == "con_hieu_luc"
+    assert "P.107a" in item["noi_dung"]
+
+
+def _parse_sse(text: str) -> list[tuple[str, dict[str, object]]]:
+    events: list[tuple[str, dict[str, object]]] = []
+    for block in text.split("\n\n"):
+        if not block.strip():
+            continue
+        event = ""
+        data = ""
+        for line in block.splitlines():
+            if line.startswith("event: "):
+                event = line.removeprefix("event: ")
+            elif line.startswith("data: "):
+                data = line.removeprefix("data: ")
+        events.append((event, json.loads(data)))
+    return events

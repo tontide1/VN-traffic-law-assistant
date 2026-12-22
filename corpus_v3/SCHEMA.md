@@ -35,7 +35,7 @@ các part ở `sources`.
 | `index` | bool | `true` nếu văn bản vào bộ truy hồi (28 văn bản) |
 | `loaded` | bool | `true` nếu đã dựng provision (38 văn bản). `false` = chỉ có metadata (bản gốc đã được thay bằng VBHN, hoặc chưa có tệp nguồn) |
 | `source` | str hoặc null | tệp nguồn chính, đường dẫn tương đối với gốc bundle (`sources/…`) |
-| `sources` | list[str] | các part khi một văn bản nằm trong nhiều PDF (2 văn bản: `51/2024/TT-BGTVT` 4 part, `58/VBHN-BXD` 2 part) |
+| `sources` | list[str] | các part khi một văn bản nằm trong nhiều PDF (2 văn bản: `51/2024/TT-BGTVT` 5 part, `58/VBHN-BXD` 2 part) |
 | `parser` | str hoặc null | bộ parse đã dùng: `vbpl_html`, `congbao_pdf`, `signed_pdf`, `doc_html`… |
 | `units` | list[str] | mã "đơn vị index" (`provenance/units.toml`) — nhóm văn bản theo chủ đề/nguồn |
 | `part_of` | str hoặc null | văn bản này chỉ là thành phần của một văn bản khác đang được index (vd `35/2024/QH15` → `49/VBHN-VPQH@2026-03-17`) |
@@ -84,9 +84,9 @@ Một dòng = một quan hệ có hướng, **chỉ một chiều**. Chiều ng�
 | `resolution` | str hoặc null | cách phân giải địa chỉ đích: `cung_van_ban` (2.664) · `tuong_doi` (1.551) · `tuong_minh` (331) · `ten_thuong_goi` (210) · `khong_phan_giai` (138) |
 | `note` | str | giải thích ngoại lệ (đích mới chưa tồn tại, đích ngoài corpus…) |
 
-## 4. `data/chunks.jsonl` — 3.190 dòng
+## 4. `data/chunks.jsonl` — 4.132 dòng
 
-Một dòng = một đơn vị truy hồi, sinh từ đúng một provision (kèm toàn bộ provision con nếu vừa trần
+Một dòng = một đơn vị truy hồi. Ngoài §7, mỗi dòng sinh từ đúng một provision (kèm toàn bộ provision con nếu vừa trần
 512 token). Chỉ sinh từ văn bản `index = true`.
 
 | Trường | Kiểu | Ý nghĩa |
@@ -94,7 +94,7 @@ Một dòng = một đơn vị truy hồi, sinh từ đúng một provision (kè
 | `chunk_id` | str | định danh chunk (xem §0) |
 | `provision_id` | str | provision gốc |
 | `doc_id` | str | văn bản chứa chunk |
-| `kind` | str | `clause` (1.851) · `item` (755) · `article` (584) |
+| `kind` | str | `clause` (1.851) · `item` (755) · `article` (584) · `qcvn_text` (473) · `qcvn_table` (119) · `qcvn_visual` (350) |
 | `part` | str hoặc null | `null` = chunk trọn provision; `tail` = đoạn kết của provision bị tách; `split` = lá quá dài bị tách (`~n`) |
 | `clause_id` | str hoặc null | Khoản chứa chunk (khi chunk là Điểm hoặc phần của Khoản) |
 | `chapter`, `chapter_title`, `section`, `section_title` | str hoặc null | ngữ cảnh cấu trúc |
@@ -103,7 +103,7 @@ Một dòng = một đơn vị truy hồi, sinh từ đúng một provision (kè
 | `text` | str | `header` + "\n" + `body` — đây là chữ đem đi nhúng/tìm kiếm |
 | `footnotes` | list[object] | chú thích của văn bản hợp nhất (`anchor`, `text`), tách khỏi chữ |
 | `n_tokens` | int | số token của `text` theo tokenizer của model nhúng (trần mềm 512, lá tối đa 768) |
-| `status` | str | `con_hieu_luc` (2.772) · `bi_sua_doi` (418) — trạng thái provision gốc |
+| `status` | str | `con_hieu_luc` (3.714) · `bi_sua_doi` (418) — trạng thái provision gốc |
 | `via` | list[str] | provision sửa đổi dẫn tới trạng thái đó |
 | `repealed_payload` | list[str] | provision con bị bãi bỏ nhưng chữ vẫn nằm trong chunk (để trích dẫn đúng) |
 
@@ -111,15 +111,15 @@ Một dòng = một đơn vị truy hồi, sinh từ đúng một provision (kè
 
 | Tệp | Nội dung |
 |---|---|
-| `chunks.npy` | `numpy.ndarray` float32, shape `(3190, 1024)`, mỗi hàng là vector của chunk cùng thứ tự ở `data/chunks.jsonl` (hàng `i` ↔ dòng `i`), đã chuẩn hoá L2 nên `dot` = cosine |
-| `chunks.jsonl` | 3.190 dòng cùng thứ tự: `vector_row`, `chunk_id`, `doc_id`, `provision_id`, `clause_id`, `kind`, `part`, `status` |
+| `chunks.npy` | `numpy.ndarray` float32, shape `(4132, 1024)`, mỗi hàng là vector của chunk cùng thứ tự ở `data/chunks.jsonl` (hàng `i` ↔ dòng `i`), đã chuẩn hoá L2 nên `dot` = cosine |
+| `chunks.jsonl` | 4.132 dòng cùng thứ tự: `vector_row`, `chunk_id`, `doc_id`, `provision_id`, `clause_id`, `kind`, `part`, `status` |
 
 Model: `AITeamVN/Vietnamese_Embedding` — 1024 chiều, cosine, `max_seq_length = 2048`, encode **chữ
 thô** của `chunks.text` (không tách từ, không tiền tố, `normalize_embeddings=True`).
 
 ## 6. `sources/`, `extracted/`, `provenance/`
 
-- `sources/` — 65 tệp gốc, giữ nguyên tên và byte: 25 HTML toàn văn vbpl, 33 PDF (Công báo, văn bản
+- `sources/` — 66 tệp gốc, giữ nguyên tên và byte: 25 HTML toàn văn vbpl, 34 PDF (Công báo, văn bản
   ký số, CSDL Bộ Công an), 2 DOC + 5 GIF của 41/VBHN-BCA (biểu mẫu đính kèm). Tên tệp theo
   `<số-hiệu>.<nguồn>.<định-dạng>`.
 - `extracted/` — bảng biểu trích từ PDF bằng model vision, mỗi tệp có kiểm tự động số liệu với text
@@ -132,7 +132,7 @@ thô** của `chunks.text` (không tách từ, không tiền tố, `normalize_em
 
 ## 7. Mở rộng `corpus v3.0` — QCVN 41:2024/BGTVT (ADR-0014)
 
-- `data/chunks.jsonl` bổ sung `943` đoạn trích của `51/2024/TT-BGTVT`
+- `data/chunks.jsonl` bổ sung `942` đoạn trích của `51/2024/TT-BGTVT`
   ngay sau 3.190 đoạn trích nền `corpus_v2`:
   - `kind`: bổ sung 3 giá trị `qcvn_text`, `qcvn_table`, `qcvn_visual` (cột `chunks.kind` không giới hạn enum).
   - `visual_only` (bool, mặc định `false` ở các đoạn cũ): đặt `true` tường minh cho đúng `350` mục

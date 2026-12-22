@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterator
+from pathlib import Path
 
 import psycopg
 import pytest
@@ -24,7 +26,8 @@ from tests.support import (
     with_dbname,
 )
 from traffic_law_chatbot.api import create_app
-from traffic_law_chatbot.config import Settings
+from traffic_law_chatbot.config import DEFAULT_CORPUS_DIR, Settings
+from traffic_law_chatbot.corpus.integrity import CorpusDataset, dataset_version_of, load_dataset, manifest_file_sha256
 from traffic_law_chatbot.security.passwords import PasswordHasher
 from traffic_law_chatbot.security.rate_limit import RateLimiter
 
@@ -33,6 +36,21 @@ APP_TABLES_TRUNCATE = (
     "oauth_tokens, oauth_codes, oauth_consent_requests, oauth_grants, oauth_clients, conversations, sessions, "
     "accounts RESTART IDENTITY CASCADE"
 )
+
+
+@pytest.fixture(scope="session")
+def corpus_v3_dir() -> Path:
+    root = DEFAULT_CORPUS_DIR.parent / "corpus_v3"
+    if not (root / "data" / "chunks.jsonl").is_file():
+        if os.environ.get("REQUIRE_CORPUS_V3") == "1":
+            pytest.fail(f"REQUIRE_CORPUS_V3=1 nhưng thiếu dữ liệu tại {root}")
+        pytest.skip(f"Chưa có dữ liệu nặng corpus_v3 trên đĩa: {root}")
+    return root
+
+
+@pytest.fixture(scope="session")
+def dataset_v3(corpus_v3_dir: Path) -> CorpusDataset:
+    return load_dataset(corpus_v3_dir)
 
 
 @pytest.fixture(scope="session")
@@ -68,10 +86,20 @@ def _disable_bootstrap_super_admin(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
-def clean_app_tables(test_database_url: str) -> None:
-    """Mỗi test bắt đầu với bảng nghiệp vụ rỗng; bảng corpus/documents do fixture riêng quản lý."""
+def clean_app_tables(test_database_url: str) -> Iterator[None]:
+    """Dọn bảng nghiệp vụ, cấp tem tạm cho fixture nhỏ không nạp corpus thật."""
+    corpus_dir = Settings().resolved_corpus_dir()
     with psycopg.connect(test_database_url) as conn:
         conn.execute(APP_TABLES_TRUNCATE)
+        conn.execute(
+            "INSERT INTO corpus_meta (dataset_version, manifest_sha256) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+            (dataset_version_of(corpus_dir), manifest_file_sha256(corpus_dir / "MANIFEST.sha256")),
+        )
+    try:
+        yield
+    finally:
+        with psycopg.connect(test_database_url) as conn:
+            conn.execute("DELETE FROM corpus_meta WHERE built_at IS NULL AND counts = '{}'::jsonb")
 
 
 @pytest.fixture
