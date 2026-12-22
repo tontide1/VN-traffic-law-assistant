@@ -79,6 +79,7 @@ def test_qcvn_preserves_source_and_separates_signs_and_markings(corpus: CorpusDa
     report = json.loads((tmp_path / "report.json").read_text())
     assert set(report["missing_annex_text"]) == {"M", "N", "O", "P"}
     assert not report["part5"]["verified"]
+    assert report["part5"]["url"] == "https://congbao.chinhphu.vn/van-ban/thong-tu-so-51-2024-tt-bgtvt-43387/53161.htm"
     sections = report["annex_sections"]
     assert [s["pages"] for s in sections if s["id"] == "P.7"] == [[93, 94], [1, 3]]
     assert [(s["part"], page) for s in sections for page in range(s["pages"][0], s["pages"][1] + 1)] == [

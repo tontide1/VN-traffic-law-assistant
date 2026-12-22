@@ -11,14 +11,13 @@ import json
 import math
 import re
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from traffic_law_chatbot.corpus.npy import NpyArray, read_npy
 
 SUPPORTED_DATASET_VERSIONS = frozenset({"2.0", "3.0"})
-EXPECTED_DATASET_VERSION = "3.0"
 EMBEDDING_DIM = 1024
 EMBEDDING_DTYPE = "<f4"
 MIN_L2_NORM = 0.999
@@ -53,7 +52,7 @@ EXPECTED_V3_VISUAL_ONLY_ITEMS = 350
 EXPECTED_V3_VISUAL_ONLY_IDS_SHA256 = "47e6476a66baa0d6721b03e74e4ea4a24c33be55397d6ea002dec99aa323c630"
 # Khóa cả nội dung truy hồi của 350 mục, theo định dạng _visual_content_digest.
 EXPECTED_V3_VISUAL_ONLY_CONTENT_SHA256 = "f84d5cae6181d49994771b61100ac7facefba873a0ce1b70bbe1cc24e0f85c3f"
-_QCVN_PRIVATE_GLYPH_RE = re.compile(r"[\ue000-\uf8ff\ufffd§¬Þ¹]")
+QCVN_PRIVATE_GLYPH_RE = re.compile(r"[\ue000-\uf8ff\ufffd§¬Þ¹]")
 _QCVN_UNIT_NULL_IDS = (
     "51/2024/TT-BGTVT:QCVN41:P.3.phan-lan-toc-do",
     "51/2024/TT-BGTVT:QCVN41:P.4.IE.453c",
@@ -62,7 +61,7 @@ _QCVN_UNIT_NULL_IDS = (
 
 
 class CorpusIntegrityError(RuntimeError):
-    """`corpus_v2` không khớp `MANIFEST.sha256`/`dataset.json` hoặc sai bất biến đã kiểm chứng."""
+    """`corpus_v2` hoặc `corpus_v3` không khớp `MANIFEST.sha256`/`dataset.json` hoặc sai bất biến đã kiểm chứng."""
 
 
 class CorpusVersionMismatchError(RuntimeError):
@@ -106,12 +105,9 @@ def _read_jsonl(path: Path) -> tuple[dict, ...]:
     return tuple(rows)
 
 
-def _sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
+def sha256_file(path: Path) -> str:
     with path.open("rb") as handle:
-        for block in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
+        return hashlib.file_digest(handle, "sha256").hexdigest()
 
 
 def verify_manifest(root: Path) -> str:
@@ -128,7 +124,7 @@ def verify_manifest(root: Path) -> str:
         target = root / relative
         if not target.is_file():
             raise CorpusIntegrityError(f"MANIFEST liệt kê tệp không tồn tại: {relative}")
-        actual = _sha256_file(target)
+        actual = sha256_file(target)
         if actual != expected:
             raise CorpusIntegrityError(f"SHA-256 lệch cho {relative}: {actual} != {expected}")
         entries += 1
@@ -227,7 +223,9 @@ def _visual_content_digest(chunks: Iterable[dict]) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-def _verify_v3_qcvn41(dataset: dict, root: Path, documents, chunks) -> None:
+def _verify_v3_qcvn41(
+    dataset: dict, root: Path, documents: Sequence[dict], chunks: Sequence[dict]
+) -> None:
     """Kiểm bất biến bắt buộc của `corpus_v3` mở rộng phụ lục QCVN 41:2024/BGTVT (ADR-0014)."""
     meta = dataset.get("qcvn41")
     if not isinstance(meta, dict):
@@ -243,7 +241,7 @@ def _verify_v3_qcvn41(dataset: dict, root: Path, documents, chunks) -> None:
     part5_path = root / QCVN_PART5_REL_PATH
     if not part5_path.is_file():
         raise CorpusIntegrityError(f"thiếu tệp nguồn Công báo phần 5: {QCVN_PART5_REL_PATH}")
-    if _sha256_file(part5_path) != QCVN_PART5_SHA256:
+    if sha256_file(part5_path) != QCVN_PART5_SHA256:
         raise CorpusIntegrityError(f"SHA-256 của {QCVN_PART5_REL_PATH} không khớp bản đã duyệt")
 
     for field, expected in (
@@ -296,7 +294,7 @@ def _verify_v3_qcvn41(dataset: dict, root: Path, documents, chunks) -> None:
         n_tokens = chunk["n_tokens"]
         if not (0 < n_tokens <= QCVN_HARD_TOKEN_LIMIT):
             raise CorpusIntegrityError(f"{cid} có n_tokens={n_tokens} ngoài giới hạn (1..{QCVN_HARD_TOKEN_LIMIT})")
-        if _QCVN_PRIVATE_GLYPH_RE.search(chunk["text"]):
+        if QCVN_PRIVATE_GLYPH_RE.search(chunk["text"]):
             raise CorpusIntegrityError(f"{cid} còn ký tự lỗi font (encoding)")
 
     text_chunks = [c for c in qcvn_chunks if c["kind"] == "qcvn_text"]
@@ -389,7 +387,7 @@ def load_dataset(root: Path) -> CorpusDataset:
 
 
 def manifest_file_sha256(path: Path) -> str:
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    return sha256_file(Path(path))
 
 
 def dataset_version_of(root: Path) -> str:

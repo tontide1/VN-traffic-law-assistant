@@ -7,7 +7,9 @@ from collections.abc import Iterator
 from itertools import pairwise
 from pathlib import Path
 
-from traffic_law_chatbot.corpus.integrity import CorpusDataset
+from traffic_law_chatbot.corpus.integrity import BASE_CORPUS_MANIFEST_SHA256 as MANIFEST
+from traffic_law_chatbot.corpus.integrity import QCVN_DOC_ID as DOC_ID
+from traffic_law_chatbot.corpus.integrity import QCVN_PRIVATE_GLYPH_RE, CorpusDataset
 from traffic_law_chatbot.corpus.qcvn_review import (
     annex_review,
     font_review,
@@ -16,8 +18,6 @@ from traffic_law_chatbot.corpus.qcvn_review import (
     review_tables,
 )
 
-DOC_ID = "51/2024/TT-BGTVT"
-MANIFEST = "af5044ed1c11a0e125d26995b02b7bcf7eee8020d699b557cb054c4eaf54bc39"
 # Theo order của bản đóng băng, gồm hai đầu. Phần tiếp trang có cả nội dung gắn nhãn preamble.
 SPANS = ((23, 1754), (1761, 2903), (2910, 4330))
 SECTION = re.compile(r"^(?:Phụ lục [A-Z]$|PHẦN \d+|CHƯƠNG \d+)")
@@ -123,7 +123,7 @@ def _chunks(rows: dict[int, dict], sources: list[str], tables: list[dict]) -> It
                 if table_ids:
                     flags.append("table")
                 review = {}
-                if re.search(r"[\ue000-\uf8ff\ufffd§¬Þ¹]", text):
+                if QCVN_PRIVATE_GLYPH_RE.search(text):
                     flags.append("encoding")
                     review = font_review(rows, start, end)
                 if figures or re.search(r"(?m)^(?:[\d ,.]+\n){3}", text):

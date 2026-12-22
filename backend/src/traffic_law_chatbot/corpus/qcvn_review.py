@@ -1,12 +1,13 @@
 """Đối chiếu thủ công theo order của bản đóng băng và số trang PDF (không phải số trang in)."""
 
-import hashlib
 import tomllib
 from itertools import batched
 from pathlib import Path
 
-PART5_SHA256 = "dbcbc88a366ca522ddd40b414df1adf191cfb047407275344e03a780177a1c8e"
-PART5_URL = "https://congbao.chinhphu.vn/van-ban/thong-tu-so-51-2024-tt-bgtvt-43387/53152.htm"
+from traffic_law_chatbot.corpus.integrity import QCVN_PART5_SHA256 as PART5_SHA256
+from traffic_law_chatbot.corpus.integrity import sha256_file
+
+PART5_URL = "https://congbao.chinhphu.vn/van-ban/thong-tu-so-51-2024-tt-bgtvt-43387/53161.htm"
 
 # (phần, trang đầu, trang cuối, mục, nhãn tra cứu). M.2 và P.7 vắt qua hai số Công báo.
 SECTIONS = (
@@ -134,10 +135,8 @@ def review_annex_p(sources: list[str], part5: Path | None) -> list[dict]:
 
 
 def annex_review(sources: list[str], part5: Path | None) -> dict:
-    if part5 is not None:
-        with part5.open("rb") as file:
-            if hashlib.file_digest(file, "sha256").hexdigest() != PART5_SHA256:
-                raise ValueError("SHA-256 không khớp PDF Công báo 1367 + 1368")
+    if part5 is not None and sha256_file(part5) != PART5_SHA256:
+        raise ValueError("SHA-256 không khớp PDF Công báo 1367 + 1368")
     pdfs = [*sources[:4], part5.name if part5 else None]
     return {
         "part5": {"url": PART5_URL, "issue": "1367 + 1368", "sha256": PART5_SHA256, "verified": part5 is not None},
@@ -148,7 +147,7 @@ def annex_review(sources: list[str], part5: Path | None) -> dict:
                 "part": part,
                 "pages": [first, last],
                 "source_pdf": pdfs[part - 1],
-                "coverage": "draft_table" if key[0] in {"M", "N", "O", "P"} else "page_reference",
+                "coverage": "draft_table",
             }
             for part, first, last, key, label in SECTIONS
         ],

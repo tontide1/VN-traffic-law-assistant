@@ -6,7 +6,6 @@ Chạy hoàn toàn ngoại tuyến, không sửa đổi `corpus_v2/` tại chỗ
 
 from __future__ import annotations
 
-import hashlib
 import json
 import math
 import re
@@ -22,9 +21,14 @@ from traffic_law_chatbot.corpus.integrity import (
     EMBEDDING_DIM,
     MAX_L2_NORM,
     MIN_L2_NORM,
+    QCVN_HARD_TOKEN_LIMIT,
+    QCVN_PRIVATE_GLYPH_RE,
+    QCVN_SOFT_TOKEN_LIMIT,
     CorpusDataset,
     load_dataset,
+    sha256_file,
 )
+from traffic_law_chatbot.corpus.integrity import QCVN_PART5_REL_PATH as PART5_REL_PATH
 from traffic_law_chatbot.corpus.npy import write_npy
 from traffic_law_chatbot.corpus.qcvn import DOC_ID, MANIFEST, _chunks
 from traffic_law_chatbot.corpus.qcvn_review import (
@@ -39,10 +43,7 @@ from traffic_law_chatbot.pipeline.citation_check import check_citations, extract
 from traffic_law_chatbot.pipeline.types import EvidenceChunk
 from traffic_law_chatbot.retrieval.footnotes import format_chunk_footnotes
 
-PART5_REL_PATH = "sources/51-2024-TT-BGTVT.congbao-p5.pdf"
 QCVN_STANDARD_HEADER = "Thông tư 51/2024/TT-BGTVT — QCVN 41:2024/BGTVT"
-QCVN_SOFT_TOKEN_LIMIT = 512
-QCVN_HARD_TOKEN_LIMIT = 768
 # Hai đoạn Phụ lục K nằm sát trần cứng 768 khi kèm ngữ cảnh, bắt buộc tách nhỏ (ADR-0014 §3).
 SPLIT_TEXT_STARTS = frozenset({3760, 4050})
 # Công thức (1) dòng 2881-2883 (p2:93) được phê duyệt bổ sung thủ công (ADR-0014 §3).
@@ -63,7 +64,11 @@ VISUAL_ONLY_FOOTNOTE = {
         "không suy kích thước, tọa độ hay tỷ lệ hình học từ văn bản thô."
     ),
 }
-PRIVATE_GLYPH_RE = re.compile(r"[\ue000-\uf8ff\ufffd§¬Þ¹]")
+# Giữ nguyên hai cách diễn đạt của bản đóng băng để không đổi dấu băm nội dung.
+VISUAL_ONLY_STATUS = (
+    "Trạng thái hình học: visual_only (chỉ {verb} nhãn, tiêu đề nhận diện và tham chiếu trang Công báo; "
+    "không suy kích thước, tọa độ hay tỷ lệ hình học từ văn bản thô)."
+)
 
 TokenCounter = Callable[[str], int]
 TextEmbedder = Callable[[Sequence[str]], Sequence[Sequence[float]]]
@@ -79,14 +84,6 @@ class BuildV3Result:
     qcvn_table_chunks: int
     qcvn_visual_chunks: int
     max_qcvn_tokens: int
-
-
-def _sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for block in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def _format_pages(part: int, pages: Sequence[int]) -> str:
@@ -188,7 +185,7 @@ def _build_qcvn_text_chunks(
             body = body.replace(FORMULA_1_BROKEN, FORMULA_1_APPROVED, 1)
             footnotes.append(FORMULA_1_FOOTNOTE)
 
-        if PRIVATE_GLYPH_RE.search(body):
+        if QCVN_PRIVATE_GLYPH_RE.search(body):
             raise ValueError(f"Đoạn trích {raw['chunk_id']} vẫn còn ký tự lỗi font sau khi áp review_text")
 
         header_lines = [QCVN_STANDARD_HEADER]
@@ -436,10 +433,7 @@ def _build_legacy_table_chunks(tables: Sequence[dict], count_tokens: TokenCounte
         footnotes = [{"anchor": "nguon", "text": f"Nguồn: {source_pdf} ({pages_desc})."}]
         if is_visual:
             prefix.extend(_visual_label_lines(table))
-            prefix.append(
-                "Trạng thái hình học: visual_only (chỉ ghi nhãn, tiêu đề nhận diện và tham chiếu trang Công báo; "
-                "không suy kích thước, tọa độ hay tỷ lệ hình học từ văn bản thô)."
-            )
+            prefix.append(VISUAL_ONLY_STATUS.format(verb="ghi"))
             row_lines = []
             suffix = []
             footnotes.append(VISUAL_ONLY_FOOTNOTE)
@@ -482,10 +476,7 @@ def _build_annex_p_chunks(annex_p: Sequence[dict], count_tokens: TokenCounter) -
             prefix.append("Mã biển: " + ", ".join(table["sign_codes"]))
         footnotes = [{"anchor": "nguon", "text": f"Nguồn: {source_pdf} ({pages_desc})."}]
         if is_visual:
-            prefix.append(
-                "Trạng thái hình học: visual_only (chỉ ghi nhãn, tiêu đề nhận diện và tham chiếu trang Công báo; "
-                "không suy kích thước, tọa độ hay tỷ lệ hình học từ văn bản thô)."
-            )
+            prefix.append(VISUAL_ONLY_STATUS.format(verb="ghi"))
             row_lines = []
             suffix = []
             footnotes.append(VISUAL_ONLY_FOOTNOTE)
@@ -575,10 +566,7 @@ def _build_annex_m_chunks(annex_m: dict, count_tokens: TokenCounter) -> list[dic
             f"Mã biển: {sign['code']} — {sign['title']}",
             f"Bảng kích thước z(mm) áp dụng: {sign['table_id']}",
             f"Tham chiếu Công báo: {sign['source_pdf']} ({page_desc}).",
-            (
-                "Trạng thái hình học: visual_only (chỉ mang nhãn, tiêu đề nhận diện và tham chiếu trang Công báo; "
-                "không suy kích thước, tọa độ hay tỷ lệ hình học từ văn bản thô)."
-            ),
+            VISUAL_ONLY_STATUS.format(verb="mang"),
         ]
         footnotes = [
             {"anchor": "nguon", "text": f"Nguồn: {sign['source_pdf']} ({page_desc})."},
@@ -767,11 +755,11 @@ def _write_manifest(root: Path) -> str:
         rel = path.relative_to(root).as_posix()
         if rel == "MANIFEST.sha256":
             continue
-        entries.append(f"{_sha256_file(path)}  {rel}")
+        entries.append(f"{sha256_file(path)}  {rel}")
     manifest_text = "\n".join(entries) + "\n"
     manifest_path = root / "MANIFEST.sha256"
     manifest_path.write_text(manifest_text, encoding="utf-8")
-    return hashlib.sha256(manifest_path.read_bytes()).hexdigest()
+    return sha256_file(manifest_path)
 
 
 def _write_v3_docs(
@@ -812,8 +800,10 @@ nguồn Công báo phần 5 (`sources/51-2024-TT-BGTVT.congbao-p5.pdf`, SHA-256 
       vượt ngưỡng mềm `{QCVN_SOFT_TOKEN_LIMIT}` token; dài nhất `{max_text_tokens}` token
       (trần cứng `{QCVN_HARD_TOKEN_LIMIT}`).
     - `{qcvn_table_chunks}` đoạn trích bảng thông số có cấu trúc (`kind = "qcvn_table"`:
-      14 bảng phần chữ + Bảng `N` + 66 bảng Phụ lục P + 16 bảng `z(mm)` Phụ lục M,
-      giữ nguyên 3 mục `unit = null` và toàn bộ ghi chú mâu thuẫn nguồn)
+      97 bảng gốc = 14 trong 15 bảng phần chữ (Bảng `3` là `visual_only`) + Bảng `N` +
+      66 bảng Phụ lục P + 16 bảng `z(mm)` Phụ lục M). Tách các bảng vượt ngưỡng mềm
+      `{QCVN_SOFT_TOKEN_LIMIT}` token theo hàng, giữ cùng `provision_id`. Giữ nguyên 3 mục
+      `unit = null` và toàn bộ ghi chú mâu thuẫn nguồn.
     - `{qcvn_visual_chunks}` đoạn trích hình vẽ/biểu tượng `visual_only = true`
       (`kind = "qcvn_visual"`: Bảng `3` + Bảng `O` + 2 bản vẽ Phụ lục P + 346 mục hình biển Phụ lục M)
 - **Embeddings**: `AITeamVN/Vietnamese_Embedding` (ONNX CPU, 1024 chiều float32 L2-normalized,
@@ -882,7 +872,7 @@ def build_corpus_v3(
     corpus_v2: CorpusDataset = load_dataset(corpus_v2_dir)
     if corpus_v2.dataset_version != "2.0" or corpus_v2.manifest_sha256 != MANIFEST:
         raise ValueError("Đầu vào phải là bản đóng băng corpus_v2 (version=2.0, manifest af5044ed1c11...)")
-    if not part5_pdf.is_file() or _sha256_file(part5_pdf) != PART5_SHA256:
+    if not part5_pdf.is_file() or sha256_file(part5_pdf) != PART5_SHA256:
         raise ValueError(f"SHA-256 không khớp PDF Công báo phần 5 ({PART5_SHA256}): {part5_pdf}")
 
     rows_51 = {r["order"]: r for r in corpus_v2.provisions if r["doc_id"] == DOC_ID}
