@@ -229,10 +229,17 @@ Mọi thay đổi phải cập nhật đồng bộ `documents`, `provisions`, `c
 
 Bản đối chiếu ở mục 5 phải được tối thiểu hai vai trò xác nhận: người chịu trách nhiệm nội
 dung pháp lý ký duyệt nội dung, kiểm duyệt kỹ thuật xác nhận kiểm chứng; người phê duyệt phát
-hành ghi quyết định công bố. Biên bản (ngoài git hoặc trong hệ thống ticket nội bộ) ghi:
+hành ghi quyết định công bố. Biên bản ghi:
 phạm vi thay đổi, URL/ngày nguồn, người duyệt, ngày duyệt, phiên bản corpus cũ/mới và phương
 án rollback. Không đưa ra cam kết pháp lý mới hoặc tuyên bố “đã được luật sư xác nhận” nếu
 chưa có văn bản được duyệt; giữ nguyên lời miễn trừ hiện tại trên giao diện.
+
+Lưu biên bản trong `docs/approvals/` của repo riêng tư, kho ngoài Git có phân quyền và sao lưu
+hoặc hệ thống ticket nội bộ. Khi lưu trong Git, chỉ đưa vào thông tin cần thiết để xác định
+người duyệt, quyết định, bằng chứng, URL và mã băm. Không commit bí mật, dữ liệu cá nhân
+không cần thiết hoặc tệp corpus nặng. Giữ nguyên bản đã duyệt; ghi đính chính, bằng chứng mới
+và thay đổi quyết định bằng phụ lục riêng. Kiểm tra lại quyền truy cập trước khi công khai repo.
+Xem [hồ sơ QCVN 41](../approvals/qcvn41/README.md).
 
 ## 7. Tạo phiên bản corpus mới
 
