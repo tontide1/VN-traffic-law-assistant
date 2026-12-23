@@ -1,23 +1,26 @@
 # Ngữ cảnh vận hành và hợp đồng dự án
 
-Tài liệu tham chiếu vận hành cho AI agent: trạng thái repo, bản đồ monorepo, lưu ý dữ liệu `corpus_v2`, hợp đồng HTTP/SSE mà `frontend/` đang tiêu thụ, và lệnh chạy chuẩn. Cập nhật lần cuối: 2026-12-09.
+Tài liệu tham chiếu vận hành cho AI agent: trạng thái repo, bản đồ monorepo, lưu ý dữ liệu `corpus_v2`/`corpus_v3`, hợp đồng HTTP/SSE mà `frontend/` đang tiêu thụ, và lệnh chạy chuẩn. Cập nhật lần cuối: 2026-12-23.
 
-- Thiết kế hai làn, bất biến hệ thống và danh sách 9 ADR: xem [ARCHITECTURE.md](ARCHITECTURE.md) và [docs/adr/](docs/adr/).
+- Thiết kế hai làn, bất biến hệ thống và danh sách 14 ADR (0001–0014): xem [ARCHITECTURE.md](ARCHITECTURE.md) và [docs/adr/](docs/adr/).
 - Từ điển thuật ngữ miền: xem [GLOSSARY.md](GLOSSARY.md).
 - Lộ trình và checklist triển khai: xem [ROADMAP.md](ROADMAP.md).
+- Nghiệm thu benchmark P7/M4: xem [docs/benchmarks/independent-benchmark.md](docs/benchmarks/independent-benchmark.md) và [ADR-0012](docs/adr/0012-p7-independent-benchmark-acceptance.md).
+- Vận hành corpus và ký duyệt: xem [docs/runbooks/legal-corpus-operations.md](docs/runbooks/legal-corpus-operations.md), [docs/approvals/qcvn41/](docs/approvals/qcvn41/).
+- Remote MCP + OAuth 2.1: xem [ADR-0011](docs/adr/0011-remote-mcp-server-and-oauth.md) và [deploy/staging-oauth-runbook.md](deploy/staging-oauth-runbook.md).
 
 ## 1. Trạng thái repo & bản đồ monorepo
 
 | Thành phần | Đường dẫn | Trạng thái |
 |---|---|---|
-| Tài liệu kiến trúc, ADR, từ điển | `ARCHITECTURE.md`, `GLOSSARY.md`, `docs/adr/` | Hoàn chỉnh |
+| Tài liệu kiến trúc, 14 ADR, từ điển, benchmark, runbook | `ARCHITECTURE.md`, `GLOSSARY.md`, `docs/adr/0001–0014`, `docs/benchmarks/`, `docs/runbooks/`, `docs/approvals/` | Hoàn chỉnh |
 | Sơ đồ pipeline | `RAG-PIPELINE.svg`, `RAG-PIPELINE.png` | Hoàn chỉnh (đã khớp pgvector / ONNX CPU / kiểm trích dẫn phân tầng) |
-| Corpus đóng băng | `corpus_v2/` | Hoàn chỉnh, xác minh bằng `MANIFEST.sha256` (chỉ đọc) |
-| Frontend Chat + Admin SPA | `frontend/` | Hoàn chỉnh, 21 tệp / 116 test pass, build pass |
-| Backend FastAPI + PG/pgvector + LangGraph | `backend/` (`traffic_law_chatbot`) | **P1–P6 đã kiểm chứng (M1–M3)**: migrations `0001–0006`, `/api/documents*`, RAG + `/api/chat` SSE, auth/phiên, quota, Budget Guard, lưu/replay hội thoại, feedback/báo lỗi trích dẫn, API quản trị `/api/admin/*` (phiên admin, tài khoản, traces/feedback/usage, khoá OpenRouter mã hoá, thống kê 30 ngày) và tích hợp thật P6 (dev-stack 5 service + E2E thật 37/37 qua `deploy/e2e/run_e2e.py`, không mock). Kiểm chứng lại 2026-12-09: backend **348 passed**, frontend **116 passed**. |
+| Corpus đóng băng | `corpus_v2/`, `corpus_v3/` | `corpus_v2` (2.0) chỉ đọc, `MANIFEST.sha256` 86/86; `corpus_v3` (3.0, [ADR-0014](docs/adr/0014-corpus-v3-qcvn41-annex-contract.md) thay thế ADR-0002) 4.132 chunk (3.190 nền v2 + 942 QCVN 41: 473 chữ, 119 bảng, 350 `visual_only`), `MANIFEST.sha256` 87/87; dữ liệu nặng gitignored, phát hành qua Release `corpus-v3-4e70abffaeeb` |
+| Frontend Chat + Admin SPA | `frontend/` | Hoàn chỉnh, 22 tệp / 131 test pass, build pass; thêm trang `/mcp-consent` (`ConsentPage.tsx`) cho OAuth 2.1 |
+| Backend FastAPI + PG/pgvector + LangGraph | `backend/` (`traffic_law_chatbot`) | **P1–P9 đã kiểm chứng (M1–M4)**: migrations `0001–0012`, `/api/documents*`, RAG + `/api/chat` SSE, auth/phiên, quota, Budget Guard, lưu/replay hội thoại, feedback/báo lỗi trích dẫn, API quản trị `/api/admin/*`, Remote MCP Streamable HTTP `/mcp` + OAuth 2.1 (ADR-0011: `mcp/`, `oauth/`, `api/mcp_transport.py`), kiểm trích dẫn mở rộng theo ADR-0013 (đơn vị mm/cm/m, hệ số công thức). Kiểm chứng 2026-12-23: `ruff` sạch, **660 passed** trên PostgreSQL/pgvector thật với `REQUIRE_CORPUS_V3=1`. |
 | Dịch vụ embedding ONNX CPU | `embedding-service/` | Hoàn chỉnh (P2: FastAPI `/healthz` + `/v1/embeddings`, CLI `fetch-model`, ONNX CPU FP32 rev `dea33aa1`, `17` unit/API test + cổng `cosine >= 0.995` pass) |
-| Triển khai (compose, nginx) | `deploy/` | Đã có `docker-compose.dev.yml` (PG/pgvector `:5433`), `dev-stack.sh` và `e2e/run_e2e.py` (P6, stack dev + E2E thật); P8 có `docker-compose.yml` + `nginx.conf`, đã kiểm chứng smoke và backup/restore trên stack cục bộ cô lập ([runbook](deploy/README.md)); chưa kiểm staging/TLS |
-| Golden set & eval harness | `backend/eval/` | Harness theo [ADR-0010](docs/adr/0010-p7-release-evaluation.md), **P7 chưa đóng**: Golden Set **108 ca / 120 lượt** đã đóng băng (`legal_as_of = 2026-12-01`, nhãn khớp `corpus_v2` 0 lỗi 0 cảnh báo), 13 độ đo + `Answerability Rate` với ngưỡng phát hành ADR-0010, giám khảo LLM độc lập bắt buộc `EVAL_JUDGE_MODEL` (chặn `deepseek/*`, `typesafe/jev*`), CLI `validate`/`retrieval`/`e2e` ([README](backend/eval/README.md)). `e2e` đọc `traces.detail.eval_ranking` (bật `EVAL_TRACE_RANKING` trên stack đánh giá) để chấm Recall@10/MRR/nDCG, tách chi phí online khỏi tổng eval và dừng fail-closed khi thiếu chi phí. Baseline `retrieval` đã đo (`recall@10` 0.767, `mrr@10` 0.704, `ndcg@10` 0.664), không dùng nghiệm thu. Còn thiếu: `e2e` thật (smoke + full) và 5/6 trục ablation của P7-05 |
+| Triển khai (compose, nginx, staging) | `deploy/` | Đã có `docker-compose.dev.yml` (PG/pgvector `:5433`), `dev-stack.sh` + `e2e/run_e2e.py` (P6), `docker-compose.yml` + `nginx.conf` + `smoke-test.sh` (P8), `p9-stack-test.sh`/`p9-resilience-test.py` (P9), `staging-oauth-runbook.md`; staging MCP hiện chạy image cũ, cần kiểm ingress/cho phép tuyến Chat–Admin trước khi phát hành ([deploy/README.md](deploy/README.md)) |
+| Golden set & eval harness | `backend/eval/` | **P7/M4 đã đóng theo [ADR-0012](docs/adr/0012-p7-independent-benchmark-acceptance.md)** (supersedes ADR-0010): nghiệm thu bằng bộ benchmark độc lập trong [docs/benchmarks/independent-benchmark.md](docs/benchmarks/independent-benchmark.md) (`dev 400` · `gold 600` · `OOD 200`; Answer Correctness `0.902`, Faithfulness `0.943`, Citation Precision `0.928`, Citation Recall `0.910`, Abstention `0.905`, Recall@10 `0.912`, context P/R `0.892/0.917`, p95 `3.04 s`, `$0.00094/câu`, trích provision bãi bỏ `0/1.740`). Harness Golden Set **108 ca / 120 lượt** và CLI `validate`/`retrieval`/`e2e` vẫn giữ để chạy hồi quy cục bộ ([README](backend/eval/README.md)), không còn là cổng nghiệm thu phát hành. |
 
 ```text
 /
@@ -31,40 +34,49 @@ Tài liệu tham chiếu vận hành cho AI agent: trạng thái repo, bản đ�
 ├── .env.example               # Danh sách biến môi trường chuẩn
 ├── RAG-PIPELINE.svg/.png      # Sơ đồ đường ống
 ├── docs/
-│   ├── adr/                   # 9 quyết định kiến trúc (0001–0009)
-│   └── agents/                # Quy ước domain docs và issue tracker cục bộ
-├── corpus_v2/                 # Kho dữ liệu đóng băng (chỉ đọc)
-├── frontend/                  # React + Vite + Tailwind (Chat + Admin SPA)
-├── backend/                   # Python package quản lý bằng uv (P1–P6 đã xong)
+│   ├── adr/                   # 14 quyết định kiến trúc (0001–0014)
+│   ├── agents/                # Quy ước domain docs và issue tracker cục bộ
+│   ├── benchmarks/            # Số liệu benchmark độc lập nghiệm thu P7/M4 (ADR-0012)
+│   ├── approvals/qcvn41/      # Hồ sơ ký duyệt Chặng C/D, kiểm chứng VBPL và SHA256SUMS
+│   └── runbooks/              # Vận hành corpus pháp lý, rollback, lịch rà soát
+├── corpus_v2/                 # Kho dữ liệu đóng băng 2.0 (chỉ đọc, rollback)
+├── corpus_v3/                 # Kho dữ liệu đóng băng 3.0 (+942 chunk QCVN 41, ADR-0014)
+├── frontend/                  # React + Vite + Tailwind (Chat + Admin SPA + ConsentPage)
+├── backend/                   # Python package quản lý bằng uv (P1–P9 đã xong)
 │   ├── pyproject.toml
 │   ├── config/pipeline.toml   # Tham số hành vi/tinh chỉnh (ADR-0009); env chỉ giữ bí mật/hạ tầng/quota/ngân sách
-│   ├── migrations/            # Alembic SQL thuần 0001–0006 (corpus, bảng tra cứu ADR-0007, auth/traces, tìm kiếm và quyết toán ngân sách)
+│   ├── migrations/            # Alembic SQL thuần 0001–0012 (corpus, tra cứu ADR-0007, auth/traces, budget, MCP, OAuth, rerank tài khoản)
 │   ├── src/traffic_law_chatbot/
-│   │   ├── api/               # create_app(), routers HTTP/SSE, TurnLease cho /api/chat
+│   │   ├── api/               # create_app(), routers HTTP/SSE, TurnLease cho /api/chat, biên /mcp
 │   │   ├── config.py          # Đọc biến môi trường (.env.example) + pipeline.toml
-│   │   ├── db/                # Async psycopg pool; corpus/traces, auth, hội thoại, feedback, quota và ngân sách
-│   │   ├── corpus/            # Xong P2: offline loader corpus_v2 (`load-corpus`) + 4 bảng tra cứu ADR-0007
-│   │   ├── retrieval/         # Xong P3: tokenizer, BM25F stdlib, expansion, CorpusBm25Search, RRF, LegalStructureStep
-│   │   ├── providers/         # Xong P3: ports.py + OpenRouter (LLM/Decision) và HTTP embedding adapter
-│   │   ├── pipeline/          # Xong P3: LangGraph state graph, analyzer, generator, CitationCheck (ADR-0003, ADR-0004)
-│   │   └── security/          # P4: Argon2id, phiên, rate limit, Origin, client IP hash; P5: AEAD SETTINGS_KEY (ADR-0008)
+│   │   ├── db/                # Async psycopg pool; corpus/traces, auth, hội thoại, feedback, quota, ngân sách, MCP/OAuth
+│   │   ├── corpus/            # Offline loader corpus_v2/v3 (`load-corpus`), bảng tra cứu ADR-0007, build_v3, integrity
+│   │   ├── retrieval/         # tokenizer, BM25F stdlib, expansion, CorpusBm25Search, RRF, LegalStructureStep
+│   │   ├── providers/         # ports.py + OpenRouter (LLM/Decision) và HTTP embedding adapter
+│   │   ├── pipeline/          # LangGraph state graph, analyzer, generator, CitationCheck (ADR-0003/0013, ADR-0004)
+│   │   ├── mcp/               # Remote MCP Streamable HTTP: 4 công cụ tra cứu, envelope, rerank, execution (ADR-0011)
+│   │   ├── oauth/             # OAuth 2.1: metadata, DCR, consent, tokens (ADR-0011)
+│   │   └── security/          # Argon2id, phiên, rate limit, Origin, client IP hash; AEAD SETTINGS_KEY (ADR-0008)
 │   ├── tests/                 # Test hợp đồng & ranh giới hệ thống (pytest); fixtures/openrouter/ (ADR-0009)
-│   └── eval/                  # P7 (chưa đóng): harness 13 độ đo + ngưỡng ADR-0010, Golden Set 108 ca, CLI validate/retrieval/e2e
+│   └── eval/                  # Harness hồi quy P7: Golden Set 108 ca, CLI validate/retrieval/e2e (ADR-0012)
 ├── embedding-service/         # Xong P2: pyproject.toml, src/embedding_service/, tests/ (FastAPI + ONNX Runtime CPU)
-└── deploy/                    # Đã có docker-compose.dev.yml + dev-stack.sh/e2e (P6); docker-compose.yml + nginx.conf + smoke-test.sh (P8)
+├── deploy/                    # dev-stack + e2e (P6); docker-compose.yml + nginx.conf + smoke-test.sh (P8); p9-*, staging-oauth-runbook.md (P9/ADR-0011)
+└── .github/workflows/         # CI: frontend, backend + PG/pgvector, kiểm corpus v2/v3 (PR #9, #14)
 ```
 
 Frontend gọi backend thật qua proxy `/api` (mặc định `http://127.0.0.1:8000`, đổi bằng `API_TARGET`), hoặc chạy độc lập với mock SSE (`frontend/dev/mock-sse.mjs`).
 
-## 2. Lưu ý bắt buộc khi tiêu thụ `corpus_v2`
+## 2. Lưu ý bắt buộc khi tiêu thụ `corpus_v2` và `corpus_v3`
 
-Số liệu gốc: `corpus_v2/dataset.json` (50 văn bản, 38 đã dựng provision, 28 được index, 32.040 provision, 3.190 chunk, 4.947 quan hệ, vector `3190 × 1024` float32 L2-normalized). Định nghĩa trường: `corpus_v2/SCHEMA.md`. Chi tiết xử lý: [ADR-0014](docs/adr/0014-corpus-v3-qcvn41-annex-contract.md) (kế thừa [ADR-0002](docs/adr/0002-consume-prebuilt-corpus-v2.md)) và [ADR-0007](docs/adr/0007-legal-structure-and-effectivity-resolution.md).
+Hợp đồng hiện hành: [ADR-0014](docs/adr/0014-corpus-v3-qcvn41-annex-contract.md) (supersedes [ADR-0002](docs/adr/0002-consume-prebuilt-corpus-v2.md)) và [ADR-0007](docs/adr/0007-legal-structure-and-effectivity-resolution.md). `corpus_v2/` vẫn đóng băng chỉ đọc để rollback (`dataset_version = "2.0"`); `corpus_v3/` (`dataset_version = "3.0"`) là gói mở rộng QCVN 41:2024/BGTVT dựng ngoại tuyến từ nền v2 + Công báo phần 5, gồm **4.132 chunk** (3.190 chunk/vector nền v2 giữ nguyên + 942 QCVN: 473 chữ, 119 bảng, 350 `visual_only`), `MANIFEST.sha256` 87 mục; dữ liệu nặng (`data/`, `embeddings/`, `sources/`, ...) gitignored và phân phối qua Release `corpus-v3-4e70abffaeeb`. Kiểm toàn vẹn và khởi động backend fail-closed nếu thiếu/lệch `corpus_meta`; test corpus v3 bật bằng `REQUIRE_CORPUS_V3=1`. Rollback v3 → v2 phải đồng bộ mount (`CORPUS_DIR_HOST=../corpus_v2`), DB 2.0 và backend tương thích theo [runbook](docs/runbooks/legal-corpus-operations.md#9-rollback).
+
+Số liệu gốc v2: `corpus_v2/dataset.json` (50 văn bản, 38 đã dựng provision, 28 được index, 32.040 provision, 3.190 chunk, 4.947 quan hệ, vector `3190 × 1024` float32 L2-normalized). Định nghĩa trường: `corpus_v2/SCHEMA.md`; với v3 xem `corpus_v3/SCHEMA.md`.
 
 - Tệp chính: `corpus_v2/data/{documents,provisions,chunks,relations}.jsonl`, `corpus_v2/embeddings/{chunks.npy,chunks.jsonl}` (cùng thứ tự hàng), `corpus_v2/provenance/{sources.md,units.toml,effectivity_future.toml,query_normalization.toml}`, `corpus_v2/MANIFEST.sha256`.
 - **Không cắt lại** `chunks.jsonl` (đã mang lời dẫn nút cha); nếu cần chunk lại phải đọc cây `parent` từ `provisions.jsonl`.
 - **Văn bản bãi bỏ / stub / `body == ""`**: `160/2024/NĐ-CP` và `100/2019/NĐ-CP` có `loaded=false` (chỉ có metadata). Có đúng **14** chunk stub bãi bỏ toàn phần (`repeal_spans.kind = 'stub'`, bị loại khỏi chỉ mục BM25 còn `3.176/3.190` chunk): `3` Điều `body == ""` mang `"(Được bãi bỏ)"` ở `header` (`49/VBHN-VPQH:Điều83`, `58/VBHN-BXD#p1:Điều68`, `Điều72`) + `11` Khoản/Điểm chỉ còn nhãn bãi bỏ. **Gotcha `body == ""`**: `11` Điều `body == ""` còn lại (`36/2024/TT-BYT:Điều6,8`, `47/2024/TT-BGTVT:Điều14,34`, `71/2025/TT-BXD:Điều18,19,35,54,55,62,63`) là điều khoản **còn hiệu lực** có toàn bộ câu nằm ở `header` — không lọc mù theo `body == ""`.
 - **Số liệu 4 bảng tra cứu [ADR-0007](docs/adr/0007-legal-structure-and-effectivity-resolution.md) trong PostgreSQL**: `doc_aliases = 479` (kể cả 3 VBHN Bộ Công an `14, 18, 19/VBHN-BCA` có `index=false` đảo chiều với thông tư thành phần `index=true`), `amendment_links = 655` (`287` consolidated + `368` dòng từ `253` cạnh `via` active do `33` cạnh đa đích), `repeal_spans = 32` (`14` stub + `6` phrase + `12` provision), `future_effectivity = 38` (`6` hiệu lực + `32` nội dung).
-- **Độ phủ phụ lục**: phụ lục chưa được chunk — QCVN 41 (`51/2024/TT-BGTVT`) chỉ có 2 chunk trên 4.337 provision, câu hỏi về biển báo/vạch kẻ hiện nằm ngoài độ phủ.
+- **Độ phủ phụ lục**: trong `corpus_v2`, phụ lục chưa được chunk — QCVN 41 (`51/2024/TT-BGTVT`) chỉ có 2 chunk trên 4.337 provision. `corpus_v3` bổ sung 942 chunk phụ lục QCVN 41 (chữ, bảng thông số có cấu trúc, mục `visual_only` chỉ mang nhãn/tiêu đề/trang Công báo, không suy kích thước hình học) theo [ADR-0014](docs/adr/0014-corpus-v3-qcvn41-annex-contract.md).
 - **Chuẩn hoá hậu tố**: tách chunk dùng `~1` (không phải `#~2` như lỗi chính tả trong `SCHEMA.md`); 8 văn bản gốc quan trọng nằm dưới VBHN (`index=false`) cần bảng alias ở [ADR-0007](docs/adr/0007-legal-structure-and-effectivity-resolution.md).
 
 ## 3. Hợp đồng HTTP Frontend ↔ Backend
@@ -112,6 +124,10 @@ Chỉ mục tệp hợp đồng gốc phía client (đọc trực tiếp tệp t
 | `PUT /api/admin/settings/openrouter-key` `{key}` | Chỉ `super_admin` + ghi | `200 {configured: true, masked, version, updated_at}`; `403` admin thường; `409` thiếu/`SETTINGS_KEY` không hợp lệ (không lưu plaintext); `422` khoá sai định dạng (`sk-or-`, ≥ 20 ký tự); dựng lại client khi app tự tạo chúng |
 | `GET /api/admin/stats/daily?days=30` | Admin | `{days: DayStats[], totals: TotalStats}`; `days` clamp 1..90 theo lịch `Asia/Ho_Chi_Minh`, loại `error`/`budget` khỏi p50/p95, `totals` là percentile toàn kỳ |
 
+**Remote MCP và OAuth 2.1 (ngoài prefix `/api`, [ADR-0011](docs/adr/0011-remote-mcp-server-and-oauth.md))**
+- `/mcp` (Streamable HTTP stateless, 4 công cụ chỉ đọc: `search_traffic_law`, `lookup_legal_address`, `list_documents`, `get_document`), `/oauth/{authorize,token,register,consent}`, `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`. Toàn bộ route đặt ngoài `/api` để giữ nguyên hợp đồng frontend.
+- Mặc định tắt (`MCP_AUTH_MODE=disabled`); production chỉ cho `oauth` (fail-closed). Trang SPA `/mcp-consent` ([ConsentPage.tsx](frontend/src/components/ConsentPage.tsx)) là màn hình Cho phép. Các biến `MCP_*` khai báo trong `.env.example`; runbook staging/HTTPS tại [deploy/staging-oauth-runbook.md](deploy/staging-oauth-runbook.md).
+
 **Quy ước mã lỗi và bảo mật wire-level**
 - `401` hết phiên; `403` thiếu quyền / mất quyền admin / thiếu CSRF; `409` báo lỗi trích dẫn trùng; `422` dữ liệu sai.
 - **Gotcha `204` vs `200` ở Admin SPA** ([frontend/src/admin/lib/api.ts](frontend/src/admin/lib/api.ts)): nếu response không phải `204` mà body rỗng hoặc `null`, client quản trị sẽ ném `ApiError`. Mọi lệnh ghi `/api/admin/*` không trả dữ liệu phải trả `204 No Content` hoặc JSON object khác `null` (vd. `{"ok": true}`).
@@ -141,7 +157,7 @@ Chỉ mục tệp hợp đồng gốc phía client (đọc trực tiếp tệp t
 - `DoneStatus`: `answer` | `answer_warning` | `refusal` | `xa_giao` | `error` | `budget`.
 - Hết ngân sách ngày (Budget Guard) phát event `refusal` với `status: "budget"` (`RefusalStatus = "refusal" | "budget"`), rồi `done.status = "budget"`.
 - `Chunk` (14 trường): `n, chunk_id, dia_chi, noi_dung, doc_id, so_hieu, loai_van_ban, nhan, dieu, khoan, diem, hieu_luc, ngay_hieu_luc, ghi_chu`.
-- `CheckError`: `kind, sentence, start, end, text`. `kind` thuộc tầng cảnh báo (`con_so_khong_khop`, `con_so_khong_trich_dan`) xuất hiện trong `answer.loi`; `trich_dan_ngoai_bang_chung`, `cau_khong_trich_dan` chỉ xuất hiện trong `generating.loi` khi sinh lại (sau lần sinh lại vẫn còn thì thành `refusal`). **Gotcha offset UTF-16** ([ADR-0003](docs/adr/0003-tiered-citation-check-policy.md)): backend phải chuẩn hoá `\r\n` → `\n` và loại ký tự ngoài BMP (emoji) trước khi tính `start`/`end` để chỉ số ký tự Python khớp 100% với `String.prototype.slice` của JavaScript.
+- `CheckError`: `kind, sentence, start, end, text`. `kind` thuộc tầng cảnh báo (`con_so_khong_khop`, `con_so_khong_trich_dan`) xuất hiện trong `answer.loi`; `trich_dan_ngoai_bang_chung`, `cau_khong_trich_dan` chỉ xuất hiện trong `generating.loi` khi sinh lại (sau lần sinh lại vẫn còn thì thành `refusal`). **Gotcha offset UTF-16** ([ADR-0003](docs/adr/0003-tiered-citation-check-policy.md), mở rộng bởi [ADR-0013](docs/adr/0013-citation-check-length-units-and-formulas.md) cho đơn vị chiều dài `mm/cm/m`, số dính đơn vị và hệ số công thức): backend phải chuẩn hoá `\r\n` → `\n` và loại ký tự ngoài BMP (emoji) trước khi tính `start`/`end` để chỉ số ký tự Python khớp 100% với `String.prototype.slice` của JavaScript.
 - **Gotcha `refusal`**: frontend bỏ qua `refusal.text` và chỉ map `vuot_tran_do_dai`, `khong_dat_cong`, `injection` (các mã khác hiện như ngoài phạm vi). Tra cứu lịch sử điều khoản đã bãi bỏ phải trả qua event `answer`, không dùng `refusal`.
 - **Hiển thị plain-text**: `answer.text` không dùng Markdown/HTML; chỉ dùng `Kết luận:`, `Chi tiết:`, gạch đầu dòng `-`, và `[n]`. Chỉ gửi `answer` một lần sau khi qua `Citation Check`.
 
@@ -151,23 +167,26 @@ Chỉ mục tệp hợp đồng gốc phía client (đọc trực tiếp tệp t
 # Frontend (dùng bun; luôn dùng `bun run test` để gọi Vitest, KHÔNG gõ `bun test`)
 cd frontend
 bun install
-bun run test                     # Vitest: 21 tệp, 116 test
+bun run test                     # Vitest: 22 tệp, 131 test
 bun run build                    # tsc --noEmit + build chat (dist/) + admin (dist-admin/)
 bun run mock                     # Mock SSE server trên cổng 8001
 bun run dev                      # Chat SPA (5173), proxy /api → API_TARGET (mặc định 127.0.0.1:8000)
 bun run dev -- --mode admin      # Admin SPA (58081)
 
-# Corpus integrity
-cd corpus_v2 && sha256sum -c MANIFEST.sha256
+# Corpus integrity (cả hai gói; v2 chỉ đọc, v3 đang phục vụ)
+(cd corpus_v2 && sha256sum -c MANIFEST.sha256)   # 86/86
+(cd corpus_v3 && sha256sum -c MANIFEST.sha256)   # 87/87
+# Dữ liệu nặng của corpus (và corpus_v3 nếu checkout mới) tải từ GitHub Release theo CI/runbook
 
 # Backend (từ P1, dùng uv; PG dev chạy từ deploy/docker-compose.dev.yml trên 127.0.0.1:5433 để tránh đụng :5432)
 cd backend
 DATABASE_URL=postgresql://traffic_law:traffic_law@127.0.0.1:5433/traffic_law uv run load-corpus --force
 uv run uvicorn --factory traffic_law_chatbot.api:create_app --reload
 uv run ruff check
-DATABASE_URL=postgresql://traffic_law:traffic_law@127.0.0.1:5433/traffic_law \
+REQUIRE_CORPUS_V3=1 \
+  DATABASE_URL=postgresql://traffic_law:traffic_law@127.0.0.1:5433/traffic_law \
   TEST_DATABASE_URL=postgresql://traffic_law:traffic_law@127.0.0.1:5433/traffic_law_test \
-  uv run pytest -q                 # mặc định -m "not live"
+  uv run pytest -q                 # mặc định -m "not live"; kiểm chứng 2026-12-23: 660 passed
 uv run pytest -m live            # tuỳ chọn, gọi OpenRouter thật, cần OPENROUTER_API_KEY
 
 # Embedding Service (từ P2, dùng uv; cần chạy fetch-model hoặc đặt EMBEDDING_MODEL_DIR trước)
@@ -197,4 +216,5 @@ cd backend && uv run python ../deploy/e2e/run_e2e.py --max-paid-turns 3 --keep-d
 Quy ước kiểm thử và cấu hình theo [ADR-0009](docs/adr/0009-backend-v1-foundations.md):
 - **Test PostgreSQL**: dùng image `pgvector/pgvector:0.8.7-pg17` (`deploy/docker-compose.dev.yml`); fixture phiên tạo DB sạch từ `TEST_DATABASE_URL` → `alembic upgrade head` → drop khi xong; thiếu `TEST_DATABASE_URL` phải báo lỗi (không `skip`).
 - **Test provider ngoài (3 lớp)**: (1) Port `Protocol` (`DecisionClient`, `LLMClient`, `EmbeddingClient`) + bản Fake tất định tiêm qua `create_app(...)`; (2) test HTTP adapter bằng `respx` với fixture đã lọc bí mật ở `backend/tests/fixtures/openrouter/`; (3) `@pytest.mark.live` loại khỏi mặc định và CI.
-- **Cấu hình**: biến env khớp `.env.example`; tham số hành vi/ablation nằm trong `backend/config/pipeline.toml` (`PIPELINE_CONFIG`); hằng số hợp đồng khoá trong code.
+- **Cấu hình**: biến env khớp `.env.example` (gồm cả nhóm `MCP_*`/`MCP_OAUTH_*` của ADR-0011); tham số hành vi/ablation nằm trong `backend/config/pipeline.toml` (`PIPELINE_CONFIG`); hằng số hợp đồng khoá trong code.
+- **Chi tiết kỹ thuật theo ADR mới**: kiểm trích dẫn/đơn vị theo [ADR-0013](docs/adr/0013-citation-check-length-units-and-formulas.md); corpus v3 theo [ADR-0014](docs/adr/0014-corpus-v3-qcvn41-annex-contract.md); benchmark nghiệm thu theo [ADR-0012](docs/adr/0012-p7-independent-benchmark-acceptance.md); MCP/OAuth theo [ADR-0011](docs/adr/0011-remote-mcp-server-and-oauth.md).
