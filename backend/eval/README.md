@@ -149,7 +149,7 @@ cd backend && EVAL_JUDGE_MODEL=anthropic/claude-sonnet-4.5 \
   đầy đủ. Trỏ read-only, không sửa `corpus_v2/`:
 
 ```bash
-CORPUS_DIR=/home/tontide1/coding/VN-traffic-law-assistant/corpus_v2 \
+CORPUS_DIR=/mnt/sata/coding/VN-traffic-law-assistant/corpus_v2 \
 EMBEDDING_BASE_URL=http://127.0.0.1:18002 \
 uv run python -m eval.cli retrieval --out-dir .scratch/p7-eval
 ```
