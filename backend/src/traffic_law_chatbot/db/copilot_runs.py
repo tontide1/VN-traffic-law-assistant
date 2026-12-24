@@ -305,6 +305,145 @@ async def append_event(
     return RunEvent(**row)
 
 
+async def finalize_run(
+    pool: AsyncConnectionPool,
+    run_id: int,
+    *,
+    result_status: str,
+    state_json: dict[str, Any] | None,
+    draft_json: dict[str, Any] | None,
+    cost_usd: Decimal | float,
+    cost_unknown: bool,
+    step_count: int,
+    tool_call_count: int,
+    cancel_requested: bool = False,
+    error_message: str | None = None,
+) -> tuple[CopilotRun, list[RunEvent]] | None:
+    """Chốt trạng thái cuối và các sự kiện kết thúc trong cùng một transaction.
+
+    Chỉ trả sự kiện sau khi transaction đã commit để tầng runtime phát cho subscriber;
+    nếu ghi sự kiện lỗi thì trạng thái cuối cũng rollback theo, không để run dở dang.
+    """
+    async with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        await cur.execute(f"SELECT {_RUN_COLUMNS} FROM copilot_runs WHERE id = %s FOR UPDATE", (run_id,))
+        row = await cur.fetchone()
+        if row is None:
+            return None
+        current = CopilotRun(**row)
+        final_status = _validate_status(
+            "stopped" if (current.cancel_requested_at is not None or cancel_requested) else result_status
+        )
+        await cur.execute(
+            "SELECT step_seq, tool_name FROM copilot_run_steps WHERE run_id = %s",
+            (run_id,),
+        )
+        steps = await cur.fetchall()
+        max_step = max((int(step["step_seq"]) for step in steps), default=0)
+        step_tool_count = sum(1 for step in steps if step["tool_name"] is not None)
+        final_step_count = max(int(current.step_count or 0), int(step_count), max_step)
+        final_tool_count = max(int(current.tool_call_count or 0), int(tool_call_count), step_tool_count)
+        final_cost = max(_money(current.cost_usd or 0), _money(cost_usd))
+        final_cost_unknown = bool(current.cost_unknown) or bool(cost_unknown)
+        assignments = [
+            "status = %s",
+            "step_count = %s",
+            "tool_call_count = %s",
+            "cost_usd = %s",
+            "cost_unknown = %s",
+        ]
+        params: list[Any] = [
+            final_status,
+            final_step_count,
+            final_tool_count,
+            final_cost,
+            final_cost_unknown,
+        ]
+        if state_json is not None:
+            assignments.append("state_json = %s")
+            params.append(Jsonb(state_json))
+        if draft_json is not None:
+            assignments.append("draft_json = %s")
+            params.append(Jsonb(draft_json))
+        assignments.append("updated_at = now()")
+        params.append(run_id)
+        await cur.execute(
+            f"UPDATE copilot_runs SET {', '.join(assignments)} WHERE id = %s RETURNING {_RUN_COLUMNS}",
+            params,
+        )
+        updated_row = await cur.fetchone()
+        if updated_row is None:
+            return None
+        updated = CopilotRun(**updated_row)
+        await cur.execute(
+            "SELECT DISTINCT event_type FROM copilot_run_events WHERE run_id = %s",
+            (run_id,),
+        )
+        existing_types = {str(event["event_type"]) for event in await cur.fetchall()}
+        await cur.execute(
+            "SELECT COALESCE(MAX(event_seq), 0) AS max_seq FROM copilot_run_events WHERE run_id = %s",
+            (run_id,),
+        )
+        seq_row = await cur.fetchone()
+        next_seq = int(seq_row["max_seq"]) if seq_row is not None else 0
+        terminal_events: list[tuple[str, dict[str, Any]]] = []
+        if final_status == "draft_ready" and "draft_ready" not in existing_types:
+            terminal_events.append(
+                ("draft_ready", {"status": "draft_ready", "has_draft": draft_json is not None})
+            )
+        if final_status == "paused_budget" and "paused" not in existing_types:
+            terminal_events.append(("paused", {"status": "paused_budget", "reason": "budget"}))
+        if final_status == "paused_restart" and "paused" not in existing_types:
+            terminal_events.append(
+                (
+                    "paused",
+                    {
+                        "status": "paused_restart",
+                        "reason": "paused_restart",
+                        "last_call_uncertain": bool(current.last_call_uncertain),
+                    },
+                )
+            )
+        if final_status == "error" and "error" not in existing_types:
+            terminal_events.append(
+                (
+                    "error",
+                    {
+                        "status": "error",
+                        "code": "engine_error",
+                        "message": error_message or "Điều tra gặp lỗi nội bộ",
+                    },
+                )
+            )
+        terminal_events.append(
+            (
+                "done",
+                {
+                    "status": final_status,
+                    "step_count": final_step_count,
+                    "tool_call_count": final_tool_count,
+                    "cost_usd": float(final_cost),
+                    "cost_unknown": final_cost_unknown,
+                },
+            )
+        )
+        events: list[RunEvent] = []
+        for event_type, payload_json in terminal_events:
+            next_seq += 1
+            await cur.execute(
+                f"""
+                INSERT INTO copilot_run_events (run_id, event_seq, event_type, payload_json)
+                VALUES (%s, %s, %s, %s)
+                RETURNING {_EVENT_COLUMNS}
+                """,
+                (run_id, next_seq, event_type, Jsonb(payload_json)),
+            )
+            event_row = await cur.fetchone()
+            if event_row is None:
+                raise RuntimeError("không nhận được sự kiện điều tra")
+            events.append(RunEvent(**event_row))
+    return updated, events
+
+
 async def list_events_after(
     pool: AsyncConnectionPool,
     run_id: int,
