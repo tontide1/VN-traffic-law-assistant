@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager, suppress
 
 import httpx
@@ -12,12 +12,14 @@ from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from psycopg.errors import UndefinedTable
 from psycopg_pool import AsyncConnectionPool
 from starlette.routing import Route
 
 from traffic_law_chatbot import __version__
 from traffic_law_chatbot.api.admin_accounts import router as admin_accounts_router
 from traffic_law_chatbot.api.admin_copilot import router as admin_copilot_router
+from traffic_law_chatbot.api.admin_copilot_runs import router as admin_copilot_runs_router
 from traffic_law_chatbot.api.admin_reads import router as admin_reads_router
 from traffic_law_chatbot.api.admin_session import router as admin_session_router
 from traffic_law_chatbot.api.admin_settings import router as admin_settings_router
@@ -34,6 +36,8 @@ from traffic_law_chatbot.api.oauth_connections import router as oauth_connection
 from traffic_law_chatbot.api.oauth_preferences import router as oauth_preferences_router
 from traffic_law_chatbot.api.turn_lease import PrincipalLimits
 from traffic_law_chatbot.config import PipelineConfig, Settings, load_pipeline_config
+from traffic_law_chatbot.copilot.engine_policy import COPILOT_MODEL, EnginePolicyConfig
+from traffic_law_chatbot.copilot.runtime import CopilotEngineRunner, CopilotRunManager
 from traffic_law_chatbot.db.accounts import AccountRepository, normalize_email
 from traffic_law_chatbot.db.admin_accounts import AdminAccountRepository
 from traffic_law_chatbot.db.app_settings import resolve_effective_settings
@@ -153,6 +157,15 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         await _bootstrap_super_admin(app)
     except Exception:
         LOGGER.exception("tạo super_admin lúc khởi động thất bại")
+    try:
+        reconciled = await app.state.copilot_run_manager.reconcile_startup()
+    except UndefinedTable:
+        LOGGER.debug("bảng Copilot chưa được migrate; bỏ qua đối soát khởi động")
+    except Exception:
+        LOGGER.exception("đối soát run Copilot lúc khởi động thất bại")
+    else:
+        if reconciled:
+            LOGGER.info("đã chuyển %s run Copilot còn running sang paused_restart", reconciled)
 
     created_http = app.state.http_client is None
     if created_http:
@@ -217,6 +230,10 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         async with _mcp_lifespan(app):
             yield
     finally:
+        try:
+            await app.state.copilot_run_manager.shutdown()
+        except Exception:
+            LOGGER.exception("dừng task Copilot lúc shutdown thất bại")
         cleanup_task = app.state.orphan_cleanup_task
         app.state.orphan_cleanup_task = None
         if cleanup_task is not None:
@@ -258,6 +275,7 @@ def create_app(
     password_hasher: PasswordHasher | None = None,
     rate_limiter: RateLimiter | None = None,
     clock: Clock | None = None,
+    copilot_runners: Mapping[str, CopilotEngineRunner] | None = None,
 ) -> FastAPI:
     """Dựng ứng dụng với mọi phụ thuộc ngoài có thể thay bằng bản Fake khi test (ADR-0009)."""
     resolved_settings = settings or Settings()
@@ -327,6 +345,19 @@ def create_app(
         pipeline=resolved_pipeline,
         admission=app.state.mcp_admission,
     )
+    app.state.copilot_run_manager = CopilotRunManager(
+        pool=pool,
+        clock=resolved_clock,
+        runners=copilot_runners,
+        engine_policy_config=EnginePolicyConfig(
+            report_path=resolved_pipeline.copilot.acceptance_report_path,
+            approved_case_set_id=resolved_pipeline.copilot.approved_case_set_id,
+            approved_config_id=resolved_pipeline.copilot.approved_config_id,
+            model=resolved_settings.copilot_model or COPILOT_MODEL,
+        ),
+        budget_limit_usd=resolved_settings.copilot_monthly_budget_usd,
+        timezone_name=resolved_settings.app_timezone,
+    )
     app.state.mcp_runtime = (
         McpRuntime(resolved_settings, executor=app.state.mcp_executor)
         if resolved_settings.mcp_auth_mode != "disabled"
@@ -362,6 +393,7 @@ def create_app(
     app.include_router(admin_settings_router)
     app.include_router(admin_stats_router)
     app.include_router(admin_copilot_router)
+    app.include_router(admin_copilot_runs_router)
 
     @app.get("/healthz", tags=["health"], responses={503: {"description": "database_khong_kha_dung"}})
     async def healthz(request: Request) -> JSONResponse:

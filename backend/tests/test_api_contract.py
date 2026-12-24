@@ -34,6 +34,11 @@ Route = tuple[str, str]
 # Tạm thời cho các route Manual API của Admin AI Copilot (Ticket 02) chưa có UI gọi.
 # Ticket 11 sẽ nối Web Admin UI và gỡ toàn bộ các mục dưới đây (không allowlist theo prefix).
 BACKEND_ONLY_ALLOWLIST: set[Route] = {
+    ("GET", "/api/admin/copilot/budget"),
+    ("POST", "/api/admin/copilot/cases/{}/runs"),
+    ("GET", "/api/admin/copilot/runs/{}/stream"),
+    ("POST", "/api/admin/copilot/runs/{}/stop"),
+    ("POST", "/api/admin/copilot/runs/{}/resume"),
     ("GET", "/api/admin/copilot/cases"),
     ("POST", "/api/admin/copilot/cases/from-feedback"),
     ("GET", "/api/admin/copilot/cases/{}"),
