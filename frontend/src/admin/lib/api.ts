@@ -18,7 +18,17 @@ export const setSessionExpiredHandler = (fn: (() => void) | null) => {
   onExpired = fn;
 };
 
-export async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
+/** Các lời gọi fetch trực tiếp (SSE/CSV) báo phiên hết hạn qua cùng một handler. */
+export const reportUnauthorized = () => {
+  onExpired?.();
+};
+
+export async function call<T>(
+  method: string,
+  url: string,
+  body?: unknown,
+  options: { expireOn401?: boolean } = {},
+): Promise<T> {
   const headers: Record<string, string> = {};
   if (!SAFE_METHODS.has(method)) {
     // Backend coi header này là dấu hiệu CSRF cho mọi lệnh ghi của /api/admin (thiếu ⇒ 403).
@@ -37,7 +47,7 @@ export async function call<T>(method: string, url: string, body?: unknown): Prom
       typeof payload === "object" && payload !== null && "detail" in payload && typeof payload.detail === "string"
         ? payload.detail
         : "";
-    if (res.status === 401) onExpired?.();
+    if (res.status === 401 && options.expireOn401 !== false) onExpired?.();
     throw new ApiError(res.status, detail);
   }
   // 200 mà body rỗng/không parse được là lỗi máy chủ: trả `null` dưới kiểu `T` thì chỗ dùng
