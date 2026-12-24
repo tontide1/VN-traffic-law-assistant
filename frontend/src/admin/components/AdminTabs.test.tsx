@@ -228,13 +228,15 @@ describe("các tab đọc dữ liệu của phiên quản trị", () => {
     fireEvent.click((await screen.findByText("Điều 7?")).closest("tr") as HTMLTableRowElement);
 
     const panel = await screen.findByRole("dialog", { name: "Feedback #3" });
+    expect(within(panel).queryByRole("button", { name: "Mở với Copilot" })).toBeNull();
     expect(within(panel).getByText("Thiếu căn cứ")).toBeTruthy();
     expect(within(panel).getByText("#9")).toBeTruthy();
   });
 
   it("Feedback: bảng hiện loại + nhãn lý do; địa chỉ trích dẫn đầy đủ nằm trong panel", async () => {
     stub(adminApi());
-    render(<AdminTabs tab="feedback" me={ME} />);
+    const investigate = vi.fn();
+    render(<AdminTabs tab="feedback" me={ME} onInvestigate={investigate} />);
 
     const citationRow = (await screen.findByText("Văn bản đã hết hiệu lực")).closest("tr") as HTMLTableRowElement;
     expect(within(citationRow).getByText("Báo lỗi trích dẫn")).toBeTruthy();
@@ -243,6 +245,8 @@ describe("các tab đọc dữ liệu của phiên quản trị", () => {
     const panel = await screen.findByRole("dialog", { name: "Feedback #4" });
     expect(within(panel).getByText("Điều 7 Khoản 2")).toBeTruthy();
     expect(within(panel).getByText("Văn bản đã hết hiệu lực.")).toBeTruthy();
+    fireEvent.click(within(panel).getByRole("button", { name: "Mở với Copilot" }));
+    expect(investigate).toHaveBeenCalledWith("citation", 4);
 
     // Ghi chú đã dời vào panel; định vị dòng rating theo câu hỏi của nó.
     const ratingRow = row("Điều 7?");

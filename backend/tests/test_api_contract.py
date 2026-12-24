@@ -31,26 +31,7 @@ Route = tuple[str, str]
 # Hiện tại rỗng: cả 29 cặp (method, path) của backend đều được frontend dùng
 # (kể cả `POST /api/auth/logout` qua `account.ts`). Thêm route backend mới mà
 # frontend không gọi ⇒ thêm lời gọi ở frontend, hoặc thêm mục vào đây kèm lý do.
-# Tạm thời cho các route Manual API của Admin AI Copilot (Ticket 02) chưa có UI gọi.
-# Ticket 11 sẽ nối Web Admin UI và gỡ toàn bộ các mục dưới đây (không allowlist theo prefix).
-BACKEND_ONLY_ALLOWLIST: set[Route] = {
-    ("GET", "/api/admin/copilot/budget"),
-    ("POST", "/api/admin/copilot/cases/{}/runs"),
-    ("GET", "/api/admin/copilot/runs/{}/stream"),
-    ("POST", "/api/admin/copilot/runs/{}/stop"),
-    ("POST", "/api/admin/copilot/runs/{}/resume"),
-    ("GET", "/api/admin/copilot/cases"),
-    ("POST", "/api/admin/copilot/cases/from-feedback"),
-    ("GET", "/api/admin/copilot/cases/{}"),
-    ("POST", "/api/admin/copilot/cases/{}/excerpts"),
-    ("POST", "/api/admin/copilot/cases/{}/excerpts/{}/revoke"),
-    ("POST", "/api/admin/copilot/cases/{}/evidence"),
-    ("POST", "/api/admin/copilot/cases/{}/approve"),
-    ("POST", "/api/admin/copilot/feedback/{}/{}/close"),
-    ("POST", "/api/admin/copilot/cases/{}/close"),
-    ("POST", "/api/admin/copilot/schedule/sync"),
-    ("GET", "/api/admin/copilot/export.csv"),
-}
+BACKEND_ONLY_ALLOWLIST: set[Route] = set()
 
 # Sanity chống pass rỗng: ngưỡng thấp hơn số route hiện tại (29/29) để thêm
 # route thật không phải sửa hằng này, nhưng đủ cao để regex trích hỏng thì fail.
