@@ -1,0 +1,40 @@
+{
+  "fixture_kind": "effectivity_history",
+  "synthetic": false,
+  "derived_from": "corpus_v3/data/documents.jsonl+relations.jsonl",
+  "doc_id": "12/2025/TT-BCA",
+  "status": "in-force",
+  "issued": "2025-02-28",
+  "effective": "2025-03-01",
+  "history_through": "2026-12-01",
+  "relation_check": "Không có quan hệ sửa đổi/bãi bỏ nhắm tới văn bản này trong corpus_v3 đã đóng băng.",
+  "document_record": {
+    "doc_id": "12/2025/TT-BCA",
+    "number": "12/2025/TT-BCA",
+    "type": "thong-tu",
+    "kind": "Thông tư",
+    "label": "Thông tư 12/2025/TT-BCA",
+    "title": "Quy định về sát hạch, cấp giấy phép lái xe; cấp, sử dụng giấy phép lái xe quốc tế",
+    "issued": "2025-02-28",
+    "effective": "2025-03-01",
+    "status": "in-force",
+    "status_note": "",
+    "index": true,
+    "loaded": true,
+    "source": "sources/12-2025-TT-BCA.vbpl.html",
+    "sources": [],
+    "parser": "vbpl_html",
+    "units": [
+      "11"
+    ],
+    "part_of": null,
+    "part_of_loaded": false,
+    "consolidates": [],
+    "filter": null,
+    "articles_total": 39,
+    "articles_kept": 39,
+    "nodes_total": 464,
+    "nodes_kept": 464,
+    "_derived_from": "corpus_v3/data/documents.jsonl"
+  }
+}

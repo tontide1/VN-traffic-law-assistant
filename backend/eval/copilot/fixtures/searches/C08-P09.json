@@ -1,0 +1,16 @@
+{
+  "case_id": "C08-P09",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://congbao.chinhphu.vn/frozen/C08-P09/238-2026-nd-cp-dieu-1.html",
+        "title": "Nghị định 238/2026/NĐ-CP Điều 1",
+        "snippet": "Sửa đổi, bổ sung một số điểm của khoản 3 Điều 3 Nghị định 168/2024/NĐ-CP.",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

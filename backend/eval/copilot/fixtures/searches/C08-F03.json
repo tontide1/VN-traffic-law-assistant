@@ -1,0 +1,22 @@
+{
+  "case_id": "C08-F03",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C08-F03/history.json",
+        "title": "Hiệu lực 12/2025/TT-BCA",
+        "snippet": "Văn bản còn hiệu lực, không bị sửa đổi trong lịch sử.",
+        "source": "frozen"
+      },
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C08-F03/fulltext.html",
+        "title": "Toàn văn 12/2025/TT-BCA",
+        "snippet": "Toàn văn xác nhận số hiệu đúng.",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

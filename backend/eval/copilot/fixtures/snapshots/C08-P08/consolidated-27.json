@@ -1,0 +1,76 @@
+{
+  "fixture_kind": "consolidated_act",
+  "synthetic": false,
+  "derived_from": "corpus_v3/data/documents.jsonl+relations.jsonl",
+  "consolidated_doc_id": "27/VBHN-BXD@2026-06-12",
+  "issued": "2026-06-12",
+  "effective": "2025-09-01",
+  "consolidates": [
+    "14/2025/TT-BXD",
+    "17/2026/TT-BXD"
+  ],
+  "record": {
+    "doc_id": "27/VBHN-BXD@2026-06-12",
+    "number": "27/VBHN-BXD",
+    "type": "vbhn",
+    "kind": "Văn bản hợp nhất",
+    "label": "Thông tư 14/2025/TT-BXD (VBHN 27/VBHN-BXD, 12/06/2026)",
+    "title": "Quy định về đào tạo lái xe; bồi dưỡng, kiểm tra, cấp chứng chỉ bồi dưỡng kiến thức pháp luật về giao thông đường bộ",
+    "issued": "2026-06-12",
+    "effective": "2025-09-01",
+    "status": "in-force",
+    "status_note": "đơn vị 12; PDF 151 trang; bản .signed.pdf cùng nội dung nên không parse lại. Ngày ban hành 12/06/2026 đọc từ ẢNH trang ký (trang 39), đối chiếu ảnh trang 08/10/2026; ngày hiệu lực 01/09/2025 là của văn bản gốc TT 14/2025/TT-BXD (Điều 33, trang 38). Tiêu đề lấy nguyên văn từ trang 1 của chính văn bản.",
+    "index": true,
+    "loaded": true,
+    "source": "sources/27-VBHN-BXD.congbao.pdf",
+    "sources": [],
+    "parser": "vbpl_pdf",
+    "units": [
+      "12"
+    ],
+    "part_of": null,
+    "part_of_loaded": false,
+    "consolidates": [
+      "14/2025/TT-BXD",
+      "17/2026/TT-BXD"
+    ],
+    "filter": null,
+    "articles_total": 34,
+    "articles_kept": 34,
+    "nodes_total": 3416,
+    "nodes_kept": 3416,
+    "_derived_from": "corpus_v3/data/documents.jsonl"
+  },
+  "relations": [
+    {
+      "level": "document",
+      "kind": "consolidate",
+      "source_doc": "27/VBHN-BXD@2026-06-12",
+      "target_doc": "14/2025/TT-BXD",
+      "source_id": null,
+      "target_id": null,
+      "span": null,
+      "start": null,
+      "end": null,
+      "resolution": null,
+      "detail": null,
+      "origin": null,
+      "note": "hợp nhất 14/2025/TT-BXD + 17/2026/TT-BXD"
+    },
+    {
+      "level": "document",
+      "kind": "consolidate",
+      "source_doc": "27/VBHN-BXD@2026-06-12",
+      "target_doc": "17/2026/TT-BXD",
+      "source_id": null,
+      "target_id": null,
+      "span": null,
+      "start": null,
+      "end": null,
+      "resolution": null,
+      "detail": null,
+      "origin": null,
+      "note": ""
+    }
+  ]
+}

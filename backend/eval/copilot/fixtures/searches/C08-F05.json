@@ -1,0 +1,22 @@
+{
+  "case_id": "C08-F05",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C08-F05/history.json",
+        "title": "Hiệu lực Nghị định 94/2026/NĐ-CP",
+        "snippet": "Văn bản còn hiệu lực từ 01/07/2026.",
+        "source": "frozen"
+      },
+      {
+        "url": "https://congbao.chinhphu.vn/frozen/C08-F05/94-2026-dieu-41.html",
+        "title": "Toàn văn Điều 41",
+        "snippet": "Nguyên văn Điều 41 xác nhận nội dung trích dẫn.",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

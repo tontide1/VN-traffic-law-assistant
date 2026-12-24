@@ -1,0 +1,51 @@
+# Harness đối chứng 30 ca — Admin AI Copilot (Ticket 09)
+
+Bộ chạy đối chứng hai nhánh `workflow` và `agent` trên đúng bộ 30 ca đóng băng của Ticket 08
+(`eval/copilot/cases.jsonl` + `eval/copilot/fixtures/`). Harness chỉ gọi graph production với
+LLM/Search/Fetcher được tiêm; **không** sửa cấu hình vận hành, không tự chạy trong pytest/CI.
+
+## Chế độ
+
+- `--mode mock`: chạy ngoại tuyến, LLM mock tất định, chi phí `$0`, không gọi OpenRouter/Search/Fetcher
+  ngoài. Báo cáo luôn mang cờ minh họa và không cấp quyền chọn nhánh.
+- `--mode live`: chỉ chạy khi có cờ `--confirm-paid-run`; dùng `OpenRouterLLMClient` thật, PostgreSQL
+  thật và `CopilotBudgetGuard` thật. Thiếu cờ xác nhận bị từ chối (mã thoát `2`) trước mọi I/O.
+- Khi ngân sách không đủ (`CopilotBudgetExceeded` / `paused_budget`), runner dừng ngay, ghi
+  `status="incomplete_budget"`, không hạ mẫu số và không công bố bên thắng.
+- Mọi chi phí của một lần chạy là của cả hệ thống theo cấu hình vận hành; không phải phép đo cô lập
+  riêng chiến lược điều phối.
+
+## Lệnh
+
+```bash
+cd backend
+python -m eval.copilot.cli --mode mock --out-dir .scratch/copilot-eval
+python -m eval.copilot.cli --mode live --confirm-paid-run --batch 10 --batch-index 0 \
+  --out-dir .scratch/copilot-eval-live
+# lặp lại batch-index 1, 2 rồi gộp
+python -m eval.copilot.cli --merge-batches --out-dir .scratch/copilot-eval-live
+```
+
+`--batch N --batch-index I` ghi `batches/batch-III.json` và `.md`; `--merge-batches` kiểm tra cùng
+mode/model/config/case_set, 30 ID duy nhất khớp hai nhánh, báo cáo batch hoàn tất rồi mới ghi
+`report.json`, `report.md`, `blind_review.md`. Lỗi xung đột/đối số/xác nhận trả mã thoát `2`.
+
+## Hợp đồng dữ liệu
+
+`report.json` (schema_version `1`) được Ticket 05 (`engine_policy.evaluate_engine_report`) đọc
+**trực tiếp**: gồm `schema_version`, `mode`, `status` (`complete`/`incomplete_budget`), `model`,
+`config_id`, `case_set_id` và `engines.{workflow,agent}` với `config_id` cùng `cases[]`. Mỗi ca có
+các trường bắt buộc `case_id`, `passed`, `critical_errors`, `cost_usd`, `duration_ms` và các trường
+nghiệp vụ mở rộng `group`, `reserved_usd`, `llm_calls`, `tool_calls` (Ticket 05 bỏ qua). Việc chọn
+nhánh theo ADR-0015 do Ticket 05 quyết định; `render_markdown` chỉ hiển thị kết quả đó và luôn ép
+`pending` với báo cáo `mock`/chưa hoàn tất. `blind_review.md` ẩn tên nhánh bằng `Method X`/`Method Y`
+theo seed.
+
+## Tích hợp phụ thuộc
+
+- Ticket 08: `eval.copilot.schema.load_cases`, `eval.copilot.frozen_ports` (Search/Fetcher đóng băng),
+  `eval.copilot.rubric.evaluate_case`.
+- Ticket 02/03: `EvidencePolicy.evaluate_draft`, `CopilotBudgetGuard`, `OpenRouterLLMClient`.
+- Ticket 05: `engine_policy` cung cấp kết quả chọn nhánh; `cli.py` truyền thẳng `report.json` đã
+  serialize cho `evaluate_engine_report`, không có adapter/chuyển đổi lược đồ cũ hay tương lai.
+- Ticket 06/07: `run_workflow`/`run_agent_graph` dùng đúng hợp đồng graph hiện hành (dependency tiêm được).

@@ -1,0 +1,22 @@
+{
+  "case_id": "C08-H07",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C08-H07/49-vbhn-vpqh-2026-03-17.json",
+        "title": "49/VBHN-VPQH@2026-03-17",
+        "snippet": "VBHN hợp nhất 35/2024/QH15 + 118/2025/QH15; định danh kèm ngày.",
+        "source": "frozen"
+      },
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C08-H07/49-vbhn-vpqh-fulltext.html",
+        "title": "Toàn văn 49/VBHN-VPQH@2026-03-17",
+        "snippet": "Tiêu đề và ngày ban hành trên tệp xác nhận danh tính.",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

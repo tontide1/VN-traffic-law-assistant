@@ -1,0 +1,15 @@
+{
+  "case_id": "C08-P10",
+  "responses": {
+    "https://vanban.chinhphu.vn/frozen/C08-P10/14-vbhn-bca-metadata.json": {
+      "status": "ok",
+      "http_status": 200,
+      "content_type": "application/json",
+      "fixture_path": "snapshots/C08-P10/metadata.json",
+      "evidence_id": "ev-P10-metadata",
+      "evidence_kind": "metadata_property",
+      "synthetic": false,
+      "approval_status": "pending_user_approval"
+    }
+  }
+}

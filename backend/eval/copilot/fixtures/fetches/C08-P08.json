@@ -1,0 +1,15 @@
+{
+  "case_id": "C08-P08",
+  "responses": {
+    "https://vanban.chinhphu.vn/frozen/C08-P08/27-vbhn-bxd-2026-06-12.json": {
+      "status": "ok",
+      "http_status": 200,
+      "content_type": "application/json",
+      "fixture_path": "snapshots/C08-P08/consolidated-27.json",
+      "evidence_id": "ev-P08-consolidated",
+      "evidence_kind": "consolidated_act",
+      "synthetic": false,
+      "approval_status": "pending_user_approval"
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "case_id": "C08-F05",
+  "responses": {
+    "https://vanban.chinhphu.vn/frozen/C08-F05/history.json": {
+      "status": "ok",
+      "http_status": 200,
+      "content_type": "application/json",
+      "fixture_path": "snapshots/C08-F05/history.json",
+      "evidence_id": "ev-F05-history",
+      "evidence_kind": "effectivity_history",
+      "synthetic": false,
+      "approval_status": "pending_user_approval"
+    },
+    "https://congbao.chinhphu.vn/frozen/C08-F05/94-2026-dieu-41.html": {
+      "status": "ok",
+      "http_status": 200,
+      "content_type": "text/html",
+      "fixture_path": "snapshots/C08-F05/fulltext-dieu41.html",
+      "evidence_id": "ev-F05-fulltext",
+      "evidence_kind": "full_text",
+      "synthetic": false,
+      "approval_status": "pending_user_approval"
+    }
+  }
+}

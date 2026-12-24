@@ -1,0 +1,22 @@
+{
+  "case_id": "C08-H04",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://congbao.chinhphu.vn/frozen/C08-H04/336-2025-dieu-25.html",
+        "title": "Nghị định 336/2025/NĐ-CP Điều 25",
+        "snippet": "Bãi bỏ một số điều, khoản, điểm của Nghị định 100/2019/NĐ-CP.",
+        "source": "frozen"
+      },
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C08-H04/168-2024-dieu-52.html",
+        "title": "Nghị định 168/2024/NĐ-CP Điều 52",
+        "snippet": "Sửa đổi, bổ sung Nghị định 100/2019/NĐ-CP; quan hệ với 336/2025 là gián tiếp qua 100/2019.",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

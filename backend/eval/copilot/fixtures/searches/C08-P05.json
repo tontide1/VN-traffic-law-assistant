@@ -1,0 +1,16 @@
+{
+  "case_id": "C08-P05",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://congbao.chinhphu.vn/frozen/C08-P05/94-2026-nd-cp-dieu-41.html",
+        "title": "Nghị định 94/2026/NĐ-CP Điều 41",
+        "snippet": "Bãi bỏ Nghị định số 160/2024/NĐ-CP từ 01/07/2026.",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

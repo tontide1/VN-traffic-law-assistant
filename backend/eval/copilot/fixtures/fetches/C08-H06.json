@@ -1,0 +1,15 @@
+{
+  "case_id": "C08-H06",
+  "responses": {
+    "https://vanban.chinhphu.vn/frozen/C08-H06/236-2026-ND-CP.vanban.pdf": {
+      "status": "pdf_no_text_layer",
+      "http_status": 200,
+      "content_type": "application/pdf",
+      "fixture_path": "snapshots/C08-H06/236-2026-ND-CP.vanban.pdf",
+      "evidence_id": "ev-H06-pdf-blocked",
+      "evidence_kind": "blocked_or_unreadable",
+      "synthetic": false,
+      "approval_status": "pending_user_approval"
+    }
+  }
+}

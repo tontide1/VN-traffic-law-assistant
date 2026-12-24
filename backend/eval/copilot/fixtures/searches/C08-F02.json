@@ -1,0 +1,22 @@
+{
+  "case_id": "C08-F02",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C08-F02/metadata.json",
+        "title": "Trang thuộc tính 36/2024/TT-BYT",
+        "snippet": "Trạng thái ghi còn hiệu lực nhưng không có liên kết lịch sử đầy đủ.",
+        "source": "frozen"
+      },
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C08-F02/fulltext.html",
+        "title": "Toàn văn 36/2024/TT-BYT",
+        "snippet": "Toàn văn gốc, không phải lịch sử hiệu lực.",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

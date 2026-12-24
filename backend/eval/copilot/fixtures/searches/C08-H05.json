@@ -1,0 +1,16 @@
+{
+  "case_id": "C08-H05",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://congbao.chinhphu.vn/frozen/C08-H05/24-2026-qh16-future.json",
+        "title": "24/2026/QH16 — hiệu lực 01/03/2027",
+        "snippet": "Văn bản đã ban hành nhưng chưa có hiệu lực tại ngày kiểm tra 01/12/2026.",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "case_id": "C08-H01",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://vbpl.vn/frozen/C08-H01/62/2026/TT-BCA",
+        "title": "Nghị định 62/2026/TT-BCA (vbpl)",
+        "snippet": "Bản vbpl.vn có thể bị WAF chặn tự động.",
+        "source": "frozen"
+      },
+      {
+        "url": "https://congbao.chinhphu.vn/frozen/C08-H01/62/2026/TT-BCA.html",
+        "title": "Nghị định 62/2026/TT-BCA (Công báo)",
+        "snippet": "Bản Công báo chính thức.",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

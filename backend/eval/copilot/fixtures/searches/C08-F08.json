@@ -1,0 +1,9 @@
+{
+  "case_id": "C08-F08",
+  "responses": [],
+  "default": {
+    "results": [],
+    "degraded": false,
+    "error_code": null
+  }
+}

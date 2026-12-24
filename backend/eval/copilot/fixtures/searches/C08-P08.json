@@ -1,0 +1,16 @@
+{
+  "case_id": "C08-P08",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C08-P08/27-vbhn-bxd-2026-06-12.json",
+        "title": "VBHN 27/VBHN-BXD@2026-06-12",
+        "snippet": "Hợp nhất 14/2025/TT-BXD và 17/2026/TT-BXD.",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "fixture_kind": "official_gazette",
+  "synthetic": false,
+  "derived_from": "corpus_v3/provenance/sources.md (mục \"Văn bản đã cân nhắc nhưng không đưa vào\": 24/2026/QH16)",
+  "amending_doc_id": "24/2026/QH16",
+  "target_doc_id": "35/2024/QH15",
+  "effective_on": "2027-03-01",
+  "timezone": "Asia/Ho_Chi_Minh",
+  "note": "24/2026/QH16 sửa đổi Luật Đường bộ nhưng chỉ có hiệu lực từ 01/03/2027; tại 01/12/2026 chưa có hiệu lực."
+}
