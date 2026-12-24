@@ -733,78 +733,26 @@ class CopilotRunManager:
         cancel_event: asyncio.Event | None,
         error_message: str | None = None,
     ) -> None:
-        current = await copilot_runs.get_run(self._pool, run_id)
-        if current is None:
-            return
-        cancel_requested = bool(current.cancel_requested_at) or (
-            cancel_event is not None and cancel_event.is_set()
-        )
-        final_status = "stopped" if cancel_requested else result_status
-        steps = await copilot_runs.list_steps(self._pool, run_id)
-        max_step = max((step.step_seq for step in steps), default=0)
-        step_tool_count = sum(1 for step in steps if step.tool_name is not None)
-        final_step_count = max(int(current.step_count or 0), int(step_count), max_step)
-        final_tool_count = max(int(current.tool_call_count or 0), int(tool_call_count), step_tool_count)
-        existing_cost = _money(current.cost_usd or 0)
-        final_cost = max(existing_cost, _money(cost_usd))
-        final_cost_unknown = bool(current.cost_unknown) or bool(cost_unknown)
         sanitized_state = _sanitize_state(state) if state is not None else None
         sanitized_draft = _jsonable(draft) if draft is not None else None
-        await copilot_runs.update_run(
+        finalized = await copilot_runs.finalize_run(
             self._pool,
             run_id,
-            status=final_status,
-            step_count=final_step_count,
-            tool_call_count=final_tool_count,
-            cost_usd=final_cost,
-            cost_unknown=final_cost_unknown,
+            result_status=result_status,
             state_json=sanitized_state,
             draft_json=sanitized_draft,
+            cost_usd=cost_usd,
+            cost_unknown=cost_unknown,
+            step_count=step_count,
+            tool_call_count=tool_call_count,
+            cancel_requested=cancel_event is not None and cancel_event.is_set(),
+            error_message=error_message,
         )
-        existing_types = {event.event_type for event in await copilot_runs.list_events_after(self._pool, run_id)}
-        if final_status == "draft_ready" and "draft_ready" not in existing_types:
-            await self._append_event(
-                run_id,
-                "draft_ready",
-                {"status": "draft_ready", "has_draft": sanitized_draft is not None},
-            )
-        if final_status == "paused_budget" and "paused" not in existing_types:
-            await self._append_event(
-                run_id,
-                "paused",
-                {"status": "paused_budget", "reason": "budget"},
-            )
-        if final_status == "paused_restart" and "paused" not in existing_types:
-            await self._append_event(
-                run_id,
-                "paused",
-                {
-                    "status": "paused_restart",
-                    "reason": "paused_restart",
-                    "last_call_uncertain": bool(current.last_call_uncertain),
-                },
-            )
-        if final_status == "error" and "error" not in existing_types:
-            await self._append_event(
-                run_id,
-                "error",
-                {
-                    "status": "error",
-                    "code": "engine_error",
-                    "message": error_message or "Điều tra gặp lỗi nội bộ",
-                },
-            )
-        await self._append_event(
-            run_id,
-            "done",
-            {
-                "status": final_status,
-                "step_count": final_step_count,
-                "tool_call_count": final_tool_count,
-                "cost_usd": float(final_cost),
-                "cost_unknown": final_cost_unknown,
-            },
-        )
+        if finalized is None:
+            return
+        _run, db_events = finalized
+        for db_event in db_events:
+            self._fanout(_event_from_db(db_event))
 
     # ------------------------------------------------------------------ startup reconciliation
 

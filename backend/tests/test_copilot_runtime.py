@@ -34,6 +34,7 @@ from traffic_law_chatbot.copilot.runtime import (
     CopilotRunContext,
     CopilotRunManager,
 )
+from traffic_law_chatbot.db import copilot_runs
 
 CASE_SET_ID = "cases-30-approved"
 CONFIG_ID = "config-approved"
@@ -652,6 +653,78 @@ def test_stop_keeps_completed_steps_and_emits_done(
             event["event_type"] == "step_started" and int(event["payload_json"].get("step_seq", 0)) > row["step_count"]
             for event in events
         )
+
+
+def test_finalize_run_rolls_back_terminal_status_events_and_notifications_on_event_failure(
+    copilot_db: str,
+) -> None:
+    case_id = _insert_case(copilot_db)
+    with psycopg.connect(copilot_db) as conn:
+        conn.execute(
+            """
+            CREATE OR REPLACE FUNCTION copilot_test_fail_done_event() RETURNS trigger
+            LANGUAGE plpgsql AS $$
+            BEGIN
+                IF NEW.event_type = 'done' THEN
+                    RAISE EXCEPTION 'injected terminal event failure';
+                END IF;
+                RETURN NEW;
+            END
+            $$
+            """
+        )
+        conn.execute(
+            """
+            CREATE TRIGGER copilot_test_fail_done_event
+            BEFORE INSERT ON copilot_run_events
+            FOR EACH ROW EXECUTE FUNCTION copilot_test_fail_done_event()
+            """
+        )
+
+    async def scenario(pool: Any) -> tuple[Any, list[Any], bool]:
+        run_id = await copilot_runs.create_run(
+            pool,
+            case_id=case_id,
+            engine_mode="workflow",
+            state_json={"node": "before"},
+        )
+        manager = CopilotRunManager(pool=pool, clock=FakeClock())
+        subscription = manager.subscribe(run_id)
+        try:
+            with pytest.raises(psycopg.Error):
+                await manager._finalize_run(
+                    run_id,
+                    result_status="paused_budget",
+                    state={"node": "after", "excerpt_text": "must-not-persist"},
+                    draft={"summary": "nháp", "redacted_text": "must-not-persist"},
+                    cost_usd=Decimal("0.01"),
+                    cost_unknown=False,
+                    step_count=1,
+                    tool_call_count=1,
+                    cancel_event=None,
+                )
+            return (
+                await copilot_runs.get_run(pool, run_id),
+                await copilot_runs.list_events_after(pool, run_id),
+                subscription.queue.empty(),
+            )
+        finally:
+            await subscription.close()
+
+    try:
+        run, events, no_notifications = run_with_pool(copilot_db, scenario)
+        assert run is not None
+        assert run.status == "running"
+        assert run.state_json == {"node": "before"}
+        assert run.draft_json is None
+        assert run.step_count == 0
+        assert run.tool_call_count == 0
+        assert events == []
+        assert no_notifications is True
+    finally:
+        with psycopg.connect(copilot_db) as conn:
+            conn.execute("DROP TRIGGER IF EXISTS copilot_test_fail_done_event ON copilot_run_events")
+            conn.execute("DROP FUNCTION IF EXISTS copilot_test_fail_done_event()")
 
 
 def test_budget_endpoint_warning_and_402_precheck(
