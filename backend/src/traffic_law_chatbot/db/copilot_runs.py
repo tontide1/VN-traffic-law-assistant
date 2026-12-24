@@ -1,0 +1,405 @@
+"""Kho vụ điều tra Copilot: khoá đơn vụ, bước, sự kiện SSE và đối soát sau khởi động lại (ADR-0015).
+
+`copilot_runs` có partial unique index `uq_copilot_runs_single_active` nên tối đa một vụ
+`running` tồn tại ở tầng DB; repository đổi lỗi đó thành `ActiveRunExists` để tầng API trả 409.
+Sự kiện SSE dùng `event_seq` riêng, tăng đơn điệu và độc lập với `step_seq` của bước.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+from decimal import ROUND_CEILING, Decimal, InvalidOperation
+from typing import Any
+
+from psycopg.errors import UniqueViolation
+from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
+from psycopg_pool import AsyncConnectionPool
+
+SINGLE_ACTIVE_INDEX = "uq_copilot_runs_single_active"
+ENGINE_MODES = ("workflow", "agent")
+RUN_STATUSES = (
+    "running",
+    "draft_ready",
+    "unverified",
+    "stopped",
+    "paused_restart",
+    "paused_budget",
+    "error",
+)
+
+_MONEY_QUANTUM = Decimal("0.000001")
+
+_RUN_COLUMNS = (
+    "id, case_id, engine_mode, status, step_count, tool_call_count, cost_usd, cost_unknown, "
+    "last_call_uncertain, state_json, draft_json, cancel_requested_at"
+)
+_STEP_COLUMNS = "id, run_id, step_seq, node_name, tool_name, status, latency_ms, cost_usd, summary_json"
+_EVENT_COLUMNS = "id, run_id, event_seq, event_type, payload_json, created_at"
+
+
+class ActiveRunExists(Exception):
+    """Đã có vụ `running` khác; tầng API đổi thành 409 Conflict."""
+
+
+class RunNotFound(Exception):
+    """Mã vụ điều tra không tồn tại."""
+
+
+@dataclass(frozen=True, slots=True)
+class CopilotRun:
+    id: int
+    case_id: int
+    engine_mode: str
+    status: str
+    step_count: int
+    tool_call_count: int
+    cost_usd: Decimal
+    cost_unknown: bool
+    last_call_uncertain: bool
+    state_json: dict[str, Any] | None
+    draft_json: dict[str, Any] | None
+    cancel_requested_at: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class RunStep:
+    id: int
+    run_id: int
+    step_seq: int
+    node_name: str | None
+    tool_name: str | None
+    status: str
+    latency_ms: int
+    cost_usd: Decimal
+    summary_json: dict[str, Any] | None
+
+
+@dataclass(frozen=True, slots=True)
+class RunEvent:
+    id: int
+    run_id: int
+    event_seq: int
+    event_type: str
+    payload_json: dict[str, Any]
+    created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class RestartReconciliation:
+    paused_run_ids: tuple[int, ...]
+    uncertain_run_ids: tuple[int, ...]
+    settled_reservation_ids: tuple[int, ...]
+
+
+def _money(value: Decimal | float) -> Decimal:
+    try:
+        amount = value if isinstance(value, Decimal) else Decimal(str(value))
+    except (InvalidOperation, ValueError) as exc:
+        raise ValueError(f"chi phí không hợp lệ: {value!r}") from exc
+    if not amount.is_finite():
+        raise ValueError(f"chi phí không hữu hạn: {value!r}")
+    return amount.quantize(_MONEY_QUANTUM, rounding=ROUND_CEILING)
+
+
+def _validate_status(status: str) -> str:
+    if status not in RUN_STATUSES:
+        raise ValueError(f"trạng thái vụ không hợp lệ: {status!r}")
+    return status
+
+
+async def create_run(
+    pool: AsyncConnectionPool,
+    *,
+    case_id: int,
+    engine_mode: str,
+    state_json: dict[str, Any] | None = None,
+) -> int:
+    """Tạo vụ `running`; vi phạm khoá đơn vụ ném `ActiveRunExists` để API trả 409."""
+    if engine_mode not in ENGINE_MODES:
+        raise ValueError(f"nhánh điều tra không hợp lệ: {engine_mode!r}")
+    try:
+        async with pool.connection() as conn, conn.cursor() as cur:
+            await cur.execute(
+                """
+                INSERT INTO copilot_runs (case_id, engine_mode, status, state_json)
+                VALUES (%s, %s, 'running', %s)
+                RETURNING id
+                """,
+                (case_id, engine_mode, Jsonb(state_json or {})),
+            )
+            row = await cur.fetchone()
+    except UniqueViolation as exc:
+        if exc.diag.constraint_name == SINGLE_ACTIVE_INDEX:
+            raise ActiveRunExists("Đã có một vụ điều tra đang chạy") from exc
+        raise
+    if row is None:
+        raise RuntimeError("không nhận được id vụ điều tra")
+    return int(row[0])
+
+
+async def get_run(pool: AsyncConnectionPool, run_id: int) -> CopilotRun | None:
+    async with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        await cur.execute(f"SELECT {_RUN_COLUMNS} FROM copilot_runs WHERE id = %s", (run_id,))
+        row = await cur.fetchone()
+    return CopilotRun(**row) if row else None
+
+
+async def update_run(
+    pool: AsyncConnectionPool,
+    run_id: int,
+    *,
+    status: str | None = None,
+    step_count: int | None = None,
+    tool_call_count: int | None = None,
+    cost_usd: Decimal | float | None = None,
+    cost_unknown: bool | None = None,
+    last_call_uncertain: bool | None = None,
+    state_json: dict[str, Any] | None = None,
+    draft_json: dict[str, Any] | None = None,
+) -> CopilotRun | None:
+    """Cập nhật từng phần vụ điều tra; trả `None` nếu không có vụ.
+
+    Chuyển bất kỳ vụ nào sang `running` cũng đi qua partial unique index nên có thể ném
+    `ActiveRunExists`.
+    """
+    assignments: list[str] = []
+    params: list[Any] = []
+    if status is not None:
+        assignments.append("status = %s")
+        params.append(_validate_status(status))
+    if step_count is not None:
+        if step_count < 0:
+            raise ValueError("step_count không âm")
+        assignments.append("step_count = %s")
+        params.append(int(step_count))
+    if tool_call_count is not None:
+        if tool_call_count < 0:
+            raise ValueError("tool_call_count không âm")
+        assignments.append("tool_call_count = %s")
+        params.append(int(tool_call_count))
+    if cost_usd is not None:
+        cost = _money(cost_usd)
+        if cost < 0:
+            raise ValueError("cost_usd không âm")
+        assignments.append("cost_usd = %s")
+        params.append(cost)
+    if cost_unknown is not None:
+        assignments.append("cost_unknown = %s")
+        params.append(bool(cost_unknown))
+    if last_call_uncertain is not None:
+        assignments.append("last_call_uncertain = %s")
+        params.append(bool(last_call_uncertain))
+    if state_json is not None:
+        assignments.append("state_json = %s")
+        params.append(Jsonb(state_json))
+    if draft_json is not None:
+        assignments.append("draft_json = %s")
+        params.append(Jsonb(draft_json))
+    if not assignments:
+        return await get_run(pool, run_id)
+    assignments.append("updated_at = now()")
+    params.append(run_id)
+    try:
+        async with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+            await cur.execute(
+                f"UPDATE copilot_runs SET {', '.join(assignments)} WHERE id = %s RETURNING {_RUN_COLUMNS}",
+                params,
+            )
+            row = await cur.fetchone()
+    except UniqueViolation as exc:
+        if exc.diag.constraint_name == SINGLE_ACTIVE_INDEX:
+            raise ActiveRunExists("Đã có một vụ điều tra đang chạy") from exc
+        raise
+    return CopilotRun(**row) if row else None
+
+
+async def request_cancel(pool: AsyncConnectionPool, run_id: int) -> CopilotRun | None:
+    """Ghi `cancel_requested_at` lần đầu; gọi lặp giữ nguyên thời điểm dừng ban đầu."""
+    async with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        await cur.execute(
+            f"""
+            UPDATE copilot_runs
+            SET cancel_requested_at = COALESCE(cancel_requested_at, now()), updated_at = now()
+            WHERE id = %s
+            RETURNING {_RUN_COLUMNS}
+            """,
+            (run_id,),
+        )
+        row = await cur.fetchone()
+    return CopilotRun(**row) if row else None
+
+
+async def record_step(
+    pool: AsyncConnectionPool,
+    run_id: int,
+    *,
+    step_seq: int,
+    node_name: str,
+    tool_name: str | None = None,
+    status: str,
+    latency_ms: int = 0,
+    cost_usd: Decimal | float = Decimal(0),
+    summary_json: dict[str, Any] | None = None,
+) -> int:
+    """Ghi một bước của vụ; `(run_id, step_seq)` do DB chặn trùng."""
+    if step_seq < 0:
+        raise ValueError("step_seq không âm")
+    if latency_ms < 0:
+        raise ValueError("latency_ms không âm")
+    cost = _money(cost_usd)
+    if cost < 0:
+        raise ValueError("cost_usd không âm")
+    async with pool.connection() as conn, conn.cursor() as cur:
+        await cur.execute(
+            """
+            INSERT INTO copilot_run_steps (
+                run_id, step_seq, node_name, tool_name, status, latency_ms, cost_usd, summary_json
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            RETURNING id
+            """,
+            (run_id, step_seq, node_name, tool_name, status, int(latency_ms), cost, Jsonb(summary_json or {})),
+        )
+        row = await cur.fetchone()
+    if row is None:
+        raise RuntimeError("không nhận được id bước điều tra")
+    return int(row[0])
+
+
+async def list_steps(pool: AsyncConnectionPool, run_id: int) -> list[RunStep]:
+    async with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        await cur.execute(
+            f"SELECT {_STEP_COLUMNS} FROM copilot_run_steps WHERE run_id = %s ORDER BY step_seq, id",
+            (run_id,),
+        )
+        rows = await cur.fetchall()
+    return [RunStep(**row) for row in rows]
+
+
+async def append_event(
+    pool: AsyncConnectionPool,
+    run_id: int,
+    event_type: str,
+    payload_json: dict[str, Any] | None = None,
+) -> RunEvent:
+    """Ghi sự kiện với `event_seq = max + 1` dưới khoá dòng vụ để thứ tự luôn đơn điệu."""
+    async with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        await cur.execute("SELECT id FROM copilot_runs WHERE id = %s FOR UPDATE", (run_id,))
+        if await cur.fetchone() is None:
+            raise RunNotFound(f"không có vụ điều tra #{run_id}")
+        await cur.execute(
+            f"""
+            INSERT INTO copilot_run_events (run_id, event_seq, event_type, payload_json)
+            SELECT %s, COALESCE(MAX(event_seq), 0) + 1, %s, %s
+            FROM copilot_run_events
+            WHERE run_id = %s
+            RETURNING {_EVENT_COLUMNS}
+            """,
+            (run_id, event_type, Jsonb(payload_json or {}), run_id),
+        )
+        row = await cur.fetchone()
+    if row is None:
+        raise RuntimeError("không nhận được sự kiện điều tra")
+    return RunEvent(**row)
+
+
+async def list_events_after(
+    pool: AsyncConnectionPool,
+    run_id: int,
+    *,
+    after_seq: int = 0,
+) -> list[RunEvent]:
+    """Replay các sự kiện có `event_seq > after_seq` theo đúng thứ tự phát."""
+    if after_seq < 0:
+        raise ValueError("after_seq không âm")
+    async with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        await cur.execute(
+            f"""
+            SELECT {_EVENT_COLUMNS}
+            FROM copilot_run_events
+            WHERE run_id = %s AND event_seq > %s
+            ORDER BY event_seq
+            """,
+            (run_id, after_seq),
+        )
+        rows = await cur.fetchall()
+    return [RunEvent(**row) for row in rows]
+
+
+async def reconcile_restart(pool: AsyncConnectionPool) -> RestartReconciliation:
+    """Đối soát lúc khởi động: không tự gọi ngoài, chỉ chuyển trạng thái và quyết toán bảo thủ.
+
+    - Mọi vụ còn `running` chuyển `paused_restart`; `last_call_uncertain=True` nếu vụ đó có
+      khoản đặt giữ đã `dispatched` (hoặc đã đánh dấu `uncertain_crash`) chưa quyết toán.
+    - Mọi khoản đặt giữ chưa quyết toán (kể cả của Companion) được thu đủ 100% `amount_usd`
+      vào đúng `month` đã ghim khi đặt giữ.
+    """
+    async with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        await cur.execute("SELECT id FROM copilot_runs WHERE status = 'running' ORDER BY id FOR UPDATE")
+        running_ids = [int(row["id"]) for row in await cur.fetchall()]
+        uncertain_ids: list[int] = []
+        for run_id in running_ids:
+            await cur.execute(
+                """
+                SELECT EXISTS (
+                    SELECT 1 FROM copilot_budget_reservations
+                    WHERE run_id = %s AND actual_usd IS NULL
+                      AND call_state IN ('dispatched', 'uncertain_crash')
+                ) AS uncertain
+                """,
+                (run_id,),
+            )
+            row = await cur.fetchone()
+            if row is not None and row["uncertain"]:
+                uncertain_ids.append(run_id)
+        if running_ids:
+            await cur.execute(
+                "UPDATE copilot_runs SET status = 'paused_restart', updated_at = now() WHERE id = ANY(%s)",
+                (running_ids,),
+            )
+        if uncertain_ids:
+            await cur.execute(
+                "UPDATE copilot_runs SET last_call_uncertain = true, updated_at = now() WHERE id = ANY(%s)",
+                (uncertain_ids,),
+            )
+        await cur.execute(
+            """
+            SELECT id, month, amount_usd
+            FROM copilot_budget_reservations
+            WHERE actual_usd IS NULL
+            ORDER BY id
+            FOR UPDATE
+            """,
+        )
+        open_reservations = await cur.fetchall()
+        per_month: dict[str, Decimal] = {}
+        settled_ids: list[int] = []
+        for reservation in open_reservations:
+            month = reservation["month"]
+            per_month[month] = per_month.get(month, Decimal(0)) + reservation["amount_usd"]
+            settled_ids.append(int(reservation["id"]))
+        if settled_ids:
+            await cur.execute(
+                """
+                UPDATE copilot_budget_reservations
+                SET call_state = 'uncertain_crash', actual_usd = amount_usd, settled_at = now()
+                WHERE id = ANY(%s)
+                """,
+                (settled_ids,),
+            )
+            for month, total in per_month.items():
+                await cur.execute(
+                    """
+                    UPDATE copilot_budget_months
+                    SET reserved_usd = reserved_usd - %s, spent_usd = spent_usd + %s, updated_at = now()
+                    WHERE month = %s
+                    """,
+                    (total, total, month),
+                )
+    return RestartReconciliation(
+        paused_run_ids=tuple(running_ids),
+        uncertain_run_ids=tuple(uncertain_ids),
+        settled_reservation_ids=tuple(settled_ids),
+    )
