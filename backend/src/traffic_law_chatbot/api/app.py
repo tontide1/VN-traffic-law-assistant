@@ -17,6 +17,7 @@ from starlette.routing import Route
 
 from traffic_law_chatbot import __version__
 from traffic_law_chatbot.api.admin_accounts import router as admin_accounts_router
+from traffic_law_chatbot.api.admin_copilot import router as admin_copilot_router
 from traffic_law_chatbot.api.admin_reads import router as admin_reads_router
 from traffic_law_chatbot.api.admin_session import router as admin_session_router
 from traffic_law_chatbot.api.admin_settings import router as admin_settings_router
@@ -360,6 +361,7 @@ def create_app(
     app.include_router(admin_reads_router)
     app.include_router(admin_settings_router)
     app.include_router(admin_stats_router)
+    app.include_router(admin_copilot_router)
 
     @app.get("/healthz", tags=["health"], responses={503: {"description": "database_khong_kha_dung"}})
     async def healthz(request: Request) -> JSONResponse:
