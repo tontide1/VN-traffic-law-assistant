@@ -29,6 +29,16 @@ Effect = Literal["unchanged", "amended", "repealed", "replaced", "suspended"]
 Verdict = Literal["verified_no_change", "verified_changed", "triage_only", "unverified"]
 FactOrigin = Literal["extractor", "admin"]
 ApprovalMode = Literal["manual", "ai_assisted"]
+EngineMode = Literal["workflow", "agent"]
+RunStatus = Literal[
+    "running",
+    "draft_ready",
+    "unverified",
+    "stopped",
+    "paused_restart",
+    "paused_budget",
+    "error",
+]
 CaseStatus = Literal["open", "unverified", "ready_for_review", "approved", "closed"]
 FeedbackKind = Literal["rating", "citation"]
 ChangedEffect = Literal["amended", "repealed", "replaced", "suspended"]
@@ -281,6 +291,26 @@ class FeedbackResolutionOut(BaseModel):
     linked_case_id: int | None = None
 
 
+class LatestRunOut(BaseModel):
+    """Vụ điều tra mới nhất ở dạng công khai an toàn cho UI sau khi tải lại.
+
+    Không chứa `state_json`, raw state, prompt hay văn bản nguồn riêng tư; `draft`
+    đã được lọc whitelist theo đúng lược đồ `DraftOutput`.
+    """
+
+    id: int
+    case_id: int
+    engine_mode: EngineMode
+    status: RunStatus
+    step_count: int = 0
+    tool_call_count: int = 0
+    cost_usd: float = 0.0
+    cost_unknown: bool = False
+    last_call_uncertain: bool = False
+    cancel_requested_at: datetime | None = None
+    draft: DraftOutput | None = None
+
+
 class CaseDetailOut(BaseModel):
     case: CaseOut
     feedback: FeedbackRefOut | None = None
@@ -288,6 +318,7 @@ class CaseDetailOut(BaseModel):
     excerpts: list[ExcerptOut] = Field(default_factory=list)
     approvals: list[ApprovalOut] = Field(default_factory=list)
     feedback_resolution: FeedbackResolutionOut | None = None
+    latest_run: LatestRunOut | None = None
 
 
 class EvidenceFactRequest(EvidenceFactInput):

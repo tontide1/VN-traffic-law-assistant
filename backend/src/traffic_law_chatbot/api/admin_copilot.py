@@ -6,7 +6,8 @@ Mọi `GET` dùng `require_admin`; mọi `POST` dùng `require_admin_write` (Ori
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from collections.abc import Mapping
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -36,9 +37,11 @@ from traffic_law_chatbot.copilot.types import (
     FeedbackKind,
     FeedbackRefOut,
     FeedbackResolutionOut,
+    LatestRunOut,
     ScheduleSyncOut,
 )
 from traffic_law_chatbot.db.accounts import Account
+from traffic_law_chatbot.db.copilot_case_reads import LatestRunRecord, get_latest_run_for_case
 from traffic_law_chatbot.db.copilot_cases import (
     CaseRecord,
     add_approved_excerpt,
@@ -80,6 +83,97 @@ VALID_SOURCE_KINDS = frozenset({"schedule", "feedback"})
 VALID_STATUSES = frozenset({"open", "unverified", "ready_for_review", "approved", "closed"})
 DEFAULT_LIMIT = 50
 MAX_LIMIT = 200
+_VALID_RUN_VERDICTS = frozenset({"verified_no_change", "verified_changed", "triage_only", "unverified"})
+_SAFE_RUN_DRAFT_KEYS = frozenset(
+    {
+        "verdict",
+        "check_as_of_date",
+        "claims",
+        "missing_items",
+        "proposed_action",
+        "summary",
+        "policy_violations",
+    }
+)
+
+
+def _safe_optional_date(value: object) -> date | None:
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    if isinstance(value, str):
+        try:
+            return date.fromisoformat(value.strip())
+        except ValueError:
+            return None
+    return None
+
+
+def _safe_text(value: object) -> str:
+    return value if isinstance(value, str) else ""
+
+
+def _safe_str_list(value: object) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    return [item for item in value if isinstance(item, str) and item.strip()]
+
+
+def _safe_run_draft(raw: object) -> DraftOutput | None:
+    """Chỉ giữ whitelist trường DraftOutput công khai; bỏ prompt/raw/private fields."""
+    if not isinstance(raw, Mapping) or not any(key in raw for key in _SAFE_RUN_DRAFT_KEYS):
+        return None
+    verdict_raw = raw.get("verdict")
+    verdict: Any = (
+        verdict_raw
+        if isinstance(verdict_raw, str) and verdict_raw in _VALID_RUN_VERDICTS
+        else "unverified"
+    )
+    claims: list[dict[str, Any]] = []
+    raw_claims = raw.get("claims")
+    if isinstance(raw_claims, list):
+        for item in raw_claims:
+            if not isinstance(item, Mapping):
+                continue
+            raw_ids = item.get("evidence_ids")
+            evidence_ids = (
+                [eid for eid in raw_ids if isinstance(eid, int) and not isinstance(eid, bool)]
+                if isinstance(raw_ids, list)
+                else []
+            )
+            claims.append(
+                {
+                    "statement": _safe_text(item.get("statement")),
+                    "evidence_ids": evidence_ids,
+                    "locator": _safe_text(item.get("locator")),
+                }
+            )
+    return DraftOutput(
+        verdict=verdict,
+        check_as_of_date=_safe_optional_date(raw.get("check_as_of_date")),
+        claims=claims,
+        missing_items=_safe_str_list(raw.get("missing_items")),
+        proposed_action=_safe_text(raw.get("proposed_action")),
+        summary=_safe_text(raw.get("summary")),
+        policy_violations=_safe_str_list(raw.get("policy_violations")),
+    )
+
+
+def _latest_run_out(record: LatestRunRecord) -> LatestRunOut:
+    return LatestRunOut(
+        id=record.id,
+        case_id=record.case_id,
+        engine_mode=record.engine_mode,
+        status=record.status,
+        step_count=record.step_count,
+        tool_call_count=record.tool_call_count,
+        cost_usd=float(record.cost_usd or 0),
+        cost_unknown=record.cost_unknown,
+        last_call_uncertain=record.last_call_uncertain,
+        cancel_requested_at=record.cancel_requested_at,
+        draft=_safe_run_draft(record.draft_json),
+    )
 
 
 def _now_aware(value: datetime | None, *, clock_now: datetime, naive_tz: Any = HCM) -> datetime:
@@ -371,6 +465,7 @@ async def get_case_detail(
             pool, feedback_kind=record.feedback_kind, feedback_id=record.feedback_id
         )
     approval_outs = [await _approval_out(pool, approval) for approval in approvals]
+    latest_run = await get_latest_run_for_case(pool, case_id=case_id)
     return CaseDetailOut(
         case=_case_out(record),
         feedback=feedback,
@@ -378,6 +473,7 @@ async def get_case_detail(
         excerpts=[_excerpt_out(excerpt) for excerpt in excerpts],
         approvals=approval_outs,
         feedback_resolution=_resolution_out(resolution) if resolution is not None else None,
+        latest_run=_latest_run_out(latest_run) if latest_run is not None else None,
     )
 
 

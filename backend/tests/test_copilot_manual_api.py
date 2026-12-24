@@ -110,6 +110,48 @@ def _insert_trace(database_url: str, *, question: str = "câu hỏi thô?") -> i
     return int(row[0])
 
 
+def _insert_run(
+    database_url: str,
+    case_id: int,
+    *,
+    engine_mode: str = "agent",
+    status: str = "paused_restart",
+    step_count: int = 3,
+    tool_call_count: int = 1,
+    cost_usd: str = "0.125000",
+    cost_unknown: bool = True,
+    last_call_uncertain: bool = True,
+    state_json: dict[str, Any] | None = None,
+    draft_json: dict[str, Any] | None = None,
+    cancel_requested_at: datetime | None = None,
+) -> int:
+    with psycopg.connect(database_url) as conn:
+        row = conn.execute(
+            """
+            INSERT INTO copilot_runs (
+                case_id, engine_mode, status, step_count, tool_call_count, cost_usd,
+                cost_unknown, last_call_uncertain, state_json, draft_json, cancel_requested_at
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            RETURNING id
+            """,
+            (
+                case_id,
+                engine_mode,
+                status,
+                step_count,
+                tool_call_count,
+                Decimal(cost_usd),
+                cost_unknown,
+                last_call_uncertain,
+                Jsonb(state_json or {}),
+                Jsonb(draft_json) if draft_json is not None else None,
+                cancel_requested_at,
+            ),
+        ).fetchone()
+    return int(row[0])
+
+
 def _insert_rating(database_url: str, trace_id: int, *, feedback_id: int | None = None, rating: int = -1) -> int:
     with psycopg.connect(database_url) as conn:
         if feedback_id is None:
@@ -331,6 +373,7 @@ def test_from_feedback_opens_distinct_rating_and_citation_with_same_id(
     assert payload["feedback"]["rating"] == -1
     assert payload["feedback"]["address"] is None
     assert payload["feedback"]["trace_status"] == "answer"
+    assert payload["latest_run"] is None
     detail_citation = client.get(f"/api/admin/copilot/cases/{citation_case['id']}").json()
     assert detail_citation["feedback"]["kind"] == "citation"
     assert detail_citation["feedback"]["trace_id"] == trace_b
@@ -852,6 +895,144 @@ def test_manual_approve_correction_close_feedback_and_close_case_are_independent
     assert after_close.status_code == 409
     assert "đã đóng" in after_close.json()["detail"]
 
+
+
+def test_case_detail_includes_latest_run_safe_fields_without_raw_state_or_private_text(
+    client: TestClient, test_database_url: str
+) -> None:
+    _make_admin(client, test_database_url)
+    case_id, _trace, _feedback = _open_case_from_citation(client, test_database_url)
+    assert client.get(f"/api/admin/copilot/cases/{case_id}").json()["latest_run"] is None
+
+    older_id = _insert_run(
+        test_database_url,
+        case_id,
+        status="stopped",
+        step_count=1,
+        draft_json={"verdict": "unverified", "summary": "bản cũ", "prompt": "SECRET_OLD_PROMPT"},
+    )
+    assert older_id > 0
+    cancel_at = datetime(2026, 12, 5, 9, 30, tzinfo=UTC)
+    latest_id = _insert_run(
+        test_database_url,
+        case_id,
+        engine_mode="agent",
+        status="paused_restart",
+        step_count=4,
+        tool_call_count=2,
+        cost_usd="0.125000",
+        cost_unknown=True,
+        last_call_uncertain=True,
+        cancel_requested_at=cancel_at,
+        state_json={
+            "excerpt_ids": [9],
+            "prompt": "SECRET_STATE_PROMPT",
+            "excerpt_text": "SECRET_STATE_PRIVATE",
+            "messages": [{"role": "user", "content": "SECRET_CHAT"}],
+        },
+        draft_json={
+            "verdict": "verified_changed",
+            "check_as_of_date": "2026-12-06",
+            "summary": "Bản nháp cần duyệt",
+            "proposed_action": "Bổ sung Công báo",
+            "claims": [
+                {
+                    "statement": "Điều 6 đã sửa đổi",
+                    "evidence_ids": [1, 2],
+                    "locator": "trang 3",
+                    "prompt": "SECRET_CLAIM_PROMPT",
+                    "raw_excerpt": "SECRET_CLAIM_PRIVATE",
+                },
+                {
+                    "statement": "bad ids ignored",
+                    "evidence_ids": [True, "3", 4],
+                    "locator": None,
+                    "extra": "SECRET_CLAIM_EXTRA",
+                },
+            ],
+            "missing_items": ["Thiếu lịch sử", "", 123],
+            "policy_violations": ["missing_effectivity_history", 1, " "],
+            "prompt": "SECRET_DRAFT_PROMPT",
+            "raw_state": "SECRET_RAW_STATE",
+            "private_text": "SECRET_PRIVATE_TEXT",
+            "approved": True,
+        },
+    )
+    assert latest_id > older_id
+
+    response = client.get(f"/api/admin/copilot/cases/{case_id}")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    run = body["latest_run"]
+    assert run["id"] == latest_id
+    assert run["case_id"] == case_id
+    assert run["engine_mode"] == "agent"
+    assert run["status"] == "paused_restart"
+    assert run["step_count"] == 4
+    assert run["tool_call_count"] == 2
+    assert run["cost_usd"] == 0.125
+    assert run["cost_unknown"] is True
+    assert run["last_call_uncertain"] is True
+    assert datetime.fromisoformat(run["cancel_requested_at"].replace("Z", "+00:00")) == cancel_at
+    assert set(run) == {
+        "id",
+        "case_id",
+        "engine_mode",
+        "status",
+        "step_count",
+        "tool_call_count",
+        "cost_usd",
+        "cost_unknown",
+        "last_call_uncertain",
+        "cancel_requested_at",
+        "draft",
+    }
+    assert run["draft"] == {
+        "verdict": "verified_changed",
+        "check_as_of_date": "2026-12-06",
+        "claims": [
+            {"statement": "Điều 6 đã sửa đổi", "evidence_ids": [1, 2], "locator": "trang 3"},
+            {"statement": "bad ids ignored", "evidence_ids": [4], "locator": ""},
+        ],
+        "missing_items": ["Thiếu lịch sử"],
+        "proposed_action": "Bổ sung Công báo",
+        "summary": "Bản nháp cần duyệt",
+        "policy_violations": ["missing_effectivity_history"],
+    }
+    serialized = json.dumps(body, ensure_ascii=False)
+    for forbidden in (
+        "state_json",
+        "SECRET_STATE_PROMPT",
+        "SECRET_STATE_PRIVATE",
+        "SECRET_CHAT",
+        "SECRET_CLAIM_PROMPT",
+        "SECRET_CLAIM_PRIVATE",
+        "SECRET_DRAFT_PROMPT",
+        "SECRET_RAW_STATE",
+        "SECRET_PRIVATE_TEXT",
+        "SECRET_OLD_PROMPT",
+    ):
+        assert forbidden not in serialized
+
+    other_case, _trace2, _feedback2 = _open_case_from_citation(client, test_database_url)
+    other_run_id = _insert_run(
+        test_database_url,
+        other_case,
+        engine_mode="workflow",
+        status="running",
+        step_count=0,
+        cost_usd="0.010000",
+        cost_unknown=False,
+        last_call_uncertain=False,
+        state_json={"prompt": "SECRET_OTHER_STATE"},
+        draft_json={"verdict": "unverified", "summary": "hồ sơ khác"},
+    )
+    other = client.get(f"/api/admin/copilot/cases/{other_case}").json()["latest_run"]
+    assert other["id"] == other_run_id
+    assert other["status"] == "running"
+    assert other["engine_mode"] == "workflow"
+    assert other["draft"]["summary"] == "hồ sơ khác"
+    assert client.get(f"/api/admin/copilot/cases/{case_id}").json()["latest_run"]["id"] == latest_id
 
 def test_schedule_sync_is_idempotent_catches_up_and_export_csv_matches_db(
     client: TestClient, test_database_url: str, fake_clock: FakeClock
