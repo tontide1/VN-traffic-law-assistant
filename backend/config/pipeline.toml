@@ -52,3 +52,20 @@ default_rerank = false
 call_deadline_seconds = 15.0
 slot_timeout_seconds = 0.5
 db_timeout_seconds = 2.0
+
+[copilot]
+max_payload_utf8_bytes = 32768
+template_overhead_tokens = 1024
+max_tokens_agent = 2000
+max_tokens_workflow = 2500
+max_tokens_companion = 800
+max_steps = 8
+max_tool_calls_per_turn = 3
+max_total_tool_calls_per_run = 12
+run_deadline_seconds = 120.0
+provider_max_price_prompt = 0.08
+provider_max_price_completion = 0.40
+allow_fallbacks = true
+acceptance_report_path = ""
+approved_case_set_id = ""
+approved_config_id = ""

@@ -8,21 +8,25 @@ gọi alpha Decisions API (`typesafe/jev-1.14`) cho Cổng vào và Rerank. Modu
 from __future__ import annotations
 
 import json
+import math
 import time
 from collections.abc import Sequence
 from typing import Any
 
 import httpx
 
-from traffic_law_chatbot.config import PipelineConfig, Settings
+from traffic_law_chatbot.config import PipelineConfig, ReasoningEffort, Settings
 from traffic_law_chatbot.providers.ports import (
     GateIntent,
     GateResult,
     LLMClient,
     LLMResult,
     Message,
+    ProviderRouting,
     RerankCandidate,
     RerankResult,
+    ToolCall,
+    ToolLLMResult,
     Usage,
 )
 
@@ -75,6 +79,95 @@ def _usage_from_decisions(payload: dict[str, Any]) -> tuple[Usage, float, bool]:
         float(cost) if cost is not None else 0.0,
         cost is None,
     )
+
+
+def _provider_payload(provider: ProviderRouting | None) -> dict[str, Any]:
+    if provider is None or provider.max_price is None:
+        raise ProviderError("thieu_provider_max_price")
+    prompt = provider.max_price.prompt
+    completion = provider.max_price.completion
+    if not (
+        isinstance(prompt, (int, float))
+        and isinstance(completion, (int, float))
+        and math.isfinite(prompt)
+        and math.isfinite(completion)
+        and prompt > 0
+        and completion > 0
+    ):
+        raise ProviderError("thieu_provider_max_price")
+    if not isinstance(provider.allow_fallbacks, bool):
+        raise ProviderError("thieu_provider_max_price")
+    return {
+        "sort": provider.sort,
+        "max_price": {"prompt": prompt, "completion": completion},
+        "allow_fallbacks": provider.allow_fallbacks,
+    }
+
+
+def _strip_strict(value: Any) -> Any:
+    """Không gửi `strict: true` lên provider; app tự validate tham số tool bằng Pydantic."""
+    if isinstance(value, dict):
+        return {key: _strip_strict(item) for key, item in value.items() if key != "strict"}
+    if isinstance(value, (list, tuple)):
+        return [_strip_strict(item) for item in value]
+    return value
+
+
+def _tool_message(message: Message) -> dict[str, Any]:
+    payload: dict[str, Any] = {"role": message.role, "content": message.content}
+    if message.tool_call_id is not None:
+        payload["tool_call_id"] = message.tool_call_id
+    if message.name is not None:
+        payload["name"] = message.name
+    if message.tool_calls:
+        payload["tool_calls"] = [
+            {
+                "id": call.id,
+                "type": "function",
+                "function": {"name": call.name, "arguments": json.dumps(call.arguments, ensure_ascii=False)},
+            }
+            for call in message.tool_calls
+        ]
+    return payload
+
+
+def _parse_tool_calls(message: dict[str, Any]) -> tuple[ToolCall, ...]:
+    raw_calls = message.get("tool_calls") or []
+    if not isinstance(raw_calls, list):
+        raise ProviderError("loi_sinh")
+    calls: list[ToolCall] = []
+    for index, raw in enumerate(raw_calls):
+        if not isinstance(raw, dict):
+            raise ProviderError("loi_sinh")
+        function = raw.get("function")
+        if not isinstance(function, dict):
+            raise ProviderError("loi_sinh")
+        name = function.get("name")
+        if not isinstance(name, str) or not name:
+            raise ProviderError("loi_sinh")
+        raw_args = function.get("arguments")
+        if isinstance(raw_args, dict):
+            arguments = raw_args
+            raw_text = json.dumps(raw_args, ensure_ascii=False)
+        elif isinstance(raw_args, str):
+            raw_text = raw_args
+            try:
+                parsed = json.loads(raw_args) if raw_args.strip() else {}
+            except ValueError:
+                parsed = {}
+            arguments = parsed if isinstance(parsed, dict) else {}
+        else:
+            arguments = {}
+            raw_text = ""
+        calls.append(
+            ToolCall(
+                id=str(raw.get("id") or f"call_{index}"),
+                name=name,
+                arguments=arguments,
+                raw_arguments=raw_text,
+            )
+        )
+    return tuple(calls)
 
 
 def _parse_json_object(text: str) -> dict[str, Any] | None:
@@ -149,6 +242,79 @@ class OpenRouterLLMClient:
         usage, cost, cost_unknown = _usage_from_chat(data)
         return LLMResult(
             text=content or "",
+            usage=usage,
+            cost_usd=cost,
+            latency_ms=int((time.monotonic() - started) * 1000),
+            finish_reason=finish_reason,
+            cost_unknown=cost_unknown,
+        )
+
+    async def complete_with_tools(
+        self,
+        messages: Sequence[Message],
+        *,
+        tools: Sequence[dict[str, Any]] | None = None,
+        tool_choice: str | dict[str, Any] | None = "auto",
+        model: str | None = None,
+        reasoning_effort: ReasoningEffort = "low",
+        max_tokens: int = 2000,
+        provider: ProviderRouting | None = None,
+        response_schema: dict[str, object] | None = None,
+        timeout_seconds: float | None = None,
+    ) -> ToolLLMResult:
+        """Chat Completions cho Copilot: native tool calling + `provider.max_price`."""
+        if max_tokens <= 0:
+            raise ProviderError("max_tokens_khong_hop_le")
+        routing = _provider_payload(provider)
+        payload: dict[str, Any] = {
+            "model": model or self._settings.copilot_model,
+            "messages": [_tool_message(message) for message in messages],
+            "temperature": 0,
+            "max_tokens": max_tokens,
+            "reasoning": {"enabled": False} if reasoning_effort == "none" else {"effort": reasoning_effort},
+            "provider": routing,
+        }
+        if tools is not None:
+            payload["tools"] = _strip_strict(list(tools))
+            if tool_choice is not None:
+                payload["tool_choice"] = tool_choice
+        if response_schema is not None:
+            payload["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": "response", "schema": response_schema},
+            }
+
+        started = time.monotonic()
+        try:
+            response = await self._http.post(
+                f"{self._base}/v1/chat/completions",
+                json=payload,
+                headers=self._headers(),
+                timeout=timeout_seconds,
+            )
+            response.raise_for_status()
+            data = response.json()
+        except (httpx.HTTPError, ValueError) as exc:
+            raise ProviderError("loi_sinh") from exc
+
+        try:
+            choice = data["choices"][0]
+            message = choice["message"]
+        except (KeyError, IndexError, TypeError) as exc:
+            raise ProviderError("loi_sinh") from exc
+        if not isinstance(message, dict):
+            raise ProviderError("loi_sinh")
+
+        content = message.get("content")
+        text = content if isinstance(content, str) else ""
+        tool_calls = _parse_tool_calls(message)
+        finish_reason = choice.get("finish_reason")
+        if not text and not tool_calls and finish_reason == "length":
+            raise ProviderError("loi_sinh")
+        usage, cost, cost_unknown = _usage_from_chat(data)
+        return ToolLLMResult(
+            text=text,
+            tool_calls=tool_calls,
             usage=usage,
             cost_usd=cost,
             latency_ms=int((time.monotonic() - started) * 1000),

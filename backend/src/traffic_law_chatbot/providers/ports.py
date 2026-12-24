@@ -8,18 +8,31 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Literal, Protocol, runtime_checkable
+from typing import Any, Literal, Protocol, runtime_checkable
 
 from traffic_law_chatbot.config import ReasoningEffort
 
-MessageRole = Literal["system", "user", "assistant"]
+MessageRole = Literal["system", "user", "assistant", "tool"]
 GateIntent = Literal["xa_giao", "phap_luat", "ngoai_chu_de", "injection"]
+
+
+@dataclass(frozen=True, slots=True)
+class ToolCall:
+    """Lời gọi công cụ do model trả về (native tool calling)."""
+
+    id: str
+    name: str
+    arguments: dict[str, Any] = field(default_factory=dict)
+    raw_arguments: str = ""
 
 
 @dataclass(frozen=True, slots=True)
 class Message:
     role: MessageRole
     content: str
+    tool_call_id: str | None = None
+    name: str | None = None
+    tool_calls: tuple[ToolCall, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,6 +51,36 @@ class LLMResult:
     latency_ms: int = 0
     finish_reason: str | None = None
     cost_unknown: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class ToolLLMResult:
+    """Kết quả một lượt Chat Completions có native tool calling."""
+
+    text: str = ""
+    tool_calls: tuple[ToolCall, ...] = ()
+    usage: Usage = field(default_factory=Usage)
+    cost_usd: float = 0.0
+    latency_ms: int = 0
+    finish_reason: str | None = None
+    cost_unknown: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class ProviderMaxPrice:
+    """Trần đơn giá OpenRouter (USD / 1 triệu token) đã xác minh."""
+
+    prompt: float
+    completion: float
+
+
+@dataclass(frozen=True, slots=True)
+class ProviderRouting:
+    """Cấu hình `provider` gửi OpenRouter; thiếu `max_price` sẽ bị guard từ chối."""
+
+    max_price: ProviderMaxPrice | None
+    allow_fallbacks: bool
+    sort: Literal["price"] = "price"
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,6 +130,25 @@ class DecisionClient(Protocol):
         timeout_seconds: float | None = None,
     ) -> RerankResult:
         """Điểm liên quan trong [0, 1], cùng thứ tự với `candidates`."""
+        ...
+
+
+@runtime_checkable
+class ToolLLMClient(Protocol):
+    async def complete_with_tools(
+        self,
+        messages: Sequence[Message],
+        *,
+        tools: Sequence[dict[str, Any]] | None = None,
+        tool_choice: str | dict[str, Any] | None = "auto",
+        model: str | None = None,
+        reasoning_effort: ReasoningEffort = "low",
+        max_tokens: int = 2000,
+        provider: ProviderRouting | None = None,
+        response_schema: dict[str, object] | None = None,
+        timeout_seconds: float | None = None,
+    ) -> ToolLLMResult:
+        """Gọi Chat Completions có native tool calling và `provider.max_price`."""
         ...
 
 
