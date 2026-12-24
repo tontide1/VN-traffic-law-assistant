@@ -1,0 +1,254 @@
+"""Test vận hành Ticket 12: CLI GC (khóa/nhật ký) và backup/restore mã hóa trong sandbox."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import time
+from pathlib import Path
+
+import psycopg
+import pytest
+
+from tests.support import FakeClock, drop_database, recreate_database, resolve_test_database, with_dbname
+from traffic_law_chatbot import copilot_gc
+from traffic_law_chatbot.config import Settings
+
+BACKUP_SCRIPT = Path(__file__).resolve().parents[2] / "deploy" / "backup-copilot-hdd.sh"
+
+
+def _run_script(args: list[str], env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    merged = dict(os.environ)
+    merged.update(env)
+    return subprocess.run(
+        ["bash", str(BACKUP_SCRIPT), *args],
+        env=merged,
+        capture_output=True,
+        text=True,
+        timeout=90,
+        check=False,
+    )
+
+
+def test_gc_skips_when_ops_lock_busy(tmp_path: Path) -> None:
+    lock_path = tmp_path / "state" / "copilot-ops.lock"
+    log_path = tmp_path / "state" / "gc-runs.jsonl"
+    called = False
+
+    def runner(*_args, **_kwargs):
+        nonlocal called
+        called = True
+        raise AssertionError("không được gọi runner khi khóa bận")
+
+    with copilot_gc.ops_lock(lock_path):
+        summary = asyncio.run(
+            copilot_gc.run_daily_gc(
+                runner=runner,
+                log_path=log_path,
+                lock_path=lock_path,
+            )
+        )
+
+    assert called is False
+    assert summary["status"] == "skipped_lock"
+    assert summary["skipped"] == {"lock_busy": 1}
+    assert summary["rerun"] == copilot_gc.RERUN_COMMAND
+    assert copilot_gc.summary_exit_code(summary) == copilot_gc.EXIT_SKIPPED_LOCK
+    lines = log_path.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 1
+    logged = json.loads(lines[0])
+    assert logged["status"] == "skipped_lock"
+    assert log_path.stat().st_mode & 0o777 == 0o600
+
+
+def test_gc_runs_runner_and_logs_counts(
+    tmp_path: Path, test_database_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    evidence_dir = tmp_path / "evidence"
+    evidence_dir.mkdir()
+    log_path = tmp_path / "state" / "gc-runs.jsonl"
+    lock_path = tmp_path / "state" / "copilot-ops.lock"
+    monkeypatch.setenv("COPILOT_EVIDENCE_DIR", str(evidence_dir))
+    clock = FakeClock()
+    captured: dict[str, object] = {}
+
+    async def runner(pool, *, now, evidence_dir: Path):
+        captured["now"] = now
+        captured["evidence_dir"] = evidence_dir
+        return {
+            "deleted": {"cases": 2, "steps": 5, "files": 3},
+            "skipped": {"locked_files": 1},
+            "scanned": {"expired_cases": 2},
+            "errors": [],
+        }
+
+    summary = asyncio.run(
+        copilot_gc.run_daily_gc(
+            runner=runner,
+            log_path=log_path,
+            lock_path=lock_path,
+            clock=clock,
+            settings=Settings(database_url=test_database_url),
+        )
+    )
+
+    assert summary["status"] == "ok"
+    assert summary["deleted"] == {"cases": 2, "steps": 5, "files": 3}
+    assert summary["skipped"] == {"locked_files": 1}
+    assert summary["scanned"] == {"expired_cases": 2}
+    assert summary["errors"] == []
+    assert copilot_gc.summary_exit_code(summary) == copilot_gc.EXIT_OK
+    assert captured == {"now": clock.now(), "evidence_dir": evidence_dir}
+    logged = json.loads(log_path.read_text(encoding="utf-8").splitlines()[0])
+    assert logged["deleted"] == summary["deleted"]
+    assert logged["scanned"] == summary["scanned"]
+    assert logged["status"] == "ok"
+
+
+def test_gc_reports_runner_error_without_leaking_dsn(
+    tmp_path: Path, test_database_url: str
+) -> None:
+    log_path = tmp_path / "state" / "gc-runs.jsonl"
+    lock_path = tmp_path / "state" / "copilot-ops.lock"
+
+    async def runner(_pool, *, now, evidence_dir):
+        raise RuntimeError(f"lỗi giả lập cho {test_database_url} tại {evidence_dir}")
+
+    summary = asyncio.run(
+        copilot_gc.run_daily_gc(
+            runner=runner,
+            log_path=log_path,
+            lock_path=lock_path,
+            settings=Settings(database_url=test_database_url),
+        )
+    )
+
+    assert summary["status"] == "error"
+    assert copilot_gc.summary_exit_code(summary) == copilot_gc.EXIT_ERROR
+    assert len(summary["errors"]) == 1
+    assert "<DATABASE_URL>" in summary["errors"][0]
+    assert test_database_url not in summary["errors"][0]
+    assert json.loads(log_path.read_text(encoding="utf-8").splitlines()[0])["status"] == "error"
+
+
+def test_check_flags_overdue_backup(tmp_path: Path) -> None:
+    snapshot = tmp_path / "backups" / "20260101T000000Z"
+    snapshot.mkdir(parents=True)
+    (snapshot / "manifest.json").write_text(
+        json.dumps({"created_at_epoch": int(time.time()) - 25 * 3600}),
+        encoding="utf-8",
+    )
+    result = _run_script(
+        ["check"],
+        {"COPILOT_BACKUP_ROOT": str(tmp_path / "backups")},
+    )
+    assert result.returncode == 1
+    assert "CẢNH BÁO LỠ LỊCH" in result.stdout
+
+
+def _require_backup_tooling(test_database_url: str) -> None:
+    missing = [
+        tool
+        for tool in ("bash", "gpg", "pg_dump", "pg_restore", "psql", "createdb", "dropdb")
+        if shutil.which(tool) is None
+    ]
+    if missing:
+        pytest.skip(f"thiếu công cụ backup/restore: {', '.join(missing)}")
+    version = subprocess.run(
+        ["pg_dump", "--version"], capture_output=True, text=True, timeout=15, check=False
+    ).stdout
+    match = re.search(r"(\d+)\.", version)
+    with psycopg.connect(test_database_url) as conn:
+        row = conn.execute("SHOW server_version_num").fetchone()
+    server_major = int(row[0]) // 10000 if row else 0
+    if match is None or int(match.group(1)) < server_major:
+        pytest.skip(f"pg_dump không tương thích server PostgreSQL {server_major}: {version.strip()}")
+
+
+def test_backup_verify_and_restore_rehearse_in_sandbox(tmp_path: Path, test_database_url: str) -> None:
+    _require_backup_tooling(test_database_url)
+    _, admin_dsn, base_db = resolve_test_database()
+    ops_db = f"{base_db}_copilot_ops"
+    recreate_database(admin_dsn, ops_db)
+    ops_db_url = with_dbname(test_database_url, ops_db)
+    evidence_dir = tmp_path / "evidence"
+    evidence_dir.mkdir()
+    snapshot_text = "bằng chứng kiểm thử ticket 12\n"
+    original_name = "seed-evidence.txt"
+    seed = evidence_dir / original_name
+    seed.write_text(snapshot_text, encoding="utf-8")
+    sha = hashlib.sha256(seed.read_bytes()).hexdigest()
+    seed.rename(evidence_dir / f"{sha}.txt")
+    try:
+        with psycopg.connect(ops_db_url) as conn:
+            conn.execute("CREATE TABLE copilot_approvals (id integer PRIMARY KEY)")
+            conn.execute(
+                "CREATE TABLE copilot_evidences ("
+                "id integer PRIMARY KEY, sha256 text NOT NULL, storage_relpath text NOT NULL)"
+            )
+            conn.execute(
+                "CREATE TABLE copilot_approval_evidences (approval_id integer NOT NULL, evidence_id integer NOT NULL)"
+            )
+            conn.execute("INSERT INTO copilot_approvals VALUES (1)")
+            conn.execute(
+                "INSERT INTO copilot_evidences VALUES (1, %s, %s)",
+                (sha, f"{sha}.txt"),
+            )
+            conn.execute("INSERT INTO copilot_approval_evidences VALUES (1, 1)")
+            conn.commit()
+
+        key_file = tmp_path / "recovery.key"
+        key_file.write_text("khoa-kiem-thu-ngoai-git-0123456789abcdef\n", encoding="utf-8")
+        key_file.chmod(0o600)
+        backup_root = tmp_path / "hdd"
+        work_dir = tmp_path / "work"
+        state_dir = tmp_path / "state"
+        report_path = tmp_path / "report.json"
+        env = {
+            "DATABASE_URL": ops_db_url,
+            "COPILOT_BACKUP_ROOT": str(backup_root),
+            "COPILOT_BACKUP_KEY_FILE": str(key_file),
+            "COPILOT_EVIDENCE_DIR": str(evidence_dir),
+            "COPILOT_BACKUP_WORK_DIR": str(work_dir),
+            "COPILOT_STATE_DIR": str(state_dir),
+            "COPILOT_OPS_LOCK": str(state_dir / "copilot-ops.lock"),
+        }
+
+        backup = _run_script(["backup"], env)
+        assert backup.returncode == 0, backup.stderr
+        assert key_file.read_text(encoding="utf-8").strip() not in (backup.stdout + backup.stderr)
+        snapshots = [p for p in backup_root.iterdir() if p.is_dir() and not p.name.startswith(".")]
+        assert len(snapshots) == 1
+        snapshot = snapshots[0]
+        for name in ("postgresql.dump.gpg", "evidence.tar.gpg", "manifest.json", "SHA256SUMS"):
+            assert (snapshot / name).is_file()
+        for encrypted_name in ("postgresql.dump.gpg", "evidence.tar.gpg"):
+            assert snapshot_text.encode() not in (snapshot / encrypted_name).read_bytes()
+
+        verify = _run_script(["verify", snapshot.name], env)
+        assert verify.returncode == 0, verify.stderr
+        check = _run_script(["check"], env)
+        assert check.returncode == 0, check.stdout + check.stderr
+
+        rehearsal = _run_script(["restore-rehearse", snapshot.name, "--report", str(report_path)], env)
+        assert rehearsal.returncode == 0, rehearsal.stderr
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        assert report["status"] == "pass"
+        assert report["approval_evidence_total"] == 1
+        assert report["approval_evidence_verified"] == 1
+        assert report["match_percent"] == 100.0
+        assert report["mismatches"] == []
+        assert report["rto_ok"] is True
+        assert report["rpo_ok"] is True
+        assert not list(work_dir.glob("copilot-backup-*"))
+
+        (snapshot / "evidence.tar.gpg").write_bytes(b"tampered")
+        tampered = _run_script(["verify", snapshot.name], env)
+        assert tampered.returncode != 0
+    finally:
+        drop_database(admin_dsn, ops_db)
