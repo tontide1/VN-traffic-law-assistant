@@ -377,6 +377,10 @@ class CopilotRunManager:
         self._cancel_events: dict[int, asyncio.Event] = {}
         self._subscribers: dict[int, set[asyncio.Queue[RunEvent | None]]] = {}
 
+    def set_runners(self, runners: Mapping[str, CopilotEngineRunner]) -> None:
+        """Thay bộ runner khả dụng; app gọi lúc lifespan sau khi dựng xong HTTP client."""
+        self._runners = dict(runners)
+
     # ------------------------------------------------------------------ policy / budget
 
     def evaluate_engine_policy(self) -> EnginePolicy:

@@ -36,8 +36,10 @@ from traffic_law_chatbot.api.oauth_connections import router as oauth_connection
 from traffic_law_chatbot.api.oauth_preferences import router as oauth_preferences_router
 from traffic_law_chatbot.api.turn_lease import PrincipalLimits
 from traffic_law_chatbot.config import PipelineConfig, Settings, load_pipeline_config
+from traffic_law_chatbot.copilot.agent_runner import build_agent_runner
 from traffic_law_chatbot.copilot.engine_policy import COPILOT_MODEL, EnginePolicyConfig
 from traffic_law_chatbot.copilot.runtime import CopilotEngineRunner, CopilotRunManager
+from traffic_law_chatbot.copilot.workflow_runner import build_workflow_runner
 from traffic_law_chatbot.db.accounts import AccountRepository, normalize_email
 from traffic_law_chatbot.db.admin_accounts import AdminAccountRepository
 from traffic_law_chatbot.db.app_settings import resolve_effective_settings
@@ -201,6 +203,27 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
                 settings,
                 pipeline.embedding.timeout_seconds,
             )
+        if not app.state.copilot_runners_explicit:
+            # Runner mặc định dùng chung HTTP client của lifespan nhưng tự phân giải khoá DB
+            # theo từng run, nên xoay khoá OpenRouter có hiệu lực ngay mà không cần dựng lại.
+            app.state.copilot_run_manager.set_runners(
+                {
+                    "workflow": build_workflow_runner(
+                        pool=pool,
+                        settings=settings,
+                        pipeline_config=pipeline,
+                        clock=app.state.clock,
+                        http_client=app.state.http_client,
+                    ),
+                    "agent": build_agent_runner(
+                        pool=pool,
+                        settings=settings,
+                        pipeline_config=pipeline,
+                        clock=app.state.clock,
+                        http_client=app.state.http_client,
+                    ),
+                }
+            )
         if app.state.document_search is None:
             # Kiểm `corpus_meta` và dựng chỉ mục BM25 trước khi nhận request đầu tiên.
             app.state.document_search = await build_bm25_search(
@@ -345,6 +368,7 @@ def create_app(
         pipeline=resolved_pipeline,
         admission=app.state.mcp_admission,
     )
+    app.state.copilot_runners_explicit = copilot_runners is not None
     app.state.copilot_run_manager = CopilotRunManager(
         pool=pool,
         clock=resolved_clock,
