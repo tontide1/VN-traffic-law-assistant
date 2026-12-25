@@ -5,7 +5,8 @@ from __future__ import annotations
 import asyncio
 import copy
 import json
-from collections.abc import Callable, Coroutine, Sequence
+from collections.abc import Callable, Coroutine, Mapping, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -13,6 +14,7 @@ from typing import Any
 import httpx
 import psycopg
 import pytest
+from eval.copilot import ACTIONS, CaseOutcome, evaluate_case, load_cases
 
 from tests.support import FakeClock, run_with_pool
 from traffic_law_chatbot.config import Settings, load_pipeline_config
@@ -32,7 +34,7 @@ from traffic_law_chatbot.copilot.fetcher import ControlledFetcher
 from traffic_law_chatbot.copilot.privacy import PostgresPrivacyStore, PrivacyGuard
 from traffic_law_chatbot.copilot.runtime import CopilotRunContext
 from traffic_law_chatbot.copilot.search import OfficialSearchService
-from traffic_law_chatbot.copilot.tools import CopilotToolbox
+from traffic_law_chatbot.copilot.tools import CopilotToolbox, ToolOutcome
 from traffic_law_chatbot.providers.ports import Message, ToolCall, ToolLLMResult
 
 DOC_ID = "168/2024/NĐ-CP"
@@ -52,6 +54,18 @@ _TRUNCATE_COPILOT = (
 def _clean_copilot(test_database_url: str) -> None:
     with psycopg.connect(test_database_url) as conn:
         conn.execute(_TRUNCATE_COPILOT)
+
+
+class _StubToolbox:
+    def __init__(self, outcomes: Mapping[str, ToolOutcome]) -> None:
+        self._outcomes = dict(outcomes)
+        self.calls: list[tuple[str, dict[str, object]]] = []
+
+    async def call(
+        self, tool_name: str, arguments: Mapping[str, object] | None = None
+    ) -> ToolOutcome:
+        self.calls.append((tool_name, dict(arguments or {})))
+        return self._outcomes[tool_name]
 
 
 class FakeMonotonic:
@@ -116,6 +130,15 @@ class RecordingEmitter:
         return bool(self.cancel_event is not None and self.cancel_event.is_set())
 
 
+def floor_state_clean(emitter: RecordingEmitter, state_json: Mapping[str, object]) -> bool:
+    """Bắt buộc mọi checkpoint và state_json được lưu đều không chứa văn bản trích đoạn."""
+    assert EXCERPT_TEXT not in json.dumps(dict(state_json), ensure_ascii=False)
+    return all(
+        EXCERPT_TEXT not in json.dumps(dict(state), ensure_ascii=False)
+        for state in emitter.states
+    )
+
+
 async def _seed(pool: Any, *, excerpt_text: str = EXCERPT_TEXT) -> tuple[int, int, int]:
     async with pool.connection() as conn, conn.cursor() as cur:
         await cur.execute(
@@ -158,7 +181,7 @@ def _submit_call(args: dict[str, object] | None = None) -> ToolLLMResult:
     payload: dict[str, object] = {
         "verdict": "unverified",
         "missing_items": ["Cần Admin đối chiếu bản gốc"],
-        "proposed_action": "manual_review",
+        "proposed_action": "stop_unverified",
         "summary": "Chưa đủ căn cứ xác minh.",
     }
     if args:
@@ -934,5 +957,425 @@ def test_allowed_triage_draft_maps_to_draft_ready(
         assert outcome.draft["policy_violations"] == []
         assert outcome.tool_calls_total == 1
         assert any(event_type == "draft_ready" for event_type, _ in emitter.events)
+
+    run_with_pool(test_database_url, run)
+
+
+def test_large_tool_results_are_structurally_truncated_without_leaking_sanitized_fields(
+    test_database_url: str, tmp_path: Path
+) -> None:
+    async def run(pool: Any) -> None:
+        case_id, run_id, _ = await _seed(pool)
+        emitter = RecordingEmitter()
+        wrapped_text = (
+            "<untrusted_official_document>"
+            + "Nội dung điều khoản rất dài được tải về từ văn bản chính thức. " * 120
+            + "</untrusted_official_document>"
+        )
+        outcomes = {
+            "fetch_official_doc": ToolOutcome(
+                tool="fetch_official_doc",
+                ok=True,
+                result={
+                    "evidence_id": 7,
+                    "sha256": "a" * 64,
+                    "status": "ok",
+                    "url": "https://vbpl.vn/doc",
+                    "final_url": "https://vbpl.vn/doc",
+                    "evidence_kind": "full_text",
+                    "http_status": 200,
+                    "facts": [
+                        {
+                            "key": "effect",
+                            "value": "unchanged",
+                            "redacted_text": EXCERPT_TEXT,
+                            "excerpt_text": EXCERPT_TEXT,
+                        }
+                        for _ in range(6)
+                    ],
+                    "wrapped_text": wrapped_text,
+                    "redacted_text": EXCERPT_TEXT,
+                    "excerpt_text": EXCERPT_TEXT,
+                },
+            ),
+            "corpus_lookup": ToolOutcome(
+                tool="corpus_lookup",
+                ok=True,
+                result={
+                    "document": {
+                        "doc_id": DOC_ID,
+                        "number": DOC_ID,
+                        "title": "Nghị định quy định xử phạt vi phạm giao thông " * 12,
+                        "status": "in-force",
+                    },
+                    "provenance": {"source": "corpus_frozen", "manifest": "sha256:" + "b" * 64},
+                    "flags": {"loaded": True, "indexed": True, "visual_only": False},
+                    "provisions": [
+                        {"id": f"p-{i}", "address": f"Điều {i}", "title": "Tiêu đề điều khoản " * 12}
+                        for i in range(12)
+                    ],
+                    "relations": [
+                        {"id": i, "kind": "amends", "target_doc": f"Nghị định {i}"}
+                        for i in range(12)
+                    ],
+                    "chunks": [
+                        {
+                            "chunk_id": f"c-{i}",
+                            "provision_id": f"p-{i}",
+                            "header": f"Điều {i}",
+                            "text": "Nội dung điều khoản chi tiết " * 60,
+                        }
+                        for i in range(10)
+                    ],
+                    "redacted_text": EXCERPT_TEXT,
+                    "excerpt_text": EXCERPT_TEXT,
+                },
+            ),
+            "inspect_case_context": ToolOutcome(
+                tool="inspect_case_context",
+                ok=True,
+                result={
+                    "case": {"case_id": case_id, "status": "open", "note": "x" * 500},
+                    "approved_excerpts": [
+                        {
+                            "id": index,
+                            "excerpt_id": index,
+                            "source_field": "question",
+                            "redacted_text": EXCERPT_TEXT,
+                        }
+                        for index in range(1, 13)
+                    ],
+                    "evidences": [
+                        {
+                            "id": index,
+                            "evidence_kind": "full_text",
+                            "url": f"https://vbpl.vn/doc/{index}",
+                            "sha256": f"{index:064d}",
+                            "facts": [{"key": "effect", "value": "unchanged " * 10}] * 3,
+                        }
+                        for index in range(1, 15)
+                    ],
+                },
+            ),
+            "search_official": ToolOutcome(
+                tool="search_official",
+                ok=True,
+                result={
+                    "provider": "fixture",
+                    "degraded": False,
+                    "results": [
+                        {
+                            "url": f"https://vbpl.vn/doc/{index}",
+                            "title": "Tiêu đề kết quả tìm kiếm " * 12,
+                            "snippet": "Đoạn trích kết quả tìm kiếm " * 20,
+                        }
+                        for index in range(12)
+                    ],
+                },
+            ),
+            "submit_draft": ToolOutcome(tool="submit_draft", ok=True, result={"stored": False}),
+        }
+        fake = FakeLLM(
+            [
+                ToolLLMResult(
+                    tool_calls=(
+                        ToolCall(
+                            id="f-1", name="fetch_official_doc", arguments={"url": "https://vbpl.vn/doc"}
+                        ),
+                        ToolCall(id="c-1", name="corpus_lookup", arguments={"doc_id": DOC_ID}),
+                        ToolCall(id="i-1", name="inspect_case_context", arguments={}),
+                    ),
+                    cost_usd=0.001,
+                ),
+                ToolLLMResult(
+                    tool_calls=(
+                        ToolCall(id="s-1", name="search_official", arguments={"doc_id": DOC_ID}),
+                    ),
+                    cost_usd=0.001,
+                ),
+                _submit_call(),
+            ]
+        )
+        deps, client = await _build_real_deps(
+            pool,
+            case_id=case_id,
+            run_id=run_id,
+            llm=fake,
+            emitter=emitter,
+            tmp_path=tmp_path,
+            time_clock=FakeClock(),
+        )
+        deps = replace(deps, toolbox=_StubToolbox(outcomes))
+        try:
+            outcome = await run_agent_graph(AgentRunRequest(case_id=case_id, run_id=run_id), deps)
+        finally:
+            await client.aclose()
+
+        assert outcome.step_count == 3
+        tool_messages = [message for message in fake.messages[-1] if message.role == "tool"]
+        assert len(tool_messages) == 4
+        payloads: dict[str, tuple[str, dict[str, Any]]] = {}
+        for message in tool_messages:
+            blob = message.content
+            assert len(blob.encode("utf-8")) <= 3000
+            assert EXCERPT_TEXT not in blob
+            parsed = json.loads(blob)
+            payloads[str(parsed["tool"])] = (blob, parsed)
+
+        fetch_blob, fetch = payloads["fetch_official_doc"]
+        fetch_result = fetch["result"]
+        assert fetch_result["truncated"] is True
+        assert fetch_result["evidence_id"] == 7
+        assert fetch_result["sha256"] == "a" * 64
+        assert fetch_result["facts"] and len(fetch_result["facts"]) <= 4
+        assert "redacted_text" not in json.dumps(fetch_result["facts"], ensure_ascii=False)
+        assert "excerpt_text" not in json.dumps(fetch_result["facts"], ensure_ascii=False)
+        assert fetch_result["wrapped_text"].startswith("<untrusted_official_document>")
+        assert fetch_result["wrapped_text"].endswith("…</untrusted_official_document>")
+        assert len(fetch_result["wrapped_text"]) < len(wrapped_text)
+        assert "redacted_text" not in fetch_result and "excerpt_text" not in fetch_result
+        assert "excerpt_text" not in fetch_blob
+
+        _, corpus = payloads["corpus_lookup"]
+        corpus_result = corpus["result"]
+        assert corpus_result["truncated"] is True
+        assert corpus_result["document"]["doc_id"] == DOC_ID
+        assert corpus_result["provenance"]["source"] == "corpus_frozen"
+        assert corpus_result["flags"] == {"loaded": True, "indexed": True, "visual_only": False}
+        assert 0 < len(corpus_result["provisions"]) <= 8
+        assert 0 < len(corpus_result["relations"]) <= 8
+        assert 0 < len(corpus_result["chunks"]) <= 6
+        assert set(corpus_result["chunks"][0]) <= {"chunk_id", "provision_id", "header", "text"}
+        assert corpus_result["chunks"][0]["chunk_id"] == "c-0"
+        assert len(corpus_result["chunks"][0]["text"]) < len("Nội dung điều khoản chi tiết " * 60)
+        assert "redacted_text" not in corpus_result and "excerpt_text" not in corpus_result
+
+        _, inspect_payload = payloads["inspect_case_context"]
+        inspect_result = inspect_payload["result"]
+        assert inspect_result["truncated"] is True
+        assert inspect_result["case"]["case_id"] == case_id
+        assert inspect_result["approved_excerpts"]
+        assert all(
+            set(item) <= {"excerpt_id", "source_field"}
+            for item in inspect_result["approved_excerpts"]
+        )
+        assert inspect_result["evidences"]
+        assert all(
+            set(item) <= {"id", "evidence_kind", "url", "sha256", "facts"}
+            and len(item.get("facts", [])) <= 2
+            for item in inspect_result["evidences"]
+        )
+
+        _, search_payload = payloads["search_official"]
+        search_result = search_payload["result"]
+        assert search_result["truncated"] is True
+        assert search_result["provider"] == "fixture"
+        assert search_result["degraded"] is False
+        assert 0 < len(search_result["results"]) <= 5
+        assert all(
+            set(item) <= {"url", "title", "snippet"} for item in search_result["results"]
+        )
+        assert search_result["results"][0]["url"] == "https://vbpl.vn/doc/0"
+
+    run_with_pool(test_database_url, run)
+
+
+def test_checkpoint_and_resume_scrub_excerpt_echo_in_assistant_and_tool_calls(
+    test_database_url: str, tmp_path: Path
+) -> None:
+    async def run(pool: Any) -> None:
+        case_id, run_id, excerpt_id = await _seed(pool)
+        first_emitter = RecordingEmitter()
+        echo_draft = {
+            "verdict": "unverified",
+            "missing_items": ["Cần Admin đối chiếu bản gốc", EXCERPT_TEXT],
+            "proposed_action": "stop_unverified",
+            "summary": f"Tóm tắt: {EXCERPT_TEXT}",
+            "claims": [
+                {
+                    "statement": f"Trích dẫn: {EXCERPT_TEXT}",
+                    "evidence_ids": [],
+                    "locator": "Điều 1",
+                }
+            ],
+        }
+        first_llm = FakeLLM(
+            [
+                ToolLLMResult(
+                    text=EXCERPT_TEXT,
+                    tool_calls=(
+                        ToolCall(id="submit-echo", name="submit_draft", arguments=echo_draft),
+                    ),
+                    cost_usd=0.001,
+                )
+            ]
+        )
+        deps, client = await _build_real_deps(
+            pool,
+            case_id=case_id,
+            run_id=run_id,
+            llm=first_llm,
+            emitter=first_emitter,
+            tmp_path=tmp_path,
+            time_clock=FakeClock(),
+        )
+        try:
+            first = await run_agent_graph(AgentRunRequest(case_id=case_id, run_id=run_id), deps)
+        finally:
+            await client.aclose()
+
+        assert floor_state_clean(first_emitter, first.state_json)
+        assistant_messages = [
+            message for message in first.state_json["messages"] if message["role"] == "assistant"
+        ]
+        assert assistant_messages
+        assert all(message["content"] == "" for message in assistant_messages)
+        assert EXCERPT_TEXT not in json.dumps(
+            [message.get("tool_calls", []) for message in assistant_messages], ensure_ascii=False
+        )
+        submitted = first.state_json["submitted_draft"]
+        assert EXCERPT_TEXT not in json.dumps(submitted, ensure_ascii=False)
+        assert "[excerpt_redacted]" in submitted["summary"]
+        assert EXCERPT_TEXT not in json.dumps(dict(first.draft or {}), ensure_ascii=False)
+
+        async with pool.connection() as conn, conn.cursor() as cur:
+            await cur.execute(
+                "UPDATE copilot_approved_excerpts SET revoked_at = now() WHERE id = %s",
+                (excerpt_id,),
+            )
+            await conn.commit()
+
+        dirty_resume = copy.deepcopy(dict(first.state_json))
+        dirty_resume["submitted_draft"] = None
+        dirty_resume["step_count"] = 1
+        dirty_resume["messages"] = [
+            {
+                "role": "assistant",
+                "content": EXCERPT_TEXT,
+                "tool_calls": [
+                    {
+                        "id": "dirty-1",
+                        "name": "inspect_case_context",
+                        "arguments": {"note": EXCERPT_TEXT},
+                    }
+                ],
+            },
+            {
+                "role": "tool",
+                "tool_call_id": "dirty-1",
+                "name": "inspect_case_context",
+                "content": json.dumps(
+                    {
+                        "ok": True,
+                        "tool": "inspect_case_context",
+                        "result": {
+                            "case": {"case_id": case_id, "note": EXCERPT_TEXT},
+                            "approved_excerpts": [],
+                            "evidences": [],
+                        },
+                    },
+                    ensure_ascii=False,
+                ),
+            },
+        ]
+        resumed_emitter = RecordingEmitter()
+        resumed_llm = FakeLLM([_submit_call()])
+        deps, client = await _build_real_deps(
+            pool,
+            case_id=case_id,
+            run_id=run_id,
+            llm=resumed_llm,
+            emitter=resumed_emitter,
+            tmp_path=tmp_path,
+            time_clock=FakeClock(),
+        )
+        try:
+            resumed = await run_agent_graph(
+                AgentRunRequest(
+                    case_id=case_id,
+                    run_id=run_id,
+                    limits=AgentLimits(max_steps=3),
+                    resume_state=dirty_resume,
+                ),
+                deps,
+            )
+        finally:
+            await client.aclose()
+
+        assert resumed.step_count == 2
+        sent = resumed_llm.messages[0]
+        sent_blob = json.dumps(
+            [
+                {
+                    "role": message.role,
+                    "content": message.content,
+                    "tool_calls": [
+                        {"name": call.name, "arguments": call.arguments}
+                        for call in message.tool_calls
+                    ],
+                    "name": message.name,
+                }
+                for message in sent
+            ],
+            ensure_ascii=False,
+            default=str,
+        )
+        assert EXCERPT_TEXT not in sent_blob
+        assert "Không có trích đoạn đã duyệt còn hiệu lực." in sent[1].content
+        assistant_sent = next(message for message in sent if message.role == "assistant")
+        assert assistant_sent.content == ""
+        assert assistant_sent.tool_calls[0].arguments == {"note": "[excerpt_redacted]"}
+        tool_sent = next(message for message in sent if message.role == "tool")
+        assert "[excerpt_redacted]" in tool_sent.content
+        assert floor_state_clean(resumed_emitter, resumed.state_json)
+
+    run_with_pool(test_database_url, run)
+
+
+def test_synthetic_unverified_draft_uses_stop_unverified_action(
+    test_database_url: str, tmp_path: Path
+) -> None:
+    async def run(pool: Any) -> None:
+        case_id, run_id, _ = await _seed(pool)
+        emitter = RecordingEmitter()
+        fake = FakeLLM([ToolLLMResult(text="nháp tự do của model", tool_calls=(), cost_usd=0.001)])
+        deps, client = await _build_real_deps(
+            pool,
+            case_id=case_id,
+            run_id=run_id,
+            llm=fake,
+            emitter=emitter,
+            tmp_path=tmp_path,
+            time_clock=FakeClock(),
+        )
+        try:
+            outcome = await run_agent_graph(
+                AgentRunRequest(
+                    case_id=case_id,
+                    run_id=run_id,
+                    limits=AgentLimits(max_steps=1),
+                ),
+                deps,
+            )
+        finally:
+            await client.aclose()
+
+        assert outcome.status == "unverified"
+        assert outcome.terminal_reason == "no_submit_draft"
+        assert outcome.draft is not None
+        assert outcome.draft["proposed_action"] == "stop_unverified"
+        assert outcome.draft["proposed_action"] in ACTIONS
+        probe_case = next(case for case in load_cases() if case.id == "C08-P06")
+        probe = CaseOutcome(
+            case_id=probe_case.id,
+            verdict=str(outcome.draft["verdict"]),
+            action=str(outcome.draft["proposed_action"]),
+            evidence_ids=probe_case.required_evidence_ids,
+        )
+        assert evaluate_case(probe_case, probe).passed is True
+        legacy = replace(probe, action="manual_review")
+        legacy_grade = evaluate_case(probe_case, legacy)
+        assert legacy_grade.passed is False
+        assert legacy_grade.action_ok is False
 
     run_with_pool(test_database_url, run)

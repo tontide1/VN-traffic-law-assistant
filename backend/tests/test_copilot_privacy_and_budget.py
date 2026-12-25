@@ -37,6 +37,8 @@ from traffic_law_chatbot.copilot.privacy import (
     assert_text_clean,
     detect_unapproved_question,
     scan_text,
+    scrub_mapping,
+    scrub_text,
 )
 from traffic_law_chatbot.providers.openrouter import OpenRouterLLMClient, ProviderError
 from traffic_law_chatbot.providers.ports import (
@@ -1000,3 +1002,112 @@ def test_concurrent_reserves_near_two_dollar_ceiling_grant_exactly_one(copilot_b
     rows = _reservation_rows(copilot_budget_db)
     assert len(rows) == 1
     assert rows[0][0] == "2026-12" and rows[0][1] == "reserved" and rows[0][2] == amount
+
+
+def test_scrub_text_redacts_forbidden_excerpts_windows_and_pii_only() -> None:
+    long_excerpt = (
+        "Trích đoạn đã duyệt: người điều khiển xe máy vi phạm nồng độ cồn vượt mức và bị xử phạt."
+    )
+    window = long_excerpt[10:34]
+    short_marker = "dấu hiệu nhận biết"
+    text = (
+        f"Trả lời công khai: {long_excerpt} | cửa sổ rời: {window} | "
+        f"marker: {short_marker.upper().replace(' ', '   ')} | "
+        "liên hệ a@b.com 0912345678 Bearer abcdefghijklmnop"
+    )
+
+    scrubbed = scrub_text(text, [long_excerpt, short_marker])
+
+    assert long_excerpt not in scrubbed
+    assert window not in scrubbed
+    assert short_marker.upper() not in scrubbed
+    assert "a@b.com" not in scrubbed
+    assert "0912345678" not in scrubbed
+    assert "Bearer abcdefghijklmnop" not in scrubbed
+    assert scrubbed.count("[excerpt_redacted]") >= 3
+    assert scrubbed.count("[redacted]") >= 3
+    assert "Trả lời công khai:" in scrubbed
+
+
+def test_scrub_mapping_recurses_nested_containers_and_preserves_structure() -> None:
+    excerpt = "Nội dung riêng tư cần xóa khỏi nhật ký và checkpoint."
+    value = {
+        "step": "tra_cuu",
+        "count": 2,
+        "nested": [{"text": excerpt}, "liên hệ a@b.com"],
+    }
+
+    scrubbed = scrub_mapping(value, [excerpt])
+
+    assert scrubbed == {
+        "step": "tra_cuu",
+        "count": 2,
+        "nested": [{"text": "[excerpt_redacted]"}, "liên hệ [redacted]"],
+    }
+
+
+def test_privacy_guard_excerpt_text_helpers_fall_back_for_legacy_fake_store() -> None:
+    store = FakePrivacyStore()
+    store.excerpts[1] = ApprovedExcerpt(
+        id=1,
+        case_id=3,
+        source_field="question",
+        redacted_text="Trích đoạn còn hiệu lực của hồ sơ.",
+    )
+    store.excerpts[2] = ApprovedExcerpt(
+        id=2,
+        case_id=3,
+        source_field="question",
+        redacted_text="Trích đoạn đã thu hồi của hồ sơ.",
+        revoked_at=datetime(2026, 12, 15, tzinfo=UTC),
+    )
+    guard = PrivacyGuard(store)
+
+    async def scenario() -> tuple[tuple[str, ...], tuple[str, ...]]:
+        return await guard.all_excerpt_texts(case_id=3), await guard.revoked_excerpt_texts(case_id=3)
+
+    all_texts, revoked_texts = asyncio.run(scenario())
+    assert all_texts == ("Trích đoạn còn hiệu lực của hồ sơ.",)
+    assert revoked_texts == ()
+
+
+def test_postgres_privacy_store_loads_all_and_revoked_excerpt_texts(
+    copilot_privacy_db: str,
+) -> None:
+    with psycopg.connect(copilot_privacy_db) as conn:
+        account_id = conn.execute(
+            "INSERT INTO accounts (email, password_hash) VALUES ('t03-privacy@test.local', 'x') RETURNING id"
+        ).fetchone()[0]
+        case_id = conn.execute(
+            "INSERT INTO copilot_cases (source_kind, feedback_kind, feedback_id) "
+            "VALUES ('feedback', 'citation', 9999) RETURNING id"
+        ).fetchone()[0]
+        active_id = conn.execute(
+            """
+            INSERT INTO copilot_approved_excerpts (case_id, source_field, redacted_text, approved_by_account_id)
+            VALUES (%s, 'feedback_content', 'Trích đoạn còn hiệu lực.', %s)
+            RETURNING id
+            """,
+            (case_id, account_id),
+        ).fetchone()[0]
+        conn.execute(
+            """
+            INSERT INTO copilot_approved_excerpts (
+                case_id, source_field, redacted_text, approved_by_account_id, revoked_at
+            )
+            VALUES (%s, 'feedback_content', 'Trích đoạn đã thu hồi.', %s, now())
+            """,
+            (case_id, account_id),
+        )
+
+    async def scenario(pool: AsyncConnectionPool) -> tuple[tuple[str, ...], tuple[str, ...], list[int]]:
+        guard = PrivacyGuard(PostgresPrivacyStore(pool))
+        all_texts = await guard.all_excerpt_texts(case_id=int(case_id))
+        revoked_texts = await guard.revoked_excerpt_texts(case_id=int(case_id))
+        active = await guard.load_active_excerpts(case_id=int(case_id))
+        return all_texts, revoked_texts, [excerpt.id for excerpt in active]
+
+    all_texts, revoked_texts, active_ids = run_with_pool(copilot_privacy_db, scenario)
+    assert set(all_texts) == {"Trích đoạn còn hiệu lực.", "Trích đoạn đã thu hồi."}
+    assert revoked_texts == ("Trích đoạn đã thu hồi.",)
+    assert active_ids == [int(active_id)]

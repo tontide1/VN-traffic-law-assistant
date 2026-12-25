@@ -47,7 +47,7 @@ from traffic_law_chatbot.config import (
     load_pipeline_config,
 )
 from traffic_law_chatbot.copilot.budget import CopilotBudgetError, CopilotBudgetGuard
-from traffic_law_chatbot.copilot.privacy import PrivacyGuard
+from traffic_law_chatbot.copilot.privacy import PrivacyGuard, scrub_mapping, scrub_text
 from traffic_law_chatbot.copilot.runtime import CopilotRunEmitter
 from traffic_law_chatbot.copilot.tools import CopilotToolbox, DbDraftPolicy, ToolOutcome, openai_tool_definitions
 from traffic_law_chatbot.copilot.types import ACTION_GUIDANCE, PolicyResult
@@ -62,6 +62,21 @@ from traffic_law_chatbot.providers.ports import (
 STATE_SCHEMA_VERSION = 2
 ALLOWED_HISTORY_ROLES = frozenset({"assistant", "tool"})
 _FORBIDDEN_TOOL_KEYS = frozenset({"redacted_text", "excerpt_text"})
+_MAX_TOOL_MESSAGE_BYTES = 3000
+_OFFICIAL_TRUNCATION_SUFFIX = "…</untrusted_official_document>"
+_FETCH_META_KEYS = (
+    "evidence_id",
+    "sha256",
+    "status",
+    "url",
+    "final_url",
+    "evidence_kind",
+    "http_status",
+    "error_code",
+    "blocked_reason",
+    "evidence_error",
+    "source_origin",
+)
 
 SYSTEM_PROMPT = """Bạn là trợ lý điều tra văn bản pháp luật giao thông cho quản trị viên (Admin Copilot).
 Quy tắc bắt buộc:
@@ -278,7 +293,10 @@ def _restore_messages(raw: object) -> list[dict[str, Any]]:
         if role not in ALLOWED_HISTORY_ROLES:
             continue
         content = item.get("content")
-        if not isinstance(content, str):
+        if role == "assistant":
+            # Không bao giờ lưu/replay lời nháp tự do của model trong lịch sử.
+            content = ""
+        elif not isinstance(content, str):
             content = "" if content is None else str(content)
         message: dict[str, Any] = {"role": role, "content": content}
         if role == "tool":
@@ -398,7 +416,7 @@ def _serialize_state(state: Mapping[str, object]) -> dict[str, object]:
     return {
         "schema_version": STATE_SCHEMA_VERSION,
         "excerpt_ids": _int_list(state.get("excerpt_ids")),
-        "messages": copy.deepcopy(state.get("messages", [])),
+        "messages": _restore_messages(state.get("messages", [])),
         "step_count": _safe_int(state.get("step_count")),
         "tool_calls_total": _safe_int(state.get("tool_calls_total")),
         "evidence_ids": _int_list(state.get("evidence_ids")),
@@ -560,10 +578,10 @@ def _build_budget_payload(
     }
 
 
-def _assistant_message_dict(content: str, calls: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+def _assistant_message_dict(calls: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     return {
         "role": "assistant",
-        "content": content,
+        "content": "",
         "tool_calls": [
             {
                 "id": str(call.get("id") or ""),
@@ -640,30 +658,285 @@ def _sanitize_tool_value(value: object) -> object:
     return str(value)
 
 
+def _json_bytes(value: object) -> int:
+    return len(json.dumps(value, ensure_ascii=False, default=str).encode("utf-8"))
+
+
+def _truncate_utf8(text: str, limit_bytes: int) -> str:
+    if limit_bytes <= 0:
+        return ""
+    encoded = text.encode("utf-8")
+    if len(encoded) <= limit_bytes:
+        return text
+    return encoded[:limit_bytes].decode("utf-8", errors="ignore")
+
+
+def _truncate_with_suffix(text: str, limit_bytes: int, suffix: str = "…") -> str:
+    if len(text.encode("utf-8")) <= limit_bytes:
+        return text
+    suffix_bytes = len(suffix.encode("utf-8"))
+    if limit_bytes <= suffix_bytes:
+        return _truncate_utf8(text, limit_bytes)
+    return _truncate_utf8(text, limit_bytes - suffix_bytes) + suffix
+
+
+def _shorten(value: object, limit: int = 240) -> Any:
+    if isinstance(value, str):
+        return _truncate_with_suffix(value, limit)
+    if isinstance(value, Mapping):
+        return {str(key): _shorten(item, limit) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_shorten(item, limit) for item in value]
+    return value
+
+
+def _trim_fetch_official_doc(result: Mapping[str, Any]) -> dict[str, Any]:
+    trimmed: dict[str, Any] = {key: result[key] for key in _FETCH_META_KEYS if key in result}
+    facts = result.get("facts")
+    if isinstance(facts, list):
+        trimmed["facts"] = [_shorten(item, 160) for item in facts[:4]]
+    wrapped = result.get("wrapped_text")
+    if isinstance(wrapped, str) and wrapped:
+        trimmed["wrapped_text"] = wrapped
+    trimmed["truncated"] = True
+    return trimmed
+
+
+def _trim_corpus_lookup(result: Mapping[str, Any]) -> dict[str, Any]:
+    trimmed: dict[str, Any] = {}
+    document = result.get("document")
+    if isinstance(document, Mapping):
+        trimmed["document"] = _shorten(dict(document), 200)
+    elif document is not None:
+        trimmed["document"] = _shorten(document, 200)
+    provision = result.get("provision")
+    if isinstance(provision, Mapping):
+        trimmed["provision"] = {
+            key: _shorten(provision[key], 160)
+            for key in ("id", "doc_id", "kind", "address", "title")
+            if key in provision
+        }
+    for key in ("provenance", "flags"):
+        if key in result:
+            trimmed[key] = _shorten(result[key], 160)
+    provisions = result.get("provisions")
+    if isinstance(provisions, list):
+        trimmed["provisions"] = [_shorten(item, 160) for item in provisions[:8]]
+    relations = result.get("relations")
+    if isinstance(relations, list):
+        trimmed["relations"] = [_shorten(item, 160) for item in relations[:8]]
+    related_documents = result.get("related_documents")
+    if isinstance(related_documents, list):
+        trimmed["related_documents"] = [_shorten(item, 160) for item in related_documents[:4]]
+    chunks = result.get("chunks")
+    if isinstance(chunks, list):
+        trimmed_chunks: list[Any] = []
+        for item in chunks[:6]:
+            if isinstance(item, Mapping):
+                entry = {
+                    key: _shorten(item[key], 160)
+                    for key in ("chunk_id", "provision_id", "header")
+                    if key in item
+                }
+                if isinstance(item.get("text"), str):
+                    entry["text"] = _truncate_with_suffix(item["text"], 240)
+                trimmed_chunks.append(entry)
+            else:
+                trimmed_chunks.append(_shorten(item, 160))
+        trimmed["chunks"] = trimmed_chunks
+    trimmed["truncated"] = True
+    return trimmed
+
+
+def _trim_inspect_case_context(result: Mapping[str, Any]) -> dict[str, Any]:
+    trimmed: dict[str, Any] = {}
+    case = result.get("case")
+    if isinstance(case, Mapping):
+        trimmed["case"] = _shorten(dict(case), 200)
+    elif case is not None:
+        trimmed["case"] = _shorten(case, 200)
+    excerpts = result.get("approved_excerpts")
+    if isinstance(excerpts, list):
+        trimmed["approved_excerpts"] = [
+            {
+                key: _shorten(item[key], 160)
+                for key in ("excerpt_id", "source_field")
+                if key in item
+            }
+            for item in excerpts
+            if isinstance(item, Mapping)
+        ]
+    evidences = result.get("evidences")
+    if isinstance(evidences, list):
+        trimmed_evidences: list[dict[str, Any]] = []
+        for item in evidences:
+            if not isinstance(item, Mapping):
+                continue
+            entry = {
+                key: _shorten(item[key], 160)
+                for key in ("id", "evidence_kind", "url", "sha256")
+                if key in item
+            }
+            facts = item.get("facts")
+            if isinstance(facts, list):
+                entry["facts"] = [_shorten(fact, 160) for fact in facts[:2]]
+            trimmed_evidences.append(entry)
+        trimmed["evidences"] = trimmed_evidences
+    trimmed["truncated"] = True
+    return trimmed
+
+
+def _trim_search_official(result: Mapping[str, Any]) -> dict[str, Any]:
+    trimmed: dict[str, Any] = {}
+    if "provider" in result:
+        trimmed["provider"] = _shorten(result["provider"], 160)
+    if "degraded" in result:
+        trimmed["degraded"] = result["degraded"]
+    results = result.get("results")
+    if isinstance(results, list):
+        trimmed_results: list[dict[str, Any]] = []
+        for item in results[:5]:
+            if not isinstance(item, Mapping):
+                continue
+            entry: dict[str, Any] = {}
+            if "url" in item:
+                entry["url"] = _shorten(item["url"], 200)
+            if "title" in item:
+                entry["title"] = _truncate_with_suffix(str(item["title"]), 160)
+            if "snippet" in item:
+                entry["snippet"] = _truncate_with_suffix(str(item["snippet"]), 200)
+            trimmed_results.append(entry)
+        trimmed["results"] = trimmed_results
+    trimmed["truncated"] = True
+    return trimmed
+
+
+def _trim_generic(result: Mapping[str, Any]) -> dict[str, Any]:
+    trimmed: dict[str, Any] = {}
+    for key, item in result.items():
+        if isinstance(item, str):
+            trimmed[key] = _truncate_with_suffix(item, 400)
+        elif isinstance(item, list):
+            trimmed[key] = [_shorten(entry, 160) for entry in item[:5]]
+        elif isinstance(item, Mapping):
+            trimmed[key] = _shorten(dict(item), 160)
+        else:
+            trimmed[key] = item
+    trimmed["truncated"] = True
+    return trimmed
+
+
+def _truncated_result(tool: str, result: Mapping[str, Any]) -> dict[str, Any]:
+    if tool == "fetch_official_doc":
+        return _trim_fetch_official_doc(result)
+    if tool == "corpus_lookup":
+        return _trim_corpus_lookup(result)
+    if tool == "inspect_case_context":
+        return _trim_inspect_case_context(result)
+    if tool == "search_official":
+        return _trim_search_official(result)
+    return _trim_generic(result)
+
+
+def _fit_result_text(payload: dict[str, Any], key: str, suffix: str, max_bytes: int) -> None:
+    """Cắt chuỗi kết quả vừa đúng ngân sách byte còn lại, giữ hậu tố bắt buộc."""
+    result = payload.get("result")
+    if not isinstance(result, dict):
+        return
+    text = result.get(key)
+    if not isinstance(text, str):
+        return
+    if _json_bytes(payload) <= max_bytes:
+        return
+    result[key] = suffix
+    if _json_bytes(payload) > max_bytes:
+        result.pop(key, None)
+        return
+    low, high = 0, len(text.encode("utf-8"))
+    best: str | None = None
+    while low <= high:
+        mid = (low + high) // 2
+        candidate = _truncate_utf8(text, mid) + suffix
+        result[key] = candidate
+        if _json_bytes(payload) <= max_bytes:
+            best = candidate
+            low = mid + 1
+        else:
+            high = mid - 1
+    if best is None:
+        result.pop(key, None)
+    else:
+        result[key] = best
+
+
+def _shrink_result(value: object, cap: int) -> Any:
+    if isinstance(value, str):
+        return _truncate_with_suffix(value, cap)
+    if isinstance(value, Mapping):
+        return {str(key): _shrink_result(item, cap) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_shrink_result(item, cap) for item in value[:8]]
+    return value
+
+
+def _core_result(result: Mapping[str, Any], cap: int = 64) -> dict[str, Any]:
+    core: dict[str, Any] = {
+        str(key): _truncate_with_suffix(item, cap)
+        for key, item in result.items()
+        if isinstance(item, str) or item is None or isinstance(item, (bool, int, float))
+    }
+    core["truncated"] = True
+    return core
+
+
+def _enforce_tool_message_budget(
+    payload: dict[str, Any], max_bytes: int = _MAX_TOOL_MESSAGE_BYTES
+) -> None:
+    if _json_bytes(payload) <= max_bytes:
+        return
+    result = payload.get("result")
+    if isinstance(result, dict):
+        for cap in (320, 200, 120, 80, 48, 24):
+            payload["result"] = _shrink_result(result, cap)
+            result = payload["result"]
+            if _json_bytes(payload) <= max_bytes:
+                return
+    if "detail" in payload:
+        payload["detail"] = _truncate_with_suffix(str(payload["detail"]), 120)
+        if _json_bytes(payload) <= max_bytes:
+            return
+        payload.pop("detail", None)
+        if _json_bytes(payload) <= max_bytes:
+            return
+    result = payload.get("result")
+    if isinstance(result, dict):
+        payload["result"] = _core_result(result)
+        if _json_bytes(payload) <= max_bytes:
+            return
+        payload["result"] = _core_result(payload["result"], cap=16)
+
+
 def _tool_message_content(outcome: ToolOutcome) -> str:
+    tool = str(outcome.tool)
+    sanitized = _sanitize_tool_value(dict(outcome.result or {}))
+    result = dict(sanitized) if isinstance(sanitized, Mapping) else {}
     payload: dict[str, Any] = {
         "ok": bool(outcome.ok),
-        "tool": str(outcome.tool),
-        "result": _sanitize_tool_value(dict(outcome.result or {})),
+        "tool": tool,
+        "result": result,
     }
     if outcome.error_code:
         payload["error_code"] = str(outcome.error_code)
     if outcome.detail:
         payload["detail"] = str(outcome.detail)
     content = json.dumps(payload, ensure_ascii=False, default=str)
-    if len(content.encode()) > 3000:
-        result = outcome.result or {}
-        payload["result"] = {key: result[key] for key in (
-            "evidence_id", "sha256", "status", "url", "evidence_kind", "remaining", "flags"
-        ) if key in result}
-        payload["result"]["truncated"] = True
-        if isinstance(result.get("facts"), list):
-            payload["result"]["facts"] = result["facts"][:2]
-        if isinstance(result.get("results"), list):
-            payload["result"]["results"] = [{"url": item.get("url")} for item in result["results"][:3]
-                                             if isinstance(item, Mapping)]
-        content = json.dumps(payload, ensure_ascii=False, default=str)
-    return content
+    if len(content.encode("utf-8")) <= _MAX_TOOL_MESSAGE_BYTES:
+        return content
+    payload["result"] = _truncated_result(tool, result)
+    if tool == "fetch_official_doc":
+        _fit_result_text(payload, "wrapped_text", _OFFICIAL_TRUNCATION_SUFFIX, _MAX_TOOL_MESSAGE_BYTES)
+    _enforce_tool_message_budget(payload)
+    return json.dumps(payload, ensure_ascii=False, default=str)
 
 
 def _collect_evidence_ids(data: Mapping[str, object], sink: list[int]) -> None:
@@ -683,13 +956,68 @@ def _collect_evidence_ids(data: Mapping[str, object], sink: list[int]) -> None:
                 sink.append(int(item.strip()))
 
 
+def _scrub_tool_content(content: object, forbidden_texts: Sequence[str]) -> object:
+    if isinstance(content, str):
+        try:
+            parsed = json.loads(content)
+        except (TypeError, ValueError):
+            return scrub_text(content, forbidden_texts)
+        return json.dumps(scrub_mapping(parsed, forbidden_texts), ensure_ascii=False, default=str)
+    return scrub_mapping(content, forbidden_texts)
+
+
+def _scrub_history(messages: object, forbidden_texts: Sequence[str]) -> list[dict[str, Any]]:
+    """Xóa trích đoạn/PII khỏi lịch sử và không bao giờ lưu lời nháp tự do của assistant."""
+    if not isinstance(messages, Sequence) or isinstance(messages, (str, bytes, bytearray)):
+        return []
+    scrubbed: list[dict[str, Any]] = []
+    for item in messages:
+        if not isinstance(item, Mapping):
+            continue
+        role = item.get("role")
+        if role not in ALLOWED_HISTORY_ROLES:
+            continue
+        entry: dict[str, Any] = dict(item)
+        if role == "assistant":
+            entry["content"] = ""
+            raw_calls = entry.get("tool_calls")
+            if isinstance(raw_calls, list):
+                calls: list[dict[str, Any]] = []
+                for call in raw_calls:
+                    if not isinstance(call, Mapping):
+                        continue
+                    mapping = dict(call)
+                    mapping["arguments"] = scrub_mapping(mapping.get("arguments") or {}, forbidden_texts)
+                    calls.append(mapping)
+                entry["tool_calls"] = calls
+        else:
+            entry["content"] = _scrub_tool_content(item.get("content", ""), forbidden_texts)
+        scrubbed.append(entry)
+    return scrubbed
+
+
+def _scrub_submitted_draft(draft: object, forbidden_texts: Sequence[str]) -> dict[str, Any] | None:
+    plain = _plain_mapping(draft)
+    if plain is None:
+        return None
+    scrubbed = scrub_mapping(plain, forbidden_texts)
+    return dict(scrubbed) if isinstance(scrubbed, Mapping) else None
+
+
+async def _case_excerpt_texts(deps: AgentDependencies, case_id: int) -> tuple[str, ...]:
+    try:
+        return tuple(await deps.privacy.all_excerpt_texts(case_id=case_id))
+    except Exception:
+        return ()
+
+
 def _synthetic_unverified_draft(case: copilot_cases.CaseRecord, reason: str) -> dict[str, object]:
     return {
         "verdict": "unverified",
         "check_as_of_date": case.check_as_of_date.isoformat(),
         "claims": [],
         "missing_items": [reason],
-        "proposed_action": "manual_review",
+        "proposed_action": "stop_unverified",
         "summary": _SYNTHETIC_MISSING.get(
             reason, "Chưa đủ căn cứ để xác minh nên cần Admin đối chiếu thủ công."
         ),
@@ -803,7 +1131,13 @@ async def _agent_decide(
         return st
     st["excerpt_ids"] = _live_excerpt_ids(public_payload)
     st["excerpts_loaded"] = True
-    history = list(st.get("messages", []))
+    try:
+        revoked_texts = await deps.privacy.revoked_excerpt_texts(case_id=case.id)
+    except Exception:
+        st["terminal_reason"] = "privacy_violation"
+        return st
+    history = _scrub_history(st.get("messages", []), revoked_texts)
+    st["messages"] = history
     payload_messages = _build_llm_messages(_render_public_payload(public_payload), history)
     tools = [dict(item) for item in openai_tool_definitions()]
     step_seq = _safe_int(st.get("step_count")) + 1
@@ -880,13 +1214,13 @@ async def _agent_decide(
     content_text = content if isinstance(content, str) else ""
     calls = _normalise_tool_calls(getattr(result, "tool_calls", ()), step_seq)
     if calls:
-        st["messages"] = [*history, _assistant_message_dict(content_text, calls)]
+        st["messages"] = [*history, _assistant_message_dict(calls)]
         st["pending_tool_calls"] = calls
     else:
         st["pending_tool_calls"] = []
         st["terminal_reason"] = "no_submit_draft"
         if content_text:
-            st["messages"] = [*history, {"role": "assistant", "content": content_text}]
+            st["messages"] = [*history, {"role": "assistant", "content": ""}]
     return st
 
 
@@ -983,6 +1317,9 @@ async def _checkpoint_step(
             st["terminal_reason"] = "max_steps_reached"
     elapsed = _current_elapsed(st, deps)
     st["elapsed_seconds"] = elapsed
+    forbidden = await _case_excerpt_texts(deps, st["case"].id)
+    st["messages"] = _scrub_history(st.get("messages", []), forbidden)
+    st["submitted_draft"] = _scrub_submitted_draft(st.get("submitted_draft"), forbidden)
     state_json = _serialize_state(st)
     await deps.emitter.save_state(state_json)
     step_seq = max(1, _safe_int(st.get("step_count")))
@@ -1017,6 +1354,9 @@ async def _validate_and_finalize(
 ) -> _AgentGraphState:
     st: _AgentGraphState = dict(state)  # type: ignore[assignment]
     case = st["case"]
+    forbidden = await _case_excerpt_texts(deps, case.id)
+    st["messages"] = _scrub_history(st.get("messages", []), forbidden)
+    st["submitted_draft"] = _scrub_submitted_draft(st.get("submitted_draft"), forbidden)
     reason = st.get("terminal_reason")
     submitted = st.get("submitted_draft")
     if reason is None and submitted is None and _is_cancelled(deps):
@@ -1167,6 +1507,11 @@ async def run_agent_graph(
     )
     elapsed = _current_elapsed(final_state, deps)
     final_state["elapsed_seconds"] = elapsed
+    forbidden = await _case_excerpt_texts(deps, case.id)
+    final_state["messages"] = _scrub_history(final_state.get("messages", []), forbidden)
+    final_state["submitted_draft"] = _scrub_submitted_draft(
+        final_state.get("submitted_draft"), forbidden
+    )
     state_json = _serialize_state(final_state)
     draft = final_state.get("final_draft")
     status = final_state.get("outcome_status")

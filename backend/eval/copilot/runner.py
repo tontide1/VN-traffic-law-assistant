@@ -524,6 +524,12 @@ class _FixturePorts:
     async def active_excerpts(
         self, case_id: int, excerpt_ids: Sequence[int] | None = None,
     ) -> list[ApprovedExcerpt]:
+        return await self.all_excerpts(case_id, excerpt_ids, include_revoked=False)
+
+    async def all_excerpts(
+        self, case_id: int, excerpt_ids: Sequence[int] | None = None, *,
+        include_revoked: bool = False,
+    ) -> list[ApprovedExcerpt]:
         return [
             ApprovedExcerpt(index, case_id, excerpt.source_field, excerpt.text)
             for index, excerpt in self.binding.approved_excerpt_ids.items()

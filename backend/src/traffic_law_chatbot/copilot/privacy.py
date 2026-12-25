@@ -52,6 +52,8 @@ _FORBIDDEN_SUMMARY_KEYS: frozenset[str] = frozenset(
     {"question", "raw_question", "user_question", "email", "note"}
 )
 _QUESTION_WINDOW_CHARS = 24
+_EXCERPT_REDACTED = "[excerpt_redacted]"
+_PII_REDACTED = "[redacted]"
 
 
 class PrivacyViolation(Exception):
@@ -103,11 +105,22 @@ class PostgresPrivacyStore:
         case_id: int,
         excerpt_ids: Sequence[int] | None = None,
     ) -> list[ApprovedExcerpt]:
+        return await self.all_excerpts(case_id, excerpt_ids, include_revoked=False)
+
+    async def all_excerpts(
+        self,
+        case_id: int,
+        excerpt_ids: Sequence[int] | None = None,
+        *,
+        include_revoked: bool = False,
+    ) -> list[ApprovedExcerpt]:
         sql = (
             "SELECT id, case_id, source_field, redacted_text, revoked_at "
             "FROM copilot_approved_excerpts "
-            "WHERE case_id = %s AND revoked_at IS NULL"
+            "WHERE case_id = %s"
         )
+        if not include_revoked:
+            sql += " AND revoked_at IS NULL"
         params: list[object] = [case_id]
         if excerpt_ids is not None:
             ids = [int(excerpt_id) for excerpt_id in excerpt_ids]
@@ -170,6 +183,67 @@ class CompanionContext:
 
 def _normalize(text: str) -> str:
     return _WHITESPACE.sub(" ", text).strip().casefold()
+
+
+def _forbidden_pattern(forbidden_texts: Sequence[str]) -> re.Pattern[str] | None:
+    """Gộp mọi trích đoạn cấm thành một regex: khớp cả nguyên cụm lẫn cửa sổ trượt."""
+    fragments: list[str] = []
+    seen: set[str] = set()
+    for text in forbidden_texts:
+        if not isinstance(text, str):
+            continue
+        normalized = _normalize(text)
+        if len(normalized) < 4:
+            continue
+        candidates = [normalized]
+        if len(normalized) > _QUESTION_WINDOW_CHARS:
+            candidates.extend(
+                normalized[start : start + _QUESTION_WINDOW_CHARS]
+                for start in range(len(normalized) - _QUESTION_WINDOW_CHARS + 1)
+            )
+        for candidate in candidates:
+            candidate = candidate.strip()
+            if len(candidate) < 4 or candidate in seen:
+                continue
+            seen.add(candidate)
+            fragments.append(r"\s+".join(re.escape(token) for token in candidate.split(" ")))
+    if not fragments:
+        return None
+    fragments.sort(key=len, reverse=True)
+    return re.compile("|".join(fragments), re.IGNORECASE)
+
+
+def _scrub_text_with_pattern(text: str, pattern: re.Pattern[str] | None) -> str:
+    scrubbed = text
+    if pattern is not None:
+        scrubbed = pattern.sub(_EXCERPT_REDACTED, scrubbed)
+    for token_pattern in _TOKEN_PATTERNS:
+        scrubbed = token_pattern.sub(_PII_REDACTED, scrubbed)
+    scrubbed = _EMAIL_PATTERN.sub(_PII_REDACTED, scrubbed)
+    scrubbed = _PHONE_PATTERN.sub(_PII_REDACTED, scrubbed)
+    return scrubbed
+
+
+def scrub_text(text: str, forbidden_texts: Sequence[str] = ()) -> str:
+    """Thay trích đoạn cấm (không phân biệt hoa thường/khoảng trắng) và PII bằng nhãn an toàn."""
+    if not isinstance(text, str) or not text:
+        return text
+    return _scrub_text_with_pattern(text, _forbidden_pattern(forbidden_texts))
+
+
+def scrub_mapping(value: object, forbidden_texts: Sequence[str] = ()) -> object:
+    """Quét đệ quy str/dict/list để xóa trích đoạn cấm và PII trước khi lưu hoặc gửi model."""
+    return _scrub_value(value, _forbidden_pattern(forbidden_texts))
+
+
+def _scrub_value(value: object, pattern: re.Pattern[str] | None) -> object:
+    if isinstance(value, str):
+        return _scrub_text_with_pattern(value, pattern) if value else value
+    if isinstance(value, Mapping):
+        return {str(key): _scrub_value(item, pattern) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_scrub_value(item, pattern) for item in value]
+    return value
 
 
 def scan_text(text: str) -> tuple[str, ...]:
@@ -257,6 +331,33 @@ class PrivacyGuard:
         excerpts = await self._store.active_excerpts(case_id, excerpt_ids)
         # Phòng thủ hai lớp: bỏ ngay cả khi store trả về bản đã thu hồi.
         return [excerpt for excerpt in excerpts if excerpt.revoked_at is None]
+
+    async def _load_excerpts(
+        self, *, case_id: int, include_revoked: bool
+    ) -> list[ApprovedExcerpt]:
+        if self._store is None:
+            raise PrivacyViolation("excerpt_store_unavailable", "excerpts")
+        reader = getattr(self._store, "all_excerpts", None)
+        if callable(reader):
+            rows = await reader(case_id, include_revoked=include_revoked)
+            return [row for row in rows if isinstance(row, ApprovedExcerpt)]
+        # Fake PrivacyStore cũ chỉ có active_excerpts: fallback an toàn, không phá hợp đồng test cũ.
+        rows = await self._store.active_excerpts(case_id)
+        return [row for row in rows if isinstance(row, ApprovedExcerpt)]
+
+    async def all_excerpt_texts(self, *, case_id: int) -> tuple[str, ...]:
+        """Toàn bộ trích đoạn của hồ sơ (kể cả đã thu hồi) để scrub trước khi lưu checkpoint."""
+        excerpts = await self._load_excerpts(case_id=case_id, include_revoked=True)
+        return tuple(excerpt.redacted_text for excerpt in excerpts if excerpt.redacted_text)
+
+    async def revoked_excerpt_texts(self, *, case_id: int) -> tuple[str, ...]:
+        """Chỉ các trích đoạn đã thu hồi để scrub lại lịch sử trước khi gọi LLM."""
+        excerpts = await self._load_excerpts(case_id=case_id, include_revoked=True)
+        return tuple(
+            excerpt.redacted_text
+            for excerpt in excerpts
+            if excerpt.revoked_at is not None and excerpt.redacted_text
+        )
 
     async def build_llm_public_payload(
         self,
