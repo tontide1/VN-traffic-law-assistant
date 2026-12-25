@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
@@ -19,6 +19,38 @@ from traffic_law_chatbot.db.pool import create_pool
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 MIGRATION_TEST_SUFFIX = "_migration"
+
+
+async def wait_until_lock_waits(
+    pool: AsyncConnectionPool,
+    expected: int,
+    tasks: Sequence[asyncio.Task[object]],
+    table: str = "budget_days",
+) -> None:
+    deadline = asyncio.get_running_loop().time() + 5
+    async with pool.connection() as conn, conn.cursor() as cur:
+        while True:
+            for task in tasks:
+                if task.done():
+                    if (error := task.exception()) is not None:
+                        raise error
+                    raise AssertionError("reserve hoàn tất khi dòng ngân sách còn bị khoá")
+            await cur.execute("SELECT pg_stat_clear_snapshot()")
+            await cur.execute(
+                """
+                SELECT count(*) FROM pg_stat_activity
+                WHERE datname = current_database()
+                  AND wait_event_type = 'Lock'
+                  AND query LIKE %s
+                """,
+                (f'%UPDATE {table}%',),
+            )
+            row = await cur.fetchone()
+            if row is not None and int(row[0]) >= expected:
+                return
+            if asyncio.get_running_loop().time() > deadline:
+                raise AssertionError("reserve không chờ khoá dòng ngân sách như mong đợi")
+            await asyncio.sleep(0.01)
 
 # Dữ liệu mẫu dùng chung giữa fixture và test.
 DOC_WITH_TITLE = "168/2024/NĐ-CP"

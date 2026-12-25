@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from decimal import ROUND_CEILING, Decimal, InvalidOperation
+from decimal import Decimal
 from typing import Any
 
 from psycopg.errors import UniqueViolation
@@ -17,6 +17,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
 
+from traffic_law_chatbot.db.copilot_budget import money as _money
 from traffic_law_chatbot.db.copilot_budget import settle_web_orphans
 
 SINGLE_ACTIVE_INDEX = "uq_copilot_runs_single_active"
@@ -31,7 +32,6 @@ RUN_STATUSES = (
     "error",
 )
 
-_MONEY_QUANTUM = Decimal("0.000001")
 
 _RUN_COLUMNS = (
     "id, case_id, engine_mode, status, step_count, tool_call_count, cost_usd, cost_unknown, "
@@ -93,16 +93,6 @@ class RestartReconciliation:
     paused_run_ids: tuple[int, ...]
     uncertain_run_ids: tuple[int, ...]
     settled_reservation_ids: tuple[int, ...]
-
-
-def _money(value: Decimal | float) -> Decimal:
-    try:
-        amount = value if isinstance(value, Decimal) else Decimal(str(value))
-    except (InvalidOperation, ValueError) as exc:
-        raise ValueError(f"chi phí không hợp lệ: {value!r}") from exc
-    if not amount.is_finite():
-        raise ValueError(f"chi phí không hữu hạn: {value!r}")
-    return amount.quantize(_MONEY_QUANTUM, rounding=ROUND_CEILING)
 
 
 def _validate_status(status: str) -> str:

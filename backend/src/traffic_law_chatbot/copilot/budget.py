@@ -11,16 +11,13 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from decimal import ROUND_CEILING, Decimal, InvalidOperation
-from typing import Literal
+from decimal import ROUND_CEILING, Decimal
+from typing import Literal, get_args
 from zoneinfo import ZoneInfo
 
 from psycopg_pool import AsyncConnectionPool
 
 from traffic_law_chatbot.config import (
-    COPILOT_MAX_TOKENS_AGENT,
-    COPILOT_MAX_TOKENS_COMPANION,
-    COPILOT_MAX_TOKENS_WORKFLOW,
     COPILOT_MONTHLY_BUDGET_LIMIT_USD,
     COPILOT_MONTHLY_WARNING_USD,
     PipelineConfig,
@@ -32,12 +29,6 @@ from traffic_law_chatbot.security.clock import Clock
 
 COPILOT_MONTHLY_BUDGET_USD = COPILOT_MONTHLY_BUDGET_LIMIT_USD
 COPILOT_BUDGET_TIMEZONE = ZoneInfo("Asia/Ho_Chi_Minh")
-MAX_TOKENS_BY_KIND: dict[str, int] = {
-    "agent": COPILOT_MAX_TOKENS_AGENT,
-    "workflow": COPILOT_MAX_TOKENS_WORKFLOW,
-    "companion": COPILOT_MAX_TOKENS_COMPANION,
-}
-
 _MONEY_QUANTUM = Decimal("0.000001")
 _ONE_MILLION = Decimal(1_000_000)
 CallKind = Literal["agent", "workflow", "companion"]
@@ -85,10 +76,6 @@ class CopilotReservationStateError(CopilotBudgetError):
         self.reservation_id = reservation_id
 
 
-# Tên tương thích với hợp đồng Ticket 07 đã công bố trước khi tên lớp này chốt.
-CopilotBudgetPayloadTooLarge = CopilotPayloadTooLarge
-
-
 @dataclass(frozen=True, slots=True)
 class CostBound:
     prompt_tokens_upper: int
@@ -118,36 +105,9 @@ class BudgetGrant:
     status: CopilotBudgetStatus
 
 
-def _money(value: Decimal | float) -> Decimal:
-    try:
-        amount = value if isinstance(value, Decimal) else Decimal(str(value))
-    except (InvalidOperation, ValueError) as exc:
-        raise ValueError(f"số tiền không hợp lệ: {value!r}") from exc
-    if not amount.is_finite():
-        raise ValueError(f"số tiền không hữu hạn: {value!r}")
-    return amount.quantize(_MONEY_QUANTUM, rounding=ROUND_CEILING)
-
-
-def _positive_price(value: object, label: str) -> Decimal:
-    if isinstance(value, bool) or not isinstance(value, (int, float, Decimal)):
-        raise CopilotCostBoundUnavailable(f"provider.max_price.{label} không phải số")
-    amount = value if isinstance(value, Decimal) else Decimal(str(value))
-    if not amount.is_finite() or amount <= 0:
-        raise CopilotCostBoundUnavailable(f"provider.max_price.{label} phải > 0")
-    return amount
-
-
-def month_for_clock(clock: Clock, tz: ZoneInfo = COPILOT_BUDGET_TIMEZONE) -> str:
-    return clock.now().astimezone(tz).strftime("%Y-%m")
-
-
 def payload_utf8_bytes(payload: Mapping[str, object]) -> int:
-    """Kích thước JSON UTF-8 thực tế sắp gửi (dùng separators mặc định như httpx)."""
-    serialized = json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
-    return len(serialized)
-
-
-payload_utf8_bytes_count = payload_utf8_bytes
+    """Size of compact JSON as serialized on the wire."""
+    return len(json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode())
 
 
 def amount_for_bound(
@@ -191,7 +151,7 @@ class CopilotBudgetGuard:
         self._config = pipeline_config
         self._settings = settings
         self._clock = clock
-        self._limit = _money(settings.copilot_monthly_budget_usd)
+        self._limit = budget_repo.money(settings.copilot_monthly_budget_usd)
         if self._limit <= 0 or self._limit > COPILOT_MONTHLY_BUDGET_LIMIT_USD:
             raise ValueError(
                 f"COPILOT_MONTHLY_BUDGET_USD={settings.copilot_monthly_budget_usd} vượt trần hợp đồng "
@@ -209,11 +169,11 @@ class CopilotBudgetGuard:
         return self._warning
 
     def current_month(self) -> str:
-        return month_for_clock(self._clock, COPILOT_BUDGET_TIMEZONE)
+        return budget_repo.budget_month(self._clock, COPILOT_BUDGET_TIMEZONE)
 
     def _status_from_row(self, month: str, spent_usd: Decimal, reserved_usd: Decimal) -> CopilotBudgetStatus:
-        spent = _money(spent_usd)
-        reserved = _money(reserved_usd)
+        spent = budget_repo.money(spent_usd)
+        reserved = budget_repo.money(reserved_usd)
         committed = spent + reserved
         remaining = self._limit - committed
         if remaining < 0:
@@ -234,7 +194,7 @@ class CopilotBudgetGuard:
         return self._status_from_row(month, row.spent_usd, row.reserved_usd)
 
     def _token_ceiling(self, call_kind: CallKind) -> int:
-        if call_kind not in MAX_TOKENS_BY_KIND:
+        if call_kind not in get_args(CallKind):
             raise ValueError(f"call_kind không hợp lệ: {call_kind!r}")
         return int(getattr(self._config.copilot, f"max_tokens_{call_kind}"))
 
@@ -252,6 +212,8 @@ class CopilotBudgetGuard:
     @property
     def configured_model(self) -> str:
         return self._settings.copilot_model
+
+    payload_size = staticmethod(payload_utf8_bytes)
 
     def cost_bound(
         self,
@@ -273,12 +235,13 @@ class CopilotBudgetGuard:
             raise CopilotCostBoundUnavailable("thiếu provider.max_price tường minh")
         if not isinstance(provider.allow_fallbacks, bool):
             raise CopilotCostBoundUnavailable("thiếu cờ allow_fallbacks tường minh")
-        prompt_price = _positive_price(provider.max_price.prompt, "prompt")
-        completion_price = _positive_price(provider.max_price.completion, "completion")
+        try:
+            prompt, completion = provider.max_price.validated()
+        except (ValueError, OverflowError) as exc:
+            raise CopilotCostBoundUnavailable(str(exc)) from exc
+        prompt_price, completion_price = Decimal(str(prompt)), Decimal(str(completion))
 
-        measured_bytes: int | None = None
-        if payload is not None:
-            measured_bytes = payload_utf8_bytes_count(payload)
+        measured_bytes = self.payload_size(payload) if payload is not None else None
         if payload_utf8_bytes is not None:
             if payload_utf8_bytes < 0:
                 raise ValueError("payload_utf8_bytes phải >= 0")

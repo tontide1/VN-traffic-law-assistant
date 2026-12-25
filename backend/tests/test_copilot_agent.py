@@ -385,6 +385,7 @@ def test_invalid_tool_arguments_and_policy_downgrade_are_structured(
                 ToolLLMResult(
                     tool_calls=(
                         ToolCall(id="bad-call", name="corpus_lookup", arguments={}),
+                        ToolCall(id="bad-json", name="inspect_case_context", arguments_invalid=True),
                     ),
                     cost_usd=0.001,
                 ),
@@ -409,11 +410,12 @@ def test_invalid_tool_arguments_and_policy_downgrade_are_structured(
         assert outcome.draft is not None
         assert outcome.draft["verdict"] == "unverified"
         assert outcome.draft["policy_violations"]
-        assert outcome.tool_calls_total == 2
+        assert outcome.tool_calls_total == 3
         tool_messages = [
             message.content for message in fake.messages[1] if message.role == "tool"
         ]
         assert "invalid_arguments" in tool_messages[0]
+        assert "invalid_tool_arguments" in tool_messages[1]
         assert any(
             event_type == "tool_called" and payload.get("error_code") == "invalid_arguments"
             for event_type, payload in emitter.events

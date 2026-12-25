@@ -76,6 +76,7 @@ class RecordingPrivacyGuard:
         *,
         case_id: int | None = None,
         trace_id: int | None = None,
+        feedback_ref: tuple[str, int] | None = None,
         extra_questions: tuple[str, ...] = (),
     ) -> None:
         self.events.append("privacy")

@@ -6,8 +6,10 @@ dùng chung một hợp đồng nên test không cần mạng.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from decimal import Decimal
 from typing import Any, Literal, Protocol, runtime_checkable
 
 from traffic_law_chatbot.config import ReasoningEffort
@@ -24,6 +26,7 @@ class ToolCall:
     name: str
     arguments: dict[str, Any] = field(default_factory=dict)
     raw_arguments: str = ""
+    arguments_invalid: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,8 +73,16 @@ class ToolLLMResult:
 class ProviderMaxPrice:
     """Trần đơn giá OpenRouter (USD / 1 triệu token) đã xác minh."""
 
-    prompt: float
-    completion: float
+    prompt: float | Decimal
+    completion: float | Decimal
+
+    def validated(self) -> tuple[float, float]:
+        for value in (self.prompt, self.completion):
+            if isinstance(value, bool) or not isinstance(value, (int, float, Decimal)):
+                raise ValueError("provider.max_price phải là số")
+            if not math.isfinite(value) or float(value) <= 0:
+                raise ValueError("provider.max_price phải hữu hạn và dương")
+        return float(self.prompt), float(self.completion)
 
 
 @dataclass(frozen=True, slots=True)

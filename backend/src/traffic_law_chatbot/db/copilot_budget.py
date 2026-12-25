@@ -38,7 +38,7 @@ def budget_month(clock: Clock, tz: ZoneInfo) -> str:
     return clock.now().astimezone(tz).strftime("%Y-%m")
 
 
-def _money(value: Decimal | float) -> Decimal:
+def money(value: Decimal | float | int | str) -> Decimal:
     """Chuẩn hoá về `numeric(12,6)` và làm tròn LÊN: không bao giờ hạ thấp nghĩa vụ chi phí."""
     try:
         amount = value if isinstance(value, Decimal) else Decimal(str(value))
@@ -123,8 +123,8 @@ async def reserve_call(
         companion_turn_id=companion_turn_id,
         eval_call_key=eval_call_key,
     )
-    amount = _money(amount_usd)
-    limit = _money(limit_usd)
+    amount = money(amount_usd)
+    limit = money(limit_usd)
     if amount <= 0:
         raise ValueError("amount_usd phải lớn hơn 0")
     resolved_attempt = 1 if attempt is None else attempt
@@ -222,7 +222,7 @@ async def _settle_locked(
     actual_usd: Decimal | float | None, cost_unknown: bool,
 ) -> None:
     amount: Decimal = reservation["amount_usd"]
-    actual = amount if cost_unknown or actual_usd is None else max(_money(actual_usd), Decimal(0))
+    actual = amount if cost_unknown or actual_usd is None else max(money(actual_usd), Decimal(0))
     await cur.execute(
         """
         UPDATE copilot_budget_months

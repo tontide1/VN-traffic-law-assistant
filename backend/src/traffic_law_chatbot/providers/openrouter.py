@@ -8,7 +8,6 @@ gọi alpha Decisions API (`typesafe/jev-1.14`) cho Cổng vào và Rerank. Modu
 from __future__ import annotations
 
 import json
-import math
 import time
 from collections.abc import Sequence
 from typing import Any
@@ -84,17 +83,10 @@ def _usage_from_decisions(payload: dict[str, Any]) -> tuple[Usage, float, bool]:
 def _provider_payload(provider: ProviderRouting | None) -> dict[str, Any]:
     if provider is None or provider.max_price is None:
         raise ProviderError("thieu_provider_max_price")
-    prompt = provider.max_price.prompt
-    completion = provider.max_price.completion
-    if not (
-        isinstance(prompt, (int, float))
-        and isinstance(completion, (int, float))
-        and math.isfinite(prompt)
-        and math.isfinite(completion)
-        and prompt > 0
-        and completion > 0
-    ):
-        raise ProviderError("thieu_provider_max_price")
+    try:
+        prompt, completion = provider.max_price.validated()
+    except (ValueError, OverflowError) as exc:
+        raise ProviderError("thieu_provider_max_price") from exc
     if not isinstance(provider.allow_fallbacks, bool):
         raise ProviderError("thieu_provider_max_price")
     return {
@@ -146,25 +138,29 @@ def _parse_tool_calls(message: dict[str, Any]) -> tuple[ToolCall, ...]:
         if not isinstance(name, str) or not name:
             raise ProviderError("loi_sinh")
         raw_args = function.get("arguments")
+        invalid = False
         if isinstance(raw_args, dict):
             arguments = raw_args
             raw_text = json.dumps(raw_args, ensure_ascii=False)
         elif isinstance(raw_args, str):
             raw_text = raw_args
             try:
-                parsed = json.loads(raw_args) if raw_args.strip() else {}
+                parsed = json.loads(raw_args)
             except ValueError:
-                parsed = {}
+                parsed = None
+            invalid = not isinstance(parsed, dict)
             arguments = parsed if isinstance(parsed, dict) else {}
         else:
             arguments = {}
             raw_text = ""
+            invalid = True
         calls.append(
             ToolCall(
                 id=str(raw.get("id") or f"call_{index}"),
                 name=name,
                 arguments=arguments,
                 raw_arguments=raw_text,
+                arguments_invalid=invalid,
             )
         )
     return tuple(calls)
@@ -193,6 +189,30 @@ class OpenRouterLLMClient:
         self._settings = settings
         self._base = settings.openrouter_base_url.rstrip("/")
 
+    async def _post_chat(
+        self, payload: dict[str, Any], timeout_seconds: float | None
+    ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+        try:
+            response = await self._http.post(
+                f"{self._base}/v1/chat/completions",
+                json=payload,
+                headers=self._headers(),
+                timeout=timeout_seconds,
+            )
+            response.raise_for_status()
+            data = response.json()
+        except (httpx.HTTPError, ValueError) as exc:
+            raise ProviderError("loi_sinh") from exc
+
+        try:
+            choice = data["choices"][0]
+            message = choice["message"]
+        except (KeyError, IndexError, TypeError) as exc:
+            raise ProviderError("loi_sinh") from exc
+        if not isinstance(message, dict):
+            raise ProviderError("loi_sinh")
+        return data, choice, message
+
     async def complete(
         self,
         messages: Sequence[Message],
@@ -217,23 +237,7 @@ class OpenRouterLLMClient:
             }
 
         started = time.monotonic()
-        try:
-            response = await self._http.post(
-                f"{self._base}/v1/chat/completions",
-                json=payload,
-                headers=self._headers(),
-                timeout=timeout_seconds,
-            )
-            response.raise_for_status()
-            data = response.json()
-        except (httpx.HTTPError, ValueError) as exc:
-            raise ProviderError("loi_sinh") from exc
-
-        try:
-            choice = data["choices"][0]
-            message = choice["message"]
-        except (KeyError, IndexError, TypeError) as exc:
-            raise ProviderError("loi_sinh") from exc
+        data, choice, message = await self._post_chat(payload, timeout_seconds)
 
         content = message.get("content")
         finish_reason = choice.get("finish_reason")
@@ -285,25 +289,7 @@ class OpenRouterLLMClient:
             }
 
         started = time.monotonic()
-        try:
-            response = await self._http.post(
-                f"{self._base}/v1/chat/completions",
-                json=payload,
-                headers=self._headers(),
-                timeout=timeout_seconds,
-            )
-            response.raise_for_status()
-            data = response.json()
-        except (httpx.HTTPError, ValueError) as exc:
-            raise ProviderError("loi_sinh") from exc
-
-        try:
-            choice = data["choices"][0]
-            message = choice["message"]
-        except (KeyError, IndexError, TypeError) as exc:
-            raise ProviderError("loi_sinh") from exc
-        if not isinstance(message, dict):
-            raise ProviderError("loi_sinh")
+        data, choice, message = await self._post_chat(payload, timeout_seconds)
 
         content = message.get("content")
         text = content if isinstance(content, str) else ""

@@ -17,7 +17,7 @@ import pytest
 import respx
 from psycopg_pool import AsyncConnectionPool
 
-from tests.support import FakeClock, run_with_pool
+from tests.support import FakeClock, run_with_pool, wait_until_lock_waits
 from traffic_law_chatbot.config import Settings, load_pipeline_config
 from traffic_law_chatbot.copilot.budget import (
     BudgetGrant,
@@ -162,6 +162,8 @@ def test_copilot_config_defaults_and_settings_env(monkeypatch: pytest.MonkeyPatc
     ("text", "expected"),
     [
         ("Liên hệ a.b+1@example.com để biết thêm", ("email_detected",)),
+        ("024 3822 1234", ("phone_detected",)),
+        ("+84 24 3822 1234", ("phone_detected",)),
         ("Số điện thoại 0912345678 hoặc +84 912 345 678", ("phone_detected",)),
         ("Gửi kèm Bearer abcdefghijklmnop", ("token_detected",)),
         ("Dùng sk-or-v1-abcdefghijklmnop", ("token_detected",)),
@@ -205,6 +207,9 @@ class FakePrivacyStore:
             and excerpt.revoked_at is None
             and (ids is None or excerpt.id in ids)
         ]
+
+    async def linked_questions(self, case_id: int | None, feedback_ref: tuple[str, int] | None) -> list[str]:
+        return []
 
     async def trace_question(self, trace_id: int) -> str | None:
         return self.questions.get(trace_id)
@@ -401,6 +406,12 @@ def test_privacy_guard_rechecks_revoked_at_in_postgres_before_each_llm_call(copi
             "INSERT INTO traces (question, status) VALUES (%s, 'error') RETURNING id", (question,)
         ).fetchone()[0]
 
+        feedback_id = conn.execute(
+            "INSERT INTO feedback (trace_id, rating) VALUES (%s, -1) RETURNING id", (trace_id,)
+        ).fetchone()[0]
+        conn.execute("UPDATE copilot_cases SET feedback_kind='rating', feedback_id=%s WHERE id=%s",
+                     (feedback_id, case_id))
+
     async def scenario(pool: AsyncConnectionPool) -> tuple[dict[str, object], dict[str, object], PrivacyViolation]:
         guard = PrivacyGuard(PostgresPrivacyStore(pool))
         first = await guard.build_llm_public_payload(case_id=int(case_id), excerpt_ids=[int(excerpt_id)])
@@ -411,6 +422,10 @@ def test_privacy_guard_rechecks_revoked_at_in_postgres_before_each_llm_call(copi
         second = await guard.build_llm_public_payload(case_id=int(case_id), excerpt_ids=[int(excerpt_id)])
         with pytest.raises(PrivacyViolation) as violation:
             await guard.assert_companion_message_allowed("Giải thích: " + question, trace_id=int(trace_id))
+        for reference in ({"case_id": case_id}, {"feedback_ref": ("rating", feedback_id)},
+                          {"case_id": case_id, "trace_id": trace_id + 1}):
+            with pytest.raises(PrivacyViolation, match="unapproved_trace_question"):
+                await guard.assert_companion_message_allowed(question, **reference)
         return first, second, violation.value
 
     first, second, violation = run_with_pool(copilot_privacy_db, scenario)
@@ -440,8 +455,8 @@ def test_cost_bound_uses_explicit_max_price_utf8_bytes_ceiling_and_rounds_up() -
         call_kind="agent",
         provider=BOUND_PROVIDER,
     )
-    payload_bytes = len(json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8"))
-    prompt_upper = payload_bytes + guard._config.copilot.template_overhead_tokens
+    payload_bytes = len(httpx.Request("POST", CHAT_URL, json=payload).content)
+    prompt_upper = payload_bytes + load_pipeline_config().copilot.template_overhead_tokens
     raw = (Decimal(prompt_upper) * Decimal("0.08") + Decimal(2000) * Decimal("0.40")) / Decimal(1_000_000)
     expected = raw.quantize(Decimal("0.000001"), rounding=ROUND_CEILING)
     assert bound.prompt_tokens_upper == prompt_upper
@@ -511,7 +526,7 @@ def test_cost_bound_rejects_max_tokens_above_kind_ceiling(call_kind: str, max_to
 
 def test_cost_bound_rejects_payload_over_utf8_byte_ceiling() -> None:
     guard = _guard(object(), FakeClock())
-    limit = guard._config.copilot.max_payload_utf8_bytes
+    limit = load_pipeline_config().copilot.max_payload_utf8_bytes
     oversized = {"messages": [{"role": "user", "content": "ạ" * limit}]}
     with pytest.raises(CopilotPayloadTooLarge) as excinfo:
         guard.cost_bound(
@@ -534,10 +549,10 @@ def test_cost_bound_accepts_explicit_payload_utf8_bytes_for_adapter_wiring() -> 
         call_kind="companion",
         provider=guard.default_provider_routing(),
     )
-    assert bound.prompt_tokens_upper == 512 + guard._config.copilot.template_overhead_tokens
+    assert bound.prompt_tokens_upper == 512 + load_pipeline_config().copilot.template_overhead_tokens
     assert bound.prompt_price_per_mtok == Decimal("0.08")
     assert guard.configured_model == COPILOT_MODEL
-    limit = guard._config.copilot.max_payload_utf8_bytes
+    limit = load_pipeline_config().copilot.max_payload_utf8_bytes
     with pytest.raises(CopilotPayloadTooLarge):
         guard.cost_bound(
             model=COPILOT_MODEL,
@@ -556,11 +571,11 @@ def test_cost_bound_accepts_explicit_payload_utf8_bytes_for_adapter_wiring() -> 
 
 
 def test_guard_constructor_rejects_budget_above_contract_ceiling() -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="vượt trần hợp đồng"):
         CopilotBudgetGuard(
             object(),  # type: ignore[arg-type]
             pipeline_config=load_pipeline_config(),
-            settings=_settings(copilot_monthly_budget_usd=2.01),
+            settings=_settings().model_copy(update={"copilot_monthly_budget_usd": 2.01}),
             clock=FakeClock(),
         )
     # Settings cũng chặn ngay khi nạp env vượt trần.
@@ -736,7 +751,8 @@ def test_complete_with_tools_cost_null_sets_cost_unknown_and_malformed_arguments
     assert result.cost_unknown is True
     assert result.cost_usd == 0.0
     assert result.tool_calls == (
-        ToolCall(id="call_bad", name="corpus_lookup", arguments={}, raw_arguments="{không phải json"),
+        ToolCall(id="call_bad", name="corpus_lookup", arguments={}, raw_arguments="{không phải json",
+                 arguments_invalid=True),
     )
 
 
@@ -935,36 +951,6 @@ def test_cost_unknown_timeout_and_reconcile_settle_full_reserve_into_reserved_mo
     assert all(row[2] == row[3] for row in rows)
 
 
-async def _wait_until_lock_waits(
-    pool: AsyncConnectionPool,
-    expected: int,
-    tasks: list[asyncio.Task[object]],
-) -> None:
-    deadline = asyncio.get_running_loop().time() + 5
-    async with pool.connection() as conn, conn.cursor() as cur:
-        while True:
-            for task in tasks:
-                if task.done():
-                    if (error := task.exception()) is not None:
-                        raise error
-                    raise AssertionError("reserve hoàn tất khi dòng tháng còn bị khoá")
-            await cur.execute("SELECT pg_stat_clear_snapshot()")
-            await cur.execute(
-                """
-                SELECT count(*) FROM pg_stat_activity
-                WHERE datname = current_database()
-                  AND wait_event_type = 'Lock'
-                  AND query LIKE '%UPDATE copilot_budget_months%'
-                """
-            )
-            row = await cur.fetchone()
-            if row is not None and int(row[0]) >= expected:
-                return
-            if asyncio.get_running_loop().time() > deadline:
-                raise AssertionError("reserve không chờ khoá dòng tháng như mong đợi")
-            await asyncio.sleep(0.01)
-
-
 def test_concurrent_reserves_near_two_dollar_ceiling_grant_exactly_one(copilot_budget_db: str) -> None:
     clock = FakeClock(datetime(2026, 12, 15, 3, 0, tzinfo=UTC))
     bound = _guard(object(), clock).cost_bound(
@@ -1001,7 +987,7 @@ def test_concurrent_reserves_near_two_dollar_ceiling_grant_exactly_one(copilot_b
                 )
                 for index in range(2)
             ]
-            await _wait_until_lock_waits(pool, expected=2, tasks=tasks)
+            await wait_until_lock_waits(pool, expected=2, tasks=tasks, table="copilot_budget_months")
             await locker.rollback()
             return list(await asyncio.gather(*tasks, return_exceptions=True))
 

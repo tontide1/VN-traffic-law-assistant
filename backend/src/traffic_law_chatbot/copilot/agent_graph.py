@@ -610,18 +610,21 @@ def _normalise_tool_calls(raw_calls: object, step_seq: int) -> list[dict[str, An
             call_id = getattr(raw, "id", None) or f"call_{step_seq}_{index + 1}"
             name = getattr(raw, "name", None) or ""
             raw_arguments = getattr(raw, "arguments", None)
+        invalid = raw.get("arguments_invalid") if isinstance(raw, Mapping) else getattr(raw, "arguments_invalid", False)
         if isinstance(raw_arguments, str):
             try:
                 parsed = json.loads(raw_arguments)
             except (TypeError, ValueError):
-                parsed = {}
-            raw_arguments = parsed if isinstance(parsed, Mapping) else {}
-        arguments = _plain_mapping(raw_arguments) if raw_arguments is not None else {}
+                parsed = None
+            raw_arguments = parsed
+        invalid = invalid or not isinstance(raw_arguments, Mapping)
+        arguments = {} if invalid else _plain_mapping(raw_arguments)
         calls.append(
             {
                 "id": str(call_id).strip() or f"call_{step_seq}_{index + 1}",
                 "name": str(name).strip(),
                 "arguments": arguments or {},
+                "arguments_invalid": bool(invalid),
             }
         )
     return calls
@@ -938,7 +941,10 @@ async def _execute_tools(
         arguments = _plain_mapping(call.get("arguments")) or {}
         st["tool_calls_total"] = _safe_int(st.get("tool_calls_total")) + 1
         try:
-            outcome = await deps.toolbox.call(tool_name, arguments)
+            if call.get("arguments_invalid"):
+                outcome = ToolOutcome(tool=tool_name, ok=False, result={}, error_code="invalid_tool_arguments")
+            else:
+                outcome = await deps.toolbox.call(tool_name, arguments)
         except Exception as exc:
             code = getattr(exc, "error_code", None) or getattr(exc, "code", None) or "tool_error"
             outcome = ToolOutcome(

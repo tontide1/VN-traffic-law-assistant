@@ -12,7 +12,7 @@ import logging
 from collections.abc import AsyncIterator, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import Decimal
 from typing import Any, Literal, Protocol, cast, runtime_checkable
 from zoneinfo import ZoneInfo
 
@@ -32,7 +32,6 @@ from traffic_law_chatbot.security.clock import Clock
 
 LOGGER = logging.getLogger(__name__)
 
-_MONEY_QUANTUM = Decimal("0.000001")
 _SSE_KEEPALIVE_SECONDS = 15.0
 _FORBIDDEN_STATE_KEYS = frozenset({"excerpt_text", "redacted_text"})
 
@@ -99,15 +98,7 @@ def _engine_blocked_detail(policy: EnginePolicy, engine_mode: str) -> str:
 
 
 def _money(value: Decimal | float | int | str) -> Decimal:
-    try:
-        amount = value if isinstance(value, Decimal) else Decimal(str(value))
-    except (InvalidOperation, ValueError) as exc:
-        raise ValueError(f"số tiền không hợp lệ: {value!r}") from exc
-    if not amount.is_finite():
-        raise ValueError(f"số tiền không hữu hạn: {value!r}")
-    if amount < 0:
-        amount = Decimal(0)
-    return amount.quantize(_MONEY_QUANTUM, rounding=ROUND_HALF_UP)
+    return max(Decimal(0), copilot_budget.money(value))
 
 
 def _jsonable(value: Any) -> Any:

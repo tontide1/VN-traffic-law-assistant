@@ -208,6 +208,7 @@ class CompanionPrivacyGuard(Protocol):
         *,
         case_id: int | None = None,
         trace_id: int | None = None,
+        feedback_ref: tuple[str, int] | None = None,
         extra_questions: Sequence[str] = (),
     ) -> None: ...
 
@@ -678,6 +679,7 @@ class CompanionOrchestrator:
                 guard_text,
                 case_id=case_id,
                 trace_id=context.trace_id,
+                feedback_ref=(context.feedback_ref.kind, context.feedback_ref.id) if context.feedback_ref else None,
             )
         except Exception as exc:
             code = getattr(exc, "code", None)

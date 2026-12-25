@@ -10,7 +10,7 @@ import psycopg
 import pytest
 from psycopg_pool import AsyncConnectionPool
 
-from tests.support import run_with_pool
+from tests.support import run_with_pool, wait_until_lock_waits
 from traffic_law_chatbot.db.budget import DuplicateBudgetReservation, release_orphans, reserve, settle
 
 DAY = date(2026, 12, 6)
@@ -79,34 +79,6 @@ def test_reserve_grants_within_limit_and_refuses_when_full(test_database_url: st
     assert all(entry["day"] == DAY and entry["settled_at"] is None for entry in reservations.values())
 
 
-async def _wait_until_lock_waits(pool: AsyncConnectionPool, expected: int, tasks: list[asyncio.Task[bool]]) -> None:
-    """Chờ đủ `expected` backend đang chờ khoá ở chính `UPDATE budget_days`, hoặc lỗi sớm."""
-    deadline = asyncio.get_running_loop().time() + 5
-    async with pool.connection() as conn, conn.cursor() as cur:
-        while True:
-            for task in tasks:
-                if task.done():
-                    if (error := task.exception()) is not None:
-                        raise error
-                    raise AssertionError("reserve hoàn tất khi dòng ngày còn bị khoá")
-            # `pg_stat_activity` đọc theo snapshot giao dịch; xoá mỗi vòng để thấy worker mới chờ khoá.
-            await cur.execute("SELECT pg_stat_clear_snapshot()")
-            await cur.execute(
-                """
-                SELECT count(*) FROM pg_stat_activity
-                WHERE datname = current_database()
-                  AND wait_event_type = 'Lock'
-                  AND query LIKE '%UPDATE budget_days%'
-                """
-            )
-            row = await cur.fetchone()
-            if row is not None and int(row[0]) >= expected:
-                return
-            if asyncio.get_running_loop().time() > deadline:
-                raise AssertionError("reserve không chờ khoá dòng ngày như mong đợi")
-            await asyncio.sleep(0.01)
-
-
 def test_concurrent_reserves_with_one_slot_grant_exactly_one(test_database_url: str) -> None:
     first, second = (_trace_id(test_database_url) for _ in range(2))
     _seed_budget_day(test_database_url)
@@ -120,7 +92,7 @@ def test_concurrent_reserves_with_one_slot_grant_exactly_one(test_database_url: 
                 asyncio.create_task(reserve(pool, trace_id=trace_id, day=DAY, amount_usd=AMOUNT, limit_usd=AMOUNT))
                 for trace_id in (first, second)
             ]
-            await _wait_until_lock_waits(pool, expected=2, tasks=tasks)
+            await wait_until_lock_waits(pool, expected=2, tasks=tasks)
             await locker.rollback()
             return await asyncio.gather(*tasks)
 
@@ -320,7 +292,7 @@ def test_concurrent_chat_and_mcp_reserves_last_slot_grant_exactly_one(test_datab
                 asyncio.create_task(reserve(pool, trace_id=trace_id, day=DAY, amount_usd=AMOUNT, limit_usd=AMOUNT)),
                 asyncio.create_task(reserve(pool, mcp_call_id=call_id, day=DAY, amount_usd=AMOUNT, limit_usd=AMOUNT)),
             ]
-            await _wait_until_lock_waits(pool, expected=2, tasks=tasks)
+            await wait_until_lock_waits(pool, expected=2, tasks=tasks)
             await locker.rollback()
             return await asyncio.gather(*tasks)
 

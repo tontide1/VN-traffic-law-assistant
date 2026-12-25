@@ -18,7 +18,7 @@ from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 
 _EMAIL_PATTERN = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
-_PHONE_PATTERN = re.compile(r"(?<!\d)(?:\+84|84|0)(?:[\s.\-]?\d){9}(?!\d)")
+_PHONE_PATTERN = re.compile(r"(?<!\d)(?:\+84|84|0)(?:[\s.\-]?\d){9,10}(?!\d)")
 _TOKEN_PATTERNS = (
     re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=\-]{12,}"),
     re.compile(r"\bsk-[A-Za-z0-9_\-]{12,}"),
@@ -87,6 +87,11 @@ class PrivacyStore(Protocol):
         ...
 
 
+    async def linked_questions(
+        self, case_id: int | None, feedback_ref: tuple[str, int] | None
+    ) -> list[str]: ...
+
+
 class PostgresPrivacyStore:
     """Đọc trực tiếp PostgreSQL để mỗi lượt dựng payload luôn thấy trạng thái thu hồi mới nhất."""
 
@@ -122,8 +127,25 @@ class PostgresPrivacyStore:
             row = await cur.fetchone()
         return str(row[0]) if row is not None and row[0] is not None else None
 
-
-RUNTIME_CONTEXT_FIELDS = PUBLIC_CONTEXT_FIELDS
+    async def linked_questions(
+        self, case_id: int | None, feedback_ref: tuple[str, int] | None
+    ) -> list[str]:
+        kind, identifier = feedback_ref or (None, None)
+        async with self._pool.connection() as conn, conn.cursor() as cur:
+            await cur.execute(
+                """
+                WITH refs(kind, id) AS (
+                    SELECT feedback_kind, feedback_id FROM copilot_cases WHERE id = %s
+                    UNION SELECT %s::text, %s::bigint
+                )
+                SELECT t.question FROM refs r
+                LEFT JOIN feedback f ON r.kind = 'rating' AND f.id = r.id
+                LEFT JOIN citation_reports c ON r.kind = 'citation' AND c.id = r.id
+                JOIN traces t ON t.id = COALESCE(f.trace_id, c.trace_id)
+                WHERE t.question IS NOT NULL
+                """, (case_id, kind, identifier)
+            )
+            return [row[0] for row in await cur.fetchall()]
 
 
 @dataclass(frozen=True, slots=True)
@@ -265,6 +287,7 @@ class PrivacyGuard:
         *,
         case_id: int | None = None,
         trace_id: int | None = None,
+        feedback_ref: tuple[str, int] | None = None,
         extra_questions: Sequence[str] = (),
     ) -> None:
         """Chặn tin nhắn Companion chứa PII hoặc câu hỏi thô chưa duyệt."""
@@ -277,6 +300,10 @@ class PrivacyGuard:
             question = await self._store.trace_question(trace_id)
             if question:
                 questions.append(question)
+        if case_id is not None or feedback_ref is not None:
+            if self._store is None:
+                raise PrivacyViolation("trace_store_unavailable", "case_id")
+            questions.extend(await self._store.linked_questions(case_id, feedback_ref))
         if case_id is not None and self._store is not None:
             excerpts = await self.load_active_excerpts(case_id=case_id)
             approved_texts.extend(excerpt.redacted_text for excerpt in excerpts)
