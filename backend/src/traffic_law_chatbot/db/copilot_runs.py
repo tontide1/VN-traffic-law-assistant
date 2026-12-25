@@ -17,6 +17,8 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
 
+from traffic_law_chatbot.db.copilot_budget import settle_web_orphans
+
 SINGLE_ACTIVE_INDEX = "uq_copilot_runs_single_active"
 ENGINE_MODES = ("workflow", "agent")
 RUN_STATUSES = (
@@ -503,40 +505,7 @@ async def reconcile_restart(pool: AsyncConnectionPool) -> RestartReconciliation:
                 "UPDATE copilot_runs SET last_call_uncertain = true, updated_at = now() WHERE id = ANY(%s)",
                 (uncertain_ids,),
             )
-        await cur.execute(
-            """
-            SELECT id, month, amount_usd
-            FROM copilot_budget_reservations
-            WHERE actual_usd IS NULL
-            ORDER BY id
-            FOR UPDATE
-            """,
-        )
-        open_reservations = await cur.fetchall()
-        per_month: dict[str, Decimal] = {}
-        settled_ids: list[int] = []
-        for reservation in open_reservations:
-            month = reservation["month"]
-            per_month[month] = per_month.get(month, Decimal(0)) + reservation["amount_usd"]
-            settled_ids.append(int(reservation["id"]))
-        if settled_ids:
-            await cur.execute(
-                """
-                UPDATE copilot_budget_reservations
-                SET call_state = 'uncertain_crash', actual_usd = amount_usd, settled_at = now()
-                WHERE id = ANY(%s)
-                """,
-                (settled_ids,),
-            )
-            for month, total in per_month.items():
-                await cur.execute(
-                    """
-                    UPDATE copilot_budget_months
-                    SET reserved_usd = reserved_usd - %s, spent_usd = spent_usd + %s, updated_at = now()
-                    WHERE month = %s
-                    """,
-                    (total, total, month),
-                )
+        settled_ids = await settle_web_orphans(cur)
     return RestartReconciliation(
         paused_run_ids=tuple(running_ids),
         uncertain_run_ids=tuple(uncertain_ids),

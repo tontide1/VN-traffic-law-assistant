@@ -32,7 +32,7 @@ def upgrade() -> None:
             id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
             month text NOT NULL REFERENCES copilot_budget_months (month) ON DELETE CASCADE,
             owner_kind text NOT NULL CHECK (owner_kind IN ('run_call', 'companion_call', 'eval_call')),
-            run_id bigint REFERENCES copilot_runs (id) ON DELETE SET NULL,
+            run_id bigint REFERENCES copilot_runs (id) ON DELETE RESTRICT,
             step_seq integer CHECK (step_seq IS NULL OR step_seq >= 0),
             attempt integer NOT NULL DEFAULT 1 CHECK (attempt >= 1),
             companion_turn_id text,

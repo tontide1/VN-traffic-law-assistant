@@ -42,7 +42,6 @@ EVIDENCE_KINDS = frozenset(
     }
 )
 APPROVAL_MODES = frozenset({"manual", "ai_assisted"})
-FEEDBACK_KINDS = frozenset({"rating", "citation"})
 
 RETENTION_DAYS = 90
 ORPHAN_MINIMUM_AGE = timedelta(hours=24)
@@ -59,10 +58,6 @@ _APPROVAL_COLUMNS = (
     "id, case_id, run_id, approval_mode, supersedes_approval_id, approved_by_account_id, "
     "agent_draft_snapshot, final_decision_json, decision, approved_at"
 )
-_RESOLUTION_COLUMNS = (
-    "feedback_kind, feedback_id, resolved_by_account_id, resolved_at, resolution_note, linked_case_id"
-)
-
 
 class CopilotEvidenceError(Exception):
     """Lỗi nghiệp vụ của kho bằng chứng Copilot."""
@@ -126,16 +121,6 @@ class ApprovalRecord:
 
 
 @dataclass(frozen=True, slots=True)
-class FeedbackResolution:
-    feedback_kind: str
-    feedback_id: int
-    resolved_by_account_id: int
-    resolved_at: datetime
-    resolution_note: str | None
-    linked_case_id: int | None
-
-
-@dataclass(frozen=True, slots=True)
 class PurgeReport:
     expired_case_ids: tuple[int, ...]
     deleted_evidences: int
@@ -181,6 +166,7 @@ def write_snapshot_atomically(evidence_dir: Path, sha256: str, content: bytes, e
     if os.path.lexists(destination):
         if not stat.S_ISREG(os.lstat(destination).st_mode):
             raise EvidenceStorageError(f"đích bản chụp không phải tệp thường: {destination}")
+        _verify_snapshot(destination, sha256)
         return filename
     fd, temp_name = tempfile.mkstemp(prefix=f".{sha256}.", suffix=".tmp", dir=directory)
     try:
@@ -258,6 +244,26 @@ def _resolution_evidence_ids(final_decision: dict[str, Any]) -> list[int]:
     return ids
 
 
+async def _check_run(conn: AsyncConnection, case_id: int, run_id: int | None) -> None:
+    if run_id is not None:
+        row = await (await conn.execute(
+            "SELECT id FROM copilot_runs WHERE id = %s AND case_id = %s FOR SHARE", (run_id, case_id)
+        )).fetchone()
+        if row is None:
+            raise ValueError("run_id không thuộc hồ sơ")
+
+
+def _verify_snapshot(path: Path, digest: str) -> None:
+    try:
+        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as handle:
+            if (stat.S_ISREG(os.fstat(handle.fileno()).st_mode)
+                    and hashlib.file_digest(handle, "sha256").hexdigest() == digest):
+                return
+    except OSError as exc:
+        raise EvidenceStorageError("Không đọc được bản chụp") from exc
+    raise EvidenceStorageError("Bản chụp không khớp SHA-256")
+
+
 async def add_evidence(
     pool: AsyncConnectionPool,
     *,
@@ -302,7 +308,10 @@ async def add_evidence(
         if resolved_sha is not None:
             _validate_sha256(resolved_sha)
         if relative_path is not None:
+            if resolved_sha is None:
+                raise ValueError("storage_relpath yêu cầu sha256")
             _validate_relpath(relative_path, resolved_sha)
+            directory = evidence_dir or default_evidence_dir()
         resolved_length = byte_length
         if resolved_length is not None and resolved_length < 0:
             raise ValueError("byte_length phải không âm")
@@ -311,9 +320,12 @@ async def add_evidence(
         confirmed_at = datetime.now(UTC)
 
     async with pool.connection() as conn, conn.transaction():
+        await _check_run(conn, case_id, run_id)
+        if resolved_sha is not None:
+            await conn.execute("SELECT pg_advisory_xact_lock(%s)", (sha256_lock_key(resolved_sha),))
+            if payload is None and directory and relative_path:
+                await asyncio.to_thread(_verify_snapshot, directory / relative_path, resolved_sha)
         if payload is not None and directory is not None and resolved_sha is not None:
-            async with conn.cursor() as cur:
-                await cur.execute("SELECT pg_advisory_xact_lock(%s)", (sha256_lock_key(resolved_sha),))
             await asyncio.to_thread(
                 write_snapshot_atomically,
                 directory,
@@ -410,6 +422,10 @@ async def record_approval(
     linked_ids = sorted(set(explicit_ids) | set(resolution_ids))
 
     async with pool.connection() as conn, conn.transaction(), conn.cursor(row_factory=dict_row) as cur:
+        await cur.execute("SELECT id FROM copilot_cases WHERE id = %s AND closed_at IS NULL FOR UPDATE", (case_id,))
+        if await cur.fetchone() is None:
+            raise ValueError("Hồ sơ đã đóng hoặc không tồn tại")
+        await _check_run(conn, case_id, run_id)
         if supersedes_approval_id is not None:
             await cur.execute(
                 "SELECT case_id FROM copilot_approvals WHERE id = %s",
@@ -499,75 +515,7 @@ async def list_approval_evidence_ids(pool: AsyncConnectionPool, approval_id: int
     return [int(row[0]) for row in rows]
 
 
-async def close_feedback(
-    pool: AsyncConnectionPool,
-    *,
-    feedback_kind: str,
-    feedback_id: int,
-    resolved_by_account_id: int,
-    resolution_note: str | None = None,
-    linked_case_id: int | None = None,
-    resolved_at: datetime | None = None,
-) -> FeedbackResolution:
-    """Đóng phản hồi theo khóa kép, tách biệt hoàn toàn với bảng `feedback`/`citation_reports`/`traces`."""
-    _validate_choice(feedback_kind, FEEDBACK_KINDS, "feedback_kind")
-    async with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
-        await cur.execute(
-            f"""
-            INSERT INTO copilot_feedback_resolutions (
-                feedback_kind, feedback_id, resolved_by_account_id, resolved_at,
-                resolution_note, linked_case_id
-            )
-            VALUES (%s, %s, %s, COALESCE(%s, now()), %s, %s)
-            ON CONFLICT (feedback_kind, feedback_id) DO NOTHING
-            RETURNING {_RESOLUTION_COLUMNS}
-            """,
-            (
-                feedback_kind,
-                feedback_id,
-                resolved_by_account_id,
-                resolved_at,
-                resolution_note,
-                linked_case_id,
-            ),
-        )
-        row = await cur.fetchone()
-        if row is None:
-            await cur.execute(
-                f"""
-                SELECT {_RESOLUTION_COLUMNS}
-                FROM copilot_feedback_resolutions
-                WHERE feedback_kind = %s AND feedback_id = %s
-                """,
-                (feedback_kind, feedback_id),
-            )
-            row = await cur.fetchone()
-    if row is None:
-        raise RuntimeError("không đọc được bản ghi đóng phản hồi")
-    return FeedbackResolution(**row)
-
-
-async def get_feedback_resolution(
-    pool: AsyncConnectionPool,
-    *,
-    feedback_kind: str,
-    feedback_id: int,
-) -> FeedbackResolution | None:
-    _validate_choice(feedback_kind, FEEDBACK_KINDS, "feedback_kind")
-    async with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
-        await cur.execute(
-            f"""
-            SELECT {_RESOLUTION_COLUMNS}
-            FROM copilot_feedback_resolutions
-            WHERE feedback_kind = %s AND feedback_id = %s
-            """,
-            (feedback_kind, feedback_id),
-        )
-        row = await cur.fetchone()
-    return FeedbackResolution(**row) if row else None
-
-
-async def _delete_expired_temp(cur: AsyncCursor[dict[str, Any]], case_ids: Sequence[int]) -> int:
+async def _delete_expired_temp(cur: AsyncCursor[dict[str, Any]], case_ids: Sequence[int]) -> None:
     await cur.execute(
         """
         DELETE FROM copilot_run_steps
@@ -591,18 +539,7 @@ async def _delete_expired_temp(cur: AsyncCursor[dict[str, Any]], case_ids: Seque
         (list(case_ids),),
     )
     await cur.execute("DELETE FROM copilot_approved_excerpts WHERE case_id = ANY(%s)", (list(case_ids),))
-    await cur.execute(
-        """
-        DELETE FROM copilot_evidences e
-        WHERE e.case_id = ANY(%s)
-          AND e.pinned_for_approval = false
-          AND NOT EXISTS (
-              SELECT 1 FROM copilot_approval_evidences ae WHERE ae.evidence_id = e.id
-          )
-        """,
-        (list(case_ids),),
-    )
-    return max(cur.rowcount or 0, 0)
+
 
 
 async def _release_session_lock(conn: AsyncConnection[Any], key: int) -> None:
@@ -664,7 +601,6 @@ async def purge_expired_cases(
     deleted_evidences = 0
     deleted_files: list[str] = []
     errors: list[str] = []
-    ran_delete = False
     for sha256 in candidate_shas:
         key = sha256_lock_key(sha256)
         async with pool.connection() as conn:
@@ -678,20 +614,19 @@ async def purge_expired_cases(
                 async with conn.transaction(), conn.cursor(row_factory=dict_row) as cur:
                     await cur.execute(
                         """
-                        SELECT DISTINCT e.storage_relpath
-                        FROM copilot_evidences e
-                        WHERE e.case_id = ANY(%s)
-                          AND e.sha256 = %s
-                          AND e.pinned_for_approval = false
-                          AND e.storage_relpath IS NOT NULL
+                        DELETE FROM copilot_evidences e
+                        WHERE e.case_id = ANY(%s) AND e.sha256 = %s
+                          AND NOT e.pinned_for_approval
                           AND NOT EXISTS (
                               SELECT 1 FROM copilot_approval_evidences ae WHERE ae.evidence_id = e.id
                           )
+                        RETURNING storage_relpath
                         """,
                         (expired_ids, sha256),
                     )
-                    relpaths = {str(row["storage_relpath"]) for row in await cur.fetchall()}
-                    batch_deleted = await _delete_expired_temp(cur, expired_ids)
+                    deleted = await cur.fetchall()
+                    batch_deleted = len(deleted)
+                    relpaths = {row["storage_relpath"] for row in deleted if row["storage_relpath"]}
                     await cur.execute(
                         "SELECT EXISTS (SELECT 1 FROM copilot_evidences WHERE sha256 = %s) AS present",
                         (sha256,),
@@ -699,10 +634,10 @@ async def purge_expired_cases(
                     row = await cur.fetchone()
                     still_referenced = bool(row and row["present"])
                 deleted_evidences += batch_deleted
-                ran_delete = True
                 if not still_referenced:
                     for relpath in sorted(relpaths):
                         try:
+                            _validate_relpath(relpath, sha256)
                             if _unlink_snapshot(evidence_dir, relpath):
                                 deleted_files.append(relpath)
                         except (OSError, EvidenceStorageError, ValueError) as exc:
@@ -713,9 +648,17 @@ async def purge_expired_cases(
                 if locked:
                     await _release_session_lock(conn, key)
 
-    if not ran_delete:
-        async with pool.connection() as conn, conn.transaction(), conn.cursor(row_factory=dict_row) as cur:
-            deleted_evidences += await _delete_expired_temp(cur, expired_ids)
+    async with pool.connection() as conn, conn.transaction(), conn.cursor(row_factory=dict_row) as cur:
+        await _delete_expired_temp(cur, expired_ids)
+        await cur.execute(
+            """
+            DELETE FROM copilot_evidences e WHERE e.case_id = ANY(%s) AND e.sha256 IS NULL
+              AND NOT e.pinned_for_approval
+              AND NOT EXISTS (SELECT 1 FROM copilot_approval_evidences ae WHERE ae.evidence_id = e.id)
+            """,
+            (expired_ids,),
+        )
+        deleted_evidences += cur.rowcount
 
     return PurgeReport(
         expired_case_ids=tuple(expired_ids),

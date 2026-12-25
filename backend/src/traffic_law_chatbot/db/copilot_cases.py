@@ -277,7 +277,8 @@ async def set_case_status(pool: AsyncConnectionPool, *, case_id: int, status: st
         raise ValueError("Đóng hồ sơ phải dùng close_case để ghi closed_at")
     async with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         await cur.execute(
-            f"UPDATE copilot_cases SET status = %s, updated_at = now() WHERE id = %s RETURNING {_CASE_COLUMNS}",
+            "UPDATE copilot_cases SET status = %s, updated_at = now() "
+            f"WHERE id = %s AND closed_at IS NULL RETURNING {_CASE_COLUMNS}",
             (status, case_id),
         )
         row = await cur.fetchone()

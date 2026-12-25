@@ -42,15 +42,6 @@ MONTH = "2026-12"
 NEXT_MONTH = "2027-01"
 
 
-@pytest.fixture(autouse=True)
-def _clean_copilot_tables(test_database_url: str) -> None:
-    with psycopg.connect(test_database_url) as conn:
-        conn.execute(
-            "TRUNCATE copilot_budget_reservations, copilot_budget_months, copilot_run_events, "
-            "copilot_run_steps, copilot_runs, copilot_cases RESTART IDENTITY CASCADE"
-        )
-
-
 def _create_case(database_url: str, key: str = "schedule-2026-W52") -> int:
     with psycopg.connect(database_url) as conn:
         row = conn.execute(
@@ -483,6 +474,11 @@ def test_reconcile_restart_pauses_running_settles_orphans_and_is_repeatable(test
         assert settled is not None
         assert await mark_dispatched(pool, settled)
         assert await settle_completed(pool, settled, actual_usd=Decimal("0.001"))
+        live_eval = await reserve_call(
+            pool, month="2027-02", owner_kind="eval_call", eval_call_key="case-2",
+            amount_usd=Decimal("0.003"), limit_usd=Decimal("2.00"),
+        )
+        assert live_eval and await mark_dispatched(pool, live_eval)
         return {
             "run_id": run_id,
             "dispatched": dispatched,

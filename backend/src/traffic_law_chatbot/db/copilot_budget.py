@@ -14,6 +14,7 @@ from datetime import datetime
 from decimal import ROUND_CEILING, Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
 
+from psycopg import AsyncCursor
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 
@@ -212,25 +213,46 @@ async def _settle(
         reservation = await cur.fetchone()
         if reservation is None or reservation["actual_usd"] is not None:
             return False
-        amount: Decimal = reservation["amount_usd"]
-        actual = amount if cost_unknown or actual_usd is None else max(_money(actual_usd), Decimal(0))
-        await cur.execute(
-            """
-            UPDATE copilot_budget_months
-            SET reserved_usd = reserved_usd - %s, spent_usd = spent_usd + %s, updated_at = now()
-            WHERE month = %s
-            """,
-            (amount, actual, reservation["month"]),
-        )
-        await cur.execute(
-            """
-            UPDATE copilot_budget_reservations
-            SET call_state = %s, actual_usd = %s, settled_at = now()
-            WHERE id = %s
-            """,
-            (call_state, actual, reservation_id),
-        )
+        await _settle_locked(cur, reservation, call_state, actual_usd, cost_unknown)
     return True
+
+
+async def _settle_locked(
+    cur: AsyncCursor, reservation: dict, call_state: str,
+    actual_usd: Decimal | float | None, cost_unknown: bool,
+) -> None:
+    amount: Decimal = reservation["amount_usd"]
+    actual = amount if cost_unknown or actual_usd is None else max(_money(actual_usd), Decimal(0))
+    await cur.execute(
+        """
+        UPDATE copilot_budget_months
+        SET reserved_usd = reserved_usd - %s, spent_usd = spent_usd + %s, updated_at = now()
+        WHERE month = %s
+        """,
+        (amount, actual, reservation["month"]),
+    )
+    await cur.execute(
+        """
+        UPDATE copilot_budget_reservations
+        SET call_state = %s, actual_usd = %s, settled_at = now()
+        WHERE id = %s
+        """,
+        (call_state, actual, reservation["id"]),
+    )
+
+
+async def settle_web_orphans(cur: AsyncCursor) -> list[int]:
+    await cur.execute(
+        """
+        SELECT id, month, amount_usd FROM copilot_budget_reservations
+        WHERE actual_usd IS NULL AND owner_kind IN ('run_call', 'companion_call')
+        ORDER BY id FOR UPDATE
+        """
+    )
+    rows = await cur.fetchall()
+    for row in rows:
+        await _settle_locked(cur, row, "uncertain_crash", None, True)
+    return [row["id"] for row in rows]
 
 
 async def settle_completed(

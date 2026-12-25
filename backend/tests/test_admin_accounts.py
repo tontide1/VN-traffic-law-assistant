@@ -476,6 +476,20 @@ def test_cannot_delete_self_and_missing_accounts_return_404(client: TestClient, 
     )
 
 
+def test_delete_preserves_copilot_audit(client: TestClient, test_database_url: str) -> None:
+    _login_as_super(client, test_database_url)
+    target_id = _make_account(client, test_database_url, TARGET_EMAIL, "admin")
+    with psycopg.connect(test_database_url) as conn:
+        conn.execute(
+            "INSERT INTO copilot_feedback_resolutions (feedback_kind, feedback_id, resolved_by_account_id) "
+            "VALUES ('rating', 1, %s)", (target_id,),
+        )
+    _admin_login(client, SUPER_EMAIL)
+    response = client.delete(f"{ACCOUNTS}/{target_id}", headers=WRITE_HEADERS)
+    assert response.status_code == 409 and "Copilot" in response.json()["detail"]
+    assert _account_row(test_database_url, TARGET_EMAIL) is not None
+
+
 def test_delete_without_purge_keeps_trace_question(client: TestClient, test_database_url: str) -> None:
     _login_as_super(client, test_database_url)
     target_id = _make_account(client, test_database_url, TARGET_EMAIL, "user")

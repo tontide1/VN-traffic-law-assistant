@@ -13,6 +13,7 @@ import json
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, is_dataclass
 from datetime import UTC, date, datetime
+from pathlib import Path
 from typing import Any, Literal, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
@@ -560,7 +561,8 @@ def _optional_int(value: object) -> int | None:
 
 
 class _DbEvidenceWriter:
-    def __init__(self, pool: Any) -> None:
+    def __init__(self, pool: Any, directory: Path | None) -> None:
+        self._directory = directory
         self._pool = pool
 
     async def create_evidence(
@@ -591,7 +593,7 @@ class _DbEvidenceWriter:
             content_type=evidence.get("content_type")
             if isinstance(evidence.get("content_type"), str)
             else None,
-            content=None,
+            evidence_dir=self._directory,
             sha256=evidence.get("sha256") if isinstance(evidence.get("sha256"), str) else None,
             byte_length=_optional_int(evidence.get("byte_length")),
             storage_relpath=evidence.get("storage_relpath")
@@ -717,7 +719,7 @@ class CopilotToolbox:
             _DbCaseContextRepository(pool) if pool is not None else None
         )
         self._evidence_repository = evidence_repository or (
-            _DbEvidenceWriter(pool) if pool is not None else None
+            _DbEvidenceWriter(pool, getattr(fetcher, 'evidence_dir', None)) if pool is not None else None
         )
         self._search_service = search_service
         self._fetcher = fetcher

@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from psycopg import AsyncCursor
+from psycopg.errors import ForeignKeyViolation
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 
@@ -198,7 +199,12 @@ class AdminAccountRepository:
                     "UPDATE conversations SET title = %s WHERE account_id = %s",
                     (PURGE_CONVERSATION_TITLE, target_id),
                 )
-            await cur.execute("DELETE FROM accounts WHERE id = %s", (target_id,))
+            try:
+                await cur.execute("DELETE FROM accounts WHERE id = %s", (target_id,))
+            except ForeignKeyViolation as exc:
+                if not (exc.diag.table_name or "").startswith("copilot_"):
+                    raise
+                raise AdminAccountProtected("Tài khoản có nhật ký Copilot cần lưu giữ. Hãy khóa thay vì xóa.") from exc
 
     async def has_super_admin(self) -> bool:
         """Còn super_admin nào đăng nhập được (chưa khoá) không."""

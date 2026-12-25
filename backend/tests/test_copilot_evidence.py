@@ -6,7 +6,6 @@ import asyncio
 import hashlib
 import os
 import uuid
-from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -17,14 +16,13 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
 
 from tests.support import run_with_pool
+from traffic_law_chatbot.db.copilot_cases import close_feedback, get_feedback_resolution
 from traffic_law_chatbot.db.copilot_evidence import (
     ApprovalCaseMismatch,
     ApprovalNotFound,
     EvidenceNotInCase,
     EvidenceStorageError,
     add_evidence,
-    close_feedback,
-    get_feedback_resolution,
     list_approval_evidence_ids,
     list_approvals,
     list_evidences,
@@ -35,23 +33,6 @@ from traffic_law_chatbot.db.copilot_evidence import (
     snapshot_filename,
     write_snapshot_atomically,
 )
-
-_COPILOT_TABLES = (
-    "copilot_approval_evidences, copilot_approvals, copilot_feedback_resolutions, "
-    "copilot_evidences, copilot_approved_excerpts, copilot_run_steps, copilot_run_events, "
-    "copilot_runs, copilot_cases"
-)
-
-
-@pytest.fixture(autouse=True)
-def _clean_copilot_tables(test_database_url: str) -> Iterator[None]:
-    with psycopg.connect(test_database_url) as conn:
-        conn.execute(f"TRUNCATE {_COPILOT_TABLES} RESTART IDENTITY CASCADE")
-        conn.commit()
-    yield
-    with psycopg.connect(test_database_url) as conn:
-        conn.execute(f"TRUNCATE {_COPILOT_TABLES} RESTART IDENTITY CASCADE")
-        conn.commit()
 
 
 def _account(database_url: str) -> int:
@@ -533,6 +514,13 @@ def test_record_approval_rejects_invalid_modes_foreign_evidence_and_bad_resoluti
             final_decision={"verdict": "verified_changed"},
         )
         with pytest.raises(ValueError, match="run_id"):
+            await add_evidence(pool, case_id=other_case_id, run_id=run_id, source_origin="fetcher",
+                               evidence_kind="full_text")
+        with pytest.raises(ValueError, match="run_id"):
+            await record_approval(pool, case_id=other_case_id, approved_by_account_id=account_id,
+                                  decision="verified_changed", final_decision={}, approval_mode="ai_assisted",
+                                  run_id=run_id, agent_draft_snapshot={})
+        with pytest.raises(ValueError, match="run_id"):
             await record_approval(
                 pool,
                 case_id=case_id,
@@ -658,7 +646,7 @@ def test_close_feedback_is_isolated_from_source_tables_and_idempotent(test_datab
     resolved_at = datetime(2026, 12, 6, 5, 0, tzinfo=UTC)
 
     async def scenario(pool: AsyncConnectionPool) -> Any:
-        first = await close_feedback(
+        first, _ = await close_feedback(
             pool,
             feedback_kind="rating",
             feedback_id=feedback_id,
@@ -667,14 +655,14 @@ def test_close_feedback_is_isolated_from_source_tables_and_idempotent(test_datab
             linked_case_id=case_id,
             resolved_at=resolved_at,
         )
-        repeat = await close_feedback(
+        repeat, _ = await close_feedback(
             pool,
             feedback_kind="rating",
             feedback_id=feedback_id,
             resolved_by_account_id=account_id,
             resolution_note="ghi đè không được phép",
         )
-        citation = await close_feedback(
+        citation, _ = await close_feedback(
             pool,
             feedback_kind="citation",
             feedback_id=citation_id,
@@ -721,12 +709,14 @@ def test_purge_expired_cases_retains_open_recent_pinned_and_shared_files(
     open_case = _case(test_database_url, key=3, status="open")
     shared_sha = hashlib.sha256(b"shared-file").hexdigest()
     orphan_sha = hashlib.sha256(b"old-only-file").hexdigest()
+    second_sha = hashlib.sha256(b"second-old").hexdigest()
     pinned_sha = hashlib.sha256(b"pinned-file").hexdigest()
     open_sha = hashlib.sha256(b"open-file").hexdigest()
     recent_sha = hashlib.sha256(b"recent-file").hexdigest()
     for sha, content in (
         (shared_sha, b"shared-file"),
         (orphan_sha, b"old-only-file"),
+        (second_sha, b"second-old"),
         (pinned_sha, b"pinned-file"),
         (open_sha, b"open-file"),
         (recent_sha, b"recent-file"),
@@ -747,6 +737,8 @@ def test_purge_expired_cases_retains_open_recent_pinned_and_shared_files(
         sha256=orphan_sha,
         storage_relpath=f"{orphan_sha}.txt",
     )
+    _seed_evidence_row(test_database_url, old_case, sha256=second_sha, storage_relpath=f"{second_sha}.txt")
+    _seed_evidence_row(test_database_url, old_case)
     old_pinned = _seed_evidence_row(
         test_database_url,
         old_case,
@@ -803,7 +795,9 @@ def test_purge_expired_cases_retains_open_recent_pinned_and_shared_files(
     first, second = run_with_pool(test_database_url, scenario)
     assert first.expired_case_ids == (old_case,)
     assert first.errors == ()
-    assert first.deleted_evidences == 2
+    assert first.deleted_evidences == 4
+    assert set(first.deleted_files) == {f"{second_sha}.txt", f"{orphan_sha}.txt"}
+    assert not (tmp_path / f"{second_sha}.txt").exists()
     assert second.deleted_evidences == 0
     assert second.deleted_files == ()
     assert second.errors == ()
