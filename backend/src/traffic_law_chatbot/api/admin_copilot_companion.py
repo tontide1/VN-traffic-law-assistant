@@ -10,6 +10,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
+from traffic_law_chatbot.api.admin_copilot_runs import raise_runtime_http
 from traffic_law_chatbot.api.admin_deps import require_admin_write
 from traffic_law_chatbot.copilot.companion import (
     CompanionMessageRequest,
@@ -18,21 +19,12 @@ from traffic_law_chatbot.copilot.companion import (
     CompanionRunBlocked,
     CompanionRunConflict,
 )
+from traffic_law_chatbot.copilot.runtime import CopilotRuntimeError
 from traffic_law_chatbot.db.accounts import Account
 
 router = APIRouter(prefix="/api/admin/copilot", tags=["admin"])
 
 COMPANION_UNAVAILABLE_DETAIL = "AI Agent đồng hành chưa được cấu hình"
-
-_RUNTIME_EXCEPTION_STATUS: dict[str, int] = {
-    "EngineNotAllowedError": 403,
-    "ActiveRunConflictError": 409,
-    "BudgetExhaustedError": 402,
-    "CaseNotFoundError": 404,
-    "RunNotFoundError": 404,
-    "RunNotResumableError": 409,
-    "EngineUnavailableError": 503,
-}
 
 
 def _build_orchestrator_from_state(state: object) -> CompanionOrchestrator | None:
@@ -64,6 +56,7 @@ def _build_orchestrator_from_state(state: object) -> CompanionOrchestrator | Non
         run_manager=run_manager,
         llm=llm,
         model=budget.configured_model,
+        max_tokens=pipeline.copilot.max_tokens_companion,
         provider=budget.default_provider_routing(),
     )
 
@@ -97,11 +90,5 @@ async def send_companion_message(
         raise HTTPException(status_code=403, detail=exc.detail) from exc
     except CompanionRunConflict as exc:
         raise HTTPException(status_code=409, detail=exc.detail) from exc
-    except Exception as exc:
-        status_code = getattr(exc, "status_code", None) or _RUNTIME_EXCEPTION_STATUS.get(
-            type(exc).__name__
-        )
-        if status_code is not None:
-            detail = getattr(exc, "detail", None) or str(exc) or "Không thể khởi động điều tra"
-            raise HTTPException(status_code=status_code, detail=detail) from exc
-        raise
+    except CopilotRuntimeError as exc:
+        raise_runtime_http(exc)

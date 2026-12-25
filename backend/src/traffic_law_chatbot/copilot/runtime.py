@@ -162,7 +162,7 @@ class RunRecord:
             "cost_unknown": self.cost_unknown,
             "last_call_uncertain": self.last_call_uncertain,
             "cancel_requested_at": self.cancel_requested_at.isoformat() if self.cancel_requested_at else None,
-            "state": self.state,
+            "state": {},
             "draft": self.draft,
         }
 
@@ -429,6 +429,8 @@ class CopilotRunManager:
             run_id = await copilot_runs.create_run(self._pool, case_id=case_id, engine_mode=chosen)
         except copilot_runs.ActiveRunExists as exc:
             raise ActiveRunConflictError("Đã có một vụ điều tra đang chạy") from exc
+        except copilot_runs.ClosedCase as exc:
+            raise ActiveRunConflictError(str(exc)) from exc
         run = await self.get_run(run_id)
         if run is None:
             raise RuntimeError("không tạo được run")
@@ -463,18 +465,12 @@ class CopilotRunManager:
         await self._check_budget()
 
         try:
-            updated = await copilot_runs.update_run(self._pool, run_id, status="running")
+            updated = await copilot_runs.resume_run(self._pool, run_id)
         except copilot_runs.ActiveRunExists as exc:
             raise ActiveRunConflictError("Đã có một vụ điều tra đang chạy") from exc
         if updated is None:
-            raise RunNotFoundError("Không tìm thấy run")
-        if updated.cancel_requested_at is not None:
-            # Ticket 01 `update_run` không mở trường xoá cờ dừng; mở lại phải xoá cờ cũ.
-            async with self._pool.connection() as conn:
-                await conn.execute("UPDATE copilot_runs SET cancel_requested_at = NULL WHERE id = %s", (run_id,))
-        run = await self.get_run(run_id)
-        if run is None:
-            raise RunNotFoundError("Không tìm thấy run")
+            raise RunNotResumableError("Hồ sơ đã đóng hoặc lượt điều tra không còn tạm dừng")
+        run = _record_from_db(updated)
         self._spawn_task(run.id)
         return run
 
@@ -814,7 +810,11 @@ class CopilotRunManager:
             max_seq = events[-1].event_seq if events else 0
             snapshot_payload = {"run": run.as_dict(), "last_event_id": max_seq}
             yield f"event: snapshot\ndata: {_json_dumps(snapshot_payload)}\n\n"
-            last_sent = after_seq
+            last_sent = max(after_seq, max((
+                event.event_seq for event in events
+                if event.event_type == "done" and (event.event_seq < max_seq or (run.status == "running"
+                                                   and event.payload.get("status") == "paused_restart"))
+            ), default=0))
             last_event_type: str | None = None
             for event in events:
                 if event.event_seq <= last_sent:

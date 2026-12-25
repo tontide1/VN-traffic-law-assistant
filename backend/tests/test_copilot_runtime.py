@@ -907,6 +907,11 @@ def test_restart_reconciliation_and_resume_revoked_excerpt(
 
         resumed = client.post(f"/api/admin/copilot/runs/{run_id}/resume", json={}, headers=WRITE_HEADERS)
         assert resumed.status_code == 200, resumed.text
+        replay = _parse_sse(client.get(STREAM_PATH.format(run_id=run_id)).text)
+        assert [frame[0] for frame in replay].count("done") == 1
+        assert replay[-1][2]["status"] == "draft_ready"
+        assert replay[0][2]["run"]["state"] == {}
+        assert resumed.json()["state"] == {}
         _wait_for(
             lambda: _scalar(copilot_db, "SELECT status FROM copilot_runs WHERE id = %s", (run_id,))
             == "draft_ready"

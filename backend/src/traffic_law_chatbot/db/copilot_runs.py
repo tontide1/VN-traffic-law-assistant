@@ -41,6 +41,10 @@ _STEP_COLUMNS = "id, run_id, step_seq, node_name, tool_name, status, latency_ms,
 _EVENT_COLUMNS = "id, run_id, event_seq, event_type, payload_json, created_at"
 
 
+class ClosedCase(Exception):
+    pass
+
+
 class ActiveRunExists(Exception):
     """Đã có vụ `running` khác; tầng API đổi thành 409 Conflict."""
 
@@ -116,10 +120,11 @@ async def create_run(
             await cur.execute(
                 """
                 INSERT INTO copilot_runs (case_id, engine_mode, status, state_json)
-                VALUES (%s, %s, 'running', %s)
+                SELECT id, %s, 'running', %s FROM copilot_cases
+                WHERE id = %s AND closed_at IS NULL FOR UPDATE
                 RETURNING id
                 """,
-                (case_id, engine_mode, Jsonb(state_json or {})),
+                (engine_mode, Jsonb(state_json or {}), case_id),
             )
             row = await cur.fetchone()
     except UniqueViolation as exc:
@@ -127,8 +132,27 @@ async def create_run(
             raise ActiveRunExists("Đã có một vụ điều tra đang chạy") from exc
         raise
     if row is None:
-        raise RuntimeError("không nhận được id vụ điều tra")
+        raise ClosedCase("Hồ sơ đã đóng hoặc không tồn tại")
     return int(row[0])
+
+
+async def resume_run(pool: AsyncConnectionPool, run_id: int) -> CopilotRun | None:
+    try:
+        async with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+            await cur.execute(
+                f"""
+                UPDATE copilot_runs SET status='running', cancel_requested_at=NULL, updated_at=now()
+                WHERE id=%s AND status='paused_restart' AND case_id IN (
+                    SELECT id FROM copilot_cases WHERE id=copilot_runs.case_id AND closed_at IS NULL FOR UPDATE
+                ) RETURNING {_RUN_COLUMNS}
+                """, (run_id,),
+            )
+            row = await cur.fetchone()
+            return CopilotRun(**row) if row else None
+    except UniqueViolation as exc:
+        if exc.diag.constraint_name == SINGLE_ACTIVE_INDEX:
+            raise ActiveRunExists("Đã có một vụ điều tra đang chạy") from exc
+        raise
 
 
 async def get_run(pool: AsyncConnectionPool, run_id: int) -> CopilotRun | None:
@@ -322,6 +346,8 @@ async def finalize_run(
         if row is None:
             return None
         current = CopilotRun(**row)
+        if current.status != "running":
+            return None
         final_status = _validate_status(
             "stopped" if (current.cancel_requested_at is not None or cancel_requested) else result_status
         )
@@ -367,8 +393,10 @@ async def finalize_run(
             return None
         updated = CopilotRun(**updated_row)
         await cur.execute(
-            "SELECT DISTINCT event_type FROM copilot_run_events WHERE run_id = %s",
-            (run_id,),
+            """SELECT DISTINCT event_type FROM copilot_run_events WHERE run_id = %s
+               AND event_seq > (SELECT COALESCE(MAX(event_seq), 0) FROM copilot_run_events
+                                WHERE run_id = %s AND event_type='done')""",
+            (run_id, run_id),
         )
         existing_types = {str(event["event_type"]) for event in await cur.fetchall()}
         await cur.execute(

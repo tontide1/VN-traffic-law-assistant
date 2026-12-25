@@ -19,6 +19,8 @@ from traffic_law_chatbot.copilot.companion import (
     CompanionRunBlocked,
     CompanionRunConflict,
 )
+from traffic_law_chatbot.copilot.engine_policy import EnginePolicy
+from traffic_law_chatbot.copilot.runtime import ActiveRunConflictError, EngineNotAllowedError
 from traffic_law_chatbot.providers.ports import Message
 
 COMPANION_PATH = "/api/admin/copilot/companion/message"
@@ -31,14 +33,6 @@ class FakePrivacyViolation(Exception):
     def __init__(self, code: str) -> None:
         super().__init__(code)
         self.code = code
-
-
-class EngineNotAllowedError(Exception):
-    pass
-
-
-class ActiveRunConflictError(Exception):
-    pass
 
 
 class FakeToolLLMResult:
@@ -732,7 +726,7 @@ def test_investigation_without_case_id_returns_local_reply_without_calling_manag
     [
         CompanionRunBlocked("Chưa được phép chạy điều tra theo chính sách hiện tại."),
         CompanionRunConflict("Đã có một vụ đang điều tra; chỉ chạy 1 vụ tại một thời điểm."),
-        EngineNotAllowedError("Chưa được phép chạy điều tra AI"),
+        EngineNotAllowedError(EnginePolicy("pending", (), None), "agent"),
         ActiveRunConflictError("Đã có một vụ điều tra đang chạy"),
     ],
 )
@@ -888,13 +882,16 @@ def test_commit_request_without_context_marks_missing_context_instead_of_executi
     assert llm.calls == [] and budget.reserve_calls == [] and run_manager.calls == [] and privacy.calls == []
 
 
-def test_negative_or_explanatory_approval_question_is_not_treated_as_commit() -> None:
+@pytest.mark.parametrize("question", [
+    "Vì sao chưa duyệt được phiếu này?", "Phiếu này đã được duyệt chưa?", "Đã đóng hồ sơ chưa?"
+])
+def test_negative_or_explanatory_approval_question_is_not_treated_as_commit(question: str) -> None:
     privacy, budget, run_manager, llm = _empty_recorders()
     orchestrator = CompanionOrchestrator(privacy=privacy, budget=budget, run_manager=run_manager, llm=llm)
 
     response = asyncio_run(
         orchestrator.handle_message(
-            message="Vì sao chưa duyệt được phiếu này?",
+            message=question,
             context=CompanionContext(case_id=128),
             actor_account_id=42,
         )
@@ -1029,7 +1026,7 @@ def test_endpoint_returns_ui_action_and_proposed_confirmation(
         (CompanionRunBlocked("Chưa được phép chạy điều tra theo chính sách hiện tại."), 403),
         (CompanionRunConflict("Đã có một vụ đang điều tra."), 409),
         (HTTPException(status_code=403, detail="Nhánh agent không được phép"), 403),
-        (EngineNotAllowedError("Chưa được phép chạy điều tra AI"), 403),
+        (EngineNotAllowedError(EnginePolicy("pending", (), None), "agent"), 403),
         (ActiveRunConflictError("Đã có một vụ điều tra đang chạy"), 409),
     ],
 )

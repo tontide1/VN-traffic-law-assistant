@@ -24,6 +24,7 @@ from traffic_law_chatbot.db.copilot_budget import (
 )
 from traffic_law_chatbot.db.copilot_runs import (
     ActiveRunExists,
+    ClosedCase,
     RestartReconciliation,
     RunNotFound,
     append_event,
@@ -34,6 +35,7 @@ from traffic_law_chatbot.db.copilot_runs import (
     reconcile_restart,
     record_step,
     request_cancel,
+    resume_run,
     update_run,
 )
 
@@ -283,6 +285,26 @@ def test_reserve_validates_owner_month_and_amount(test_database_url: str) -> Non
     assert reservation.call_state == "reserved"
     assert reservation.actual_usd is None
     assert (month.spent_usd, month.reserved_usd) == (Decimal("0.000000"), Decimal("0.012346"))
+
+
+def test_resume_once_and_never_start_closed_case(test_database_url: str) -> None:
+    case_id = _create_case(test_database_url)
+
+    async def scenario(pool: AsyncConnectionPool) -> None:
+        run_id = await create_run(pool, case_id=case_id, engine_mode="agent")
+        await request_cancel(pool, run_id)
+        await update_run(pool, run_id, status="paused_restart")
+        results = await asyncio.gather(resume_run(pool, run_id), resume_run(pool, run_id))
+        winner, = [result for result in results if result is not None]
+        assert winner.cancel_requested_at is None
+        await update_run(pool, run_id, status="paused_restart")
+        async with pool.connection() as conn:
+            await conn.execute("UPDATE copilot_cases SET closed_at=now(), status='closed' WHERE id=%s", (case_id,))
+        assert await resume_run(pool, run_id) is None
+        with pytest.raises(ClosedCase):
+            await create_run(pool, case_id=case_id, engine_mode="workflow")
+
+    run_with_pool(test_database_url, scenario)
 
 
 def test_create_run_single_active_and_lifecycle_updates(test_database_url: str) -> None:

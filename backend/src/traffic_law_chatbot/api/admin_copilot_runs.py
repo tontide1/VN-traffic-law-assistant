@@ -85,7 +85,7 @@ def get_copilot_run_manager(request: Request) -> CopilotRunManager:
     return manager
 
 
-def _raise_http(error: Exception) -> None:
+def raise_runtime_http(error: Exception) -> None:
     if isinstance(error, RunNotFoundError):
         raise HTTPException(status_code=404, detail=RUN_NOT_FOUND_DETAIL) from error
     if isinstance(error, CaseNotFoundError):
@@ -130,7 +130,7 @@ async def start_copilot_run(
         )
     except (RunNotFoundError, CaseNotFoundError, EngineNotAllowedError, ActiveRunConflictError,
             BudgetExhaustedError, EngineUnavailableError) as error:
-        _raise_http(error)
+        raise_runtime_http(error)
     return _run_out(run)
 
 
@@ -174,7 +174,7 @@ async def stop_copilot_run(
         run = await manager.stop_run(run_id)
     except (RunNotFoundError, CaseNotFoundError, EngineNotAllowedError, ActiveRunConflictError,
             RunNotResumableError, BudgetExhaustedError, EngineUnavailableError) as error:
-        _raise_http(error)
+        raise_runtime_http(error)
     return _run_out(run)
 
 
@@ -189,5 +189,5 @@ async def resume_copilot_run(
         run = await manager.resume_run(run_id)
     except (RunNotFoundError, CaseNotFoundError, EngineNotAllowedError, ActiveRunConflictError,
             RunNotResumableError, BudgetExhaustedError, EngineUnavailableError) as error:
-        _raise_http(error)
+        raise_runtime_http(error)
     return _run_out(run)

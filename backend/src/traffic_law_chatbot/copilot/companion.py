@@ -20,12 +20,11 @@ from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from traffic_law_chatbot.config import COPILOT_MAX_TOKENS_COMPANION, COPILOT_MODEL_DEFAULT
 from traffic_law_chatbot.providers.ports import Message
 
 LOGGER = logging.getLogger(__name__)
 
-DEFAULT_COMPANION_MODEL = "deepseek/deepseek-v4.1-flash-1214"
-COMPANION_MAX_TOKENS = 800
 COMPANION_OWNER_KIND: Literal["companion_call"] = "companion_call"
 COMPANION_CALL_KIND = "companion"
 REASONING_EFFORT = "low"
@@ -345,6 +344,8 @@ def _extract_case_id(folded: str) -> int | None:
 
 
 def _is_commit_request(folded: str) -> bool:
+    if re.search(r"\b(chua|khong|hay khong|roi a)\b[?!. ]*$", folded):
+        return False
     if _AMEND_RE.search(folded):
         return True
     if _APPROVAL_RE.search(folded) and not _NEGATIVE_APPROVAL_RE.search(folded):
@@ -495,7 +496,8 @@ class CompanionOrchestrator:
         budget: CompanionBudgetGuard,
         run_manager: CompanionRunManager,
         llm: CompanionLLM,
-        model: str = DEFAULT_COMPANION_MODEL,
+        model: str = COPILOT_MODEL_DEFAULT,
+        max_tokens: int = COPILOT_MAX_TOKENS_COMPANION,
         provider: object | None = None,
     ) -> None:
         self._privacy = privacy
@@ -503,6 +505,7 @@ class CompanionOrchestrator:
         self._run_manager = run_manager
         self._llm = llm
         self._model = model
+        self._max_tokens = max_tokens
         self._provider = provider
 
     async def handle_message(
@@ -705,7 +708,7 @@ class CompanionOrchestrator:
                 call_kind=COMPANION_CALL_KIND,
                 model=self._model,
                 payload=reserve_payload,
-                max_tokens=COMPANION_MAX_TOKENS,
+                max_tokens=self._max_tokens,
                 provider=self._provider,
                 companion_turn_id=turn_id,
             )
@@ -746,7 +749,7 @@ class CompanionOrchestrator:
                 tool_choice=None,
                 model=self._model,
                 reasoning_effort=REASONING_EFFORT,
-                max_tokens=COMPANION_MAX_TOKENS,
+                max_tokens=self._max_tokens,
                 provider=self._provider,
             )
         except Exception:
@@ -804,7 +807,7 @@ class CompanionOrchestrator:
             "model": self._model,
             "messages": [{"role": message.role, "content": message.content} for message in messages],
             "temperature": 0,
-            "max_tokens": COMPANION_MAX_TOKENS,
+            "max_tokens": self._max_tokens,
             "reasoning": {"effort": REASONING_EFFORT},
         }
         provider_payload = _provider_payload(self._provider)
