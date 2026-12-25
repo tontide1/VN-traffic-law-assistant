@@ -15,6 +15,13 @@ Không ghi bí mật, khoá API, nội dung `.env`.
 
 ---
 
+## Phiên 2026-12-26 — Đồng bộ tài liệu sau merge PR #23 và kiểm chứng lại số test
+
+- **Đã làm**: cập nhật `CONTEXT.md` theo trạng thái sau merge PR #23 (`84e5d54`): 15 ADR (thêm ADR-0015 Copilot), migrations `0001–0016`, phân hệ `copilot/` + `api/admin_copilot*.py` + `copilot_gc.py`, test frontend/backend mới, cổng AC10 còn mở (`engine_policy=pending` vì `backend/config/pipeline.toml:69-71` rỗng), thêm trỏ tới `docs/runbooks/copilot-local-ops.md`. Ghi mục bàn giao này; không sửa mục cũ.
+- **Kiểm chứng (2026-12-26)**: `cd frontend && bun run test` → **23 tệp / 147 passed**; backend `REQUIRE_CORPUS_V3=1 uv run pytest -q` trên PostgreSQL/pgvector thật (`deploy/docker-compose.dev.yml`, `:5433`, chỉ export `TEST_DATABASE_URL` từ `.env`) → **931 passed, 1 warning**. Lưu ý: export toàn bộ `.env` gây 77 lỗi do `MCP_STATIC_TOKEN` xung đột `MCP_AUTH_MODE=oauth` trong test — không phải hồi quy. `uv run pytest --collect-only -q` → 931 test.
+- **Việc còn dở**: giữ nguyên các cổng thủ công của mục 2026-12-25 (chạy 30 ca model thật, `alembic upgrade head` trên DB triển khai thật, diễn tập `/mnt/hdd` + bản sao ngoài PC, cron/systemd backup/GC, kiểm chặn `/admin` từ hostname công khai), `ROADMAP.md:191` vẫn là mục `[ ]` duy nhất, staging MCP chạy image cũ.
+- **Trạng thái git**: `master` tại `84e5d54` (Merge PR #23), working tree chỉ có thay đổi tài liệu `CONTEXT.md`/`HANDOFF.md` của phiên này.
+
 ## Phiên 2026-12-25 — Ticket 12: nghiệm thu cục bộ AC01–AC11 (offline, chưa đủ điều kiện live)
 
 - **Phạm vi:** tích hợp 12 ticket trên `copilot/local-ops`. Ticket 12 bổ sung `deploy/backup-copilot-hdd.sh`, `backend/src/traffic_law_chatbot/copilot_gc.py`, kiểm thử và `docs/runbooks/copilot-local-ops.md`. Chưa chạy benchmark, gọi model thật, ghi `/mnt/hdd`, cài lịch hệ thống hoặc triển khai.
