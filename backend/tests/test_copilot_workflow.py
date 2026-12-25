@@ -580,22 +580,26 @@ def test_missing_history_downgrades_to_unverified_even_if_llm_claims_no_change()
     assert blocked and blocked[0].get("error") == SOURCE_BLOCKED_WAF
 
 
+def test_paid_invalid_draft_keeps_usage_and_large_corpus_stays_bounded() -> None:
+    tools = FakeTools(corpus={**CORPUS, "chunks": [{"text": "x" * 50000, "body": "y" * 50000}]})
+    deps, _, llm, budget, _, _ = _deps(tools=tools, llm=FakeLLM(response={"verdict": "invalid"}))
+    outcome = asyncio.run(run_workflow(WorkflowRequest(run_id=1, case_id=7), deps))
+    assert outcome.status == "error"
+    assert outcome.llm_calls == 1 and outcome.cost_usd == 0.0123
+    assert len(json.dumps(llm.calls[0]["messages"], ensure_ascii=False).encode()) < 32768
+    assert len(budget.settle_calls) == 1
+
+
 def test_rating_feedback_ends_triage_only() -> None:
     rating_case = {**RAW_CASE, "feedback_kind": "rating"}
     tools = FakeTools(case=rating_case, search_responses=[{"results": []}])
 
-    def triage_rating(draft: Mapping[str, Any], *, case: Mapping[str, Any], **_: Any) -> Mapping[str, Any]:
-        assert case["feedback_kind"] == "rating"
-        result = dict(draft)
-        result["verdict"] = "triage_only"
-        result["policy_violations"] = []
-        result["missing_items"] = ["rating_khong_du_can_cu_hieu_luc"]
-        return result
+    from traffic_law_chatbot.copilot import evidence_policy
 
     deps, tools, _llm, _budget, _policy, _emitter = _deps(
         tools=tools,
         llm=FakeLLM(response={"verdict": "verified_changed", "claims": []}),
-        policy=FakePolicy(handler=triage_rating),
+        policy=evidence_policy,
     )
 
     outcome = asyncio.run(run_workflow(WorkflowRequest(run_id=3, case_id=7), deps))
@@ -1008,7 +1012,17 @@ def test_workflow_engine_bridges_ticket05_context_and_emitter() -> None:
     assert result.error_message is None
     assert [step["node_name"] for step in emitter.steps] == list(WORKFLOW_NODE_NAMES)
     assert all(step["status"] == "completed" for step in emitter.steps)
-    assert emitter.saved_states == [{"excerpt_ids": [11]}]
+    assert emitter.saved_states[-1] == {"excerpt_ids": [11]}
+    checkpoint = emitter.saved_states[-2]
+    assert checkpoint["step_seq"] == 4
+    restored = RuntimeEmitterDouble()
+    context = RuntimeContextDouble(restored)
+    context.state = checkpoint
+    searches = len(tools.search_calls)
+    resumed = asyncio.run(engine.run(context))
+    assert resumed.status == "draft_ready"
+    assert len(tools.search_calls) == searches
+    assert [step["step_seq"] for step in restored.steps] == [5]
     assert "redacted_text" not in json.dumps(emitter.saved_states, ensure_ascii=False)
     assert emitter.costs == [{"cost_usd": 0.0123, "cost_unknown": False}]
     # Ticket 05 manager sở hữu sự kiện `done` cuối cùng; adapter không phát trùng.

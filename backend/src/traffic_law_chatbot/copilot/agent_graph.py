@@ -18,7 +18,6 @@ import contextlib
 import copy
 import json
 import time
-import tomllib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -28,26 +27,37 @@ from langgraph.graph import END, StateGraph
 from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel
 
-from traffic_law_chatbot.config import DEFAULT_PIPELINE_CONFIG
-from traffic_law_chatbot.copilot import evidence_policy as evidence_policy_module
+from traffic_law_chatbot.config import (
+    COPILOT_MAX_STEPS as MAX_AGENT_STEPS,
+)
+from traffic_law_chatbot.config import (
+    COPILOT_MAX_TOKENS_AGENT as AGENT_TURN_MAX_TOKENS,
+)
+from traffic_law_chatbot.config import (
+    COPILOT_MAX_TOOL_CALLS_PER_TURN as MAX_TOOL_CALLS_PER_TURN,
+)
+from traffic_law_chatbot.config import (
+    COPILOT_MAX_TOTAL_TOOL_CALLS as MAX_TOTAL_TOOL_CALLS_PER_RUN,
+)
+from traffic_law_chatbot.config import (
+    COPILOT_RUN_DEADLINE_SECONDS as AGENT_RUN_DEADLINE_SECONDS,
+)
+from traffic_law_chatbot.config import (
+    PipelineConfig,
+    load_pipeline_config,
+)
 from traffic_law_chatbot.copilot.budget import CopilotBudgetError, CopilotBudgetGuard
 from traffic_law_chatbot.copilot.privacy import PrivacyGuard
 from traffic_law_chatbot.copilot.runtime import CopilotRunEmitter
-from traffic_law_chatbot.copilot.tools import CopilotToolbox, ToolOutcome, openai_tool_definitions
-from traffic_law_chatbot.copilot.types import CaseContext, DraftOutput, PolicyResult
-from traffic_law_chatbot.db import copilot_cases, copilot_evidence
+from traffic_law_chatbot.copilot.tools import CopilotToolbox, DbDraftPolicy, ToolOutcome, openai_tool_definitions
+from traffic_law_chatbot.copilot.types import PolicyResult
+from traffic_law_chatbot.db import copilot_cases
 from traffic_law_chatbot.providers.ports import (
     Message,
     ProviderRouting,
     ToolCall,
     ToolLLMClient,
 )
-
-MAX_AGENT_STEPS = 8
-MAX_TOOL_CALLS_PER_TURN = 3
-MAX_TOTAL_TOOL_CALLS_PER_RUN = 12
-AGENT_RUN_DEADLINE_SECONDS = 120.0
-AGENT_TURN_MAX_TOKENS = 2000
 
 STATE_SCHEMA_VERSION = 2
 ALLOWED_HISTORY_ROLES = frozenset({"assistant", "tool"})
@@ -110,49 +120,19 @@ class AgentLimits:
                 raise AgentLimitsError(f"copilot.{name}={value} vượt trần hợp đồng {cap}")
 
 
-def _read_positive_int(section: Mapping[str, Any], key: str, aliases: tuple[str, ...], default: int) -> int:
-    for name in (key, *aliases):
-        if name in section:
-            raw = section[name]
-            if isinstance(raw, bool) or not isinstance(raw, int):
-                raise AgentLimitsError(f"copilot.{name} phải là số nguyên")
-            return raw
-    return default
-
-
-def _read_positive_float(section: Mapping[str, Any], key: str, default: float) -> float:
-    if key not in section:
-        return default
-    raw = section[key]
-    if isinstance(raw, bool) or not isinstance(raw, (int, float)):
-        raise AgentLimitsError(f"copilot.{key} phải là số")
-    return float(raw)
+def agent_limits(pipeline: PipelineConfig) -> AgentLimits:
+    copilot = pipeline.copilot
+    return AgentLimits(
+        max_steps=copilot.max_steps,
+        max_tool_calls_per_turn=copilot.max_tool_calls_per_turn,
+        max_total_tool_calls_per_run=copilot.max_total_tool_calls_per_run,
+        run_deadline_seconds=copilot.run_deadline_seconds,
+        max_tokens=copilot.max_tokens_agent,
+    )
 
 
 def load_agent_limits(path: Path | str | None = None) -> AgentLimits:
-    """Đọc trần cứng Agent từ `[copilot]` trong `pipeline.toml` (thiếu khóa dùng mặc định)."""
-    config_path = Path(path) if path is not None else DEFAULT_PIPELINE_CONFIG
-    try:
-        with config_path.open("rb") as handle:
-            raw_config = tomllib.load(handle)
-    except FileNotFoundError as exc:
-        raise AgentLimitsError(f"Không tìm thấy pipeline.toml: {config_path}") from exc
-    except tomllib.TOMLDecodeError as exc:
-        raise AgentLimitsError(f"pipeline.toml không hợp lệ: {exc}") from exc
-    section = raw_config.get("copilot", {})
-    if not isinstance(section, Mapping):
-        raise AgentLimitsError("mục [copilot] trong pipeline.toml phải là bảng TOML")
-    return AgentLimits(
-        max_steps=_read_positive_int(section, "max_steps", (), MAX_AGENT_STEPS),
-        max_tool_calls_per_turn=_read_positive_int(section, "max_tool_calls_per_turn", (), MAX_TOOL_CALLS_PER_TURN),
-        max_total_tool_calls_per_run=_read_positive_int(
-            section, "max_total_tool_calls_per_run", (), MAX_TOTAL_TOOL_CALLS_PER_RUN
-        ),
-        run_deadline_seconds=_read_positive_float(section, "run_deadline_seconds", AGENT_RUN_DEADLINE_SECONDS),
-        max_tokens=_read_positive_int(
-            section, "max_tokens_agent", ("agent_max_tokens", "max_tokens"), AGENT_TURN_MAX_TOKENS
-        ),
-    )
+    return agent_limits(load_pipeline_config(path))
 
 
 @dataclass(frozen=True, slots=True)
@@ -668,7 +648,20 @@ def _tool_message_content(outcome: ToolOutcome) -> str:
         payload["error_code"] = str(outcome.error_code)
     if outcome.detail:
         payload["detail"] = str(outcome.detail)
-    return json.dumps(payload, ensure_ascii=False, default=str)
+    content = json.dumps(payload, ensure_ascii=False, default=str)
+    if len(content.encode()) > 3000:
+        result = outcome.result or {}
+        payload["result"] = {key: result[key] for key in (
+            "evidence_id", "sha256", "status", "url", "evidence_kind", "remaining", "flags"
+        ) if key in result}
+        payload["result"]["truncated"] = True
+        if isinstance(result.get("facts"), list):
+            payload["result"]["facts"] = result["facts"][:2]
+        if isinstance(result.get("results"), list):
+            payload["result"]["results"] = [{"url": item.get("url")} for item in result["results"][:3]
+                                             if isinstance(item, Mapping)]
+        content = json.dumps(payload, ensure_ascii=False, default=str)
+    return content
 
 
 def _collect_evidence_ids(data: Mapping[str, object], sink: list[int]) -> None:
@@ -724,30 +717,7 @@ async def evaluate_case_draft(
     draft: Mapping[str, object] | BaseModel,
 ) -> PolicyResult:
     """Chạy `EvidencePolicy.evaluate_draft` thật trên hồ sơ/bằng chứng đọc từ PostgreSQL."""
-    record = await copilot_cases.get_case(pool, case_id)
-    if record is None:
-        raise LookupError(f"Không tìm thấy hồ sơ Copilot #{case_id}")
-    case_context = CaseContext(
-        case_id=record.id,
-        target_doc_id=record.target_doc_id or "",
-        target_scope_level=record.target_scope_level or "document",
-        target_provision_ref=record.target_provision_ref,
-        check_as_of_date=record.check_as_of_date,
-        feedback_kind=record.feedback_kind,
-    )
-    evidences = await copilot_evidence.list_evidences(pool, case_id)
-    if isinstance(draft, DraftOutput):
-        draft_model = draft
-    elif isinstance(draft, BaseModel):
-        draft_model = DraftOutput.model_validate(draft.model_dump(mode="python"))
-    else:
-        draft_model = DraftOutput.model_validate(dict(draft))
-    return evidence_policy_module.evaluate_draft(
-        draft_model,
-        case=case_context,
-        evidences=evidences,
-        feedback_kind=record.feedback_kind,
-    )
+    return PolicyResult.model_validate(await DbDraftPolicy(pool).evaluate_draft(case_id=case_id, draft=draft))
 
 
 async def _evaluate_draft(
@@ -1085,11 +1055,11 @@ async def _validate_and_finalize(
     final_status = "failed" if st.get("terminal_reason") in {"llm_error", "privacy_violation"} else "completed"
     await _record_step(
         deps,
-        step_seq=max(1, step_count),
+        step_seq=step_count + 1,
         node_name="validate_and_finalize",
         status=final_status,
-        latency_ms=_safe_int(st.get("turn_latency_ms")),
-        cost_usd=_safe_float(st.get("turn_cost_usd")),
+        latency_ms=0,
+        cost_usd=0.0,
         summary=summary,
     )
     if outcome_status == "paused_budget":

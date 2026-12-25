@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import inspect
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import asdict, fields, is_dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -705,6 +705,7 @@ class CopilotToolbox:
         max_fetch_calls: int = MAX_FETCH_CALLS_PER_CASE,
         search_calls_used: int = 0,
         fetch_calls_used: int = 0,
+        persist_usage: Callable[[dict[str, int]], Awaitable[None]] | None = None,
     ) -> None:
         if max_search_calls < 0 or max_fetch_calls < 0:
             raise ValueError("giới hạn gọi công cụ không được âm")
@@ -728,6 +729,7 @@ class CopilotToolbox:
         self._max_fetch_calls = int(max_fetch_calls)
         self._search_calls_used = int(search_calls_used)
         self._fetch_calls_used = int(fetch_calls_used)
+        self._persist_usage = persist_usage
 
     @property
     def usage(self) -> dict[str, int]:
@@ -942,6 +944,8 @@ class CopilotToolbox:
                 detail=f"Đã dùng hết {self._max_search_calls} lượt tìm kiếm cho hồ sơ này.",
             )
         self._search_calls_used += 1
+        if self._persist_usage:
+            await self._persist_usage(self.usage)
         try:
             response = await self._search_service.search_official(
                 StructuredSearchQuery.model_validate(parsed.model_dump(mode="python"))
@@ -1026,6 +1030,8 @@ class CopilotToolbox:
                 detail=f"Đã dùng hết {self._max_fetch_calls} lượt tải tài liệu cho hồ sơ này.",
             )
         self._fetch_calls_used += 1
+        if self._persist_usage:
+            await self._persist_usage(self.usage)
         try:
             fetch_result = await self._fetcher.fetch(parsed.url)
         except Exception:

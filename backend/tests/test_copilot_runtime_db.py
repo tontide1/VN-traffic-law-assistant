@@ -36,6 +36,7 @@ from traffic_law_chatbot.db.copilot_runs import (
     record_step,
     request_cancel,
     resume_run,
+    save_tool_usage,
     update_run,
 )
 
@@ -292,11 +293,14 @@ def test_resume_once_and_never_start_closed_case(test_database_url: str) -> None
 
     async def scenario(pool: AsyncConnectionPool) -> None:
         run_id = await create_run(pool, case_id=case_id, engine_mode="agent")
+        usage = {"search_calls": 3, "fetch_calls": 5}
+        await save_tool_usage(pool, run_id, usage)
         await request_cancel(pool, run_id)
-        await update_run(pool, run_id, status="paused_restart")
+        await update_run(pool, run_id, status="paused_restart", state_json={"step_count": 1})
         results = await asyncio.gather(resume_run(pool, run_id), resume_run(pool, run_id))
         winner, = [result for result in results if result is not None]
         assert winner.cancel_requested_at is None
+        assert winner.state_json == {"step_count": 1, "tool_usage": usage}
         await update_run(pool, run_id, status="paused_restart")
         async with pool.connection() as conn:
             await conn.execute("UPDATE copilot_cases SET closed_at=now(), status='closed' WHERE id=%s", (case_id,))

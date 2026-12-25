@@ -21,7 +21,10 @@ from urllib.parse import urlsplit
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
-from traffic_law_chatbot.providers.ports import LLMResult, Message
+from traffic_law_chatbot.config import COPILOT_MAX_TOKENS_WORKFLOW
+from traffic_law_chatbot.copilot.budget import CopilotBudgetGuard
+from traffic_law_chatbot.copilot.runtime import CopilotRunContext, CopilotRunEmitter
+from traffic_law_chatbot.providers.ports import LLMResult, Message, ToolLLMClient, ToolLLMResult
 
 WORKFLOW_NODE_NAMES: tuple[str, ...] = (
     "load_case_and_corpus",
@@ -34,7 +37,7 @@ WORKFLOW_NODE_NAMES: tuple[str, ...] = (
 WORKFLOW_MAX_QUERIES = 2
 WORKFLOW_MAX_FETCH_CANDIDATES = 2
 WORKFLOW_MAX_BLOCKED_CANDIDATES = 2
-WORKFLOW_MAX_TOKENS = 2500
+WORKFLOW_MAX_TOKENS = COPILOT_MAX_TOKENS_WORKFLOW
 WORKFLOW_TEMPERATURE = 0.0
 WORKFLOW_REASONING_EFFORT = "low"
 SOURCE_BLOCKED_WAF = "source_blocked_waf"
@@ -199,7 +202,7 @@ class WorkflowLLM(Protocol):
         temperature: float,
         reasoning_effort: str,
         max_tokens: int,
-    ) -> LLMResult: ...
+    ) -> LLMResult | ToolLLMResult: ...
 
 
 class WorkflowPrivacy(Protocol):
@@ -272,6 +275,9 @@ class WorkflowDeps:
     privacy: WorkflowPrivacy | None = None
     draft_output_schema: Mapping[str, object] | None = None
     is_cancel_requested: Callable[[], Awaitable[bool]] | None = None
+    max_tokens: int = WORKFLOW_MAX_TOKENS
+    resume_state: Mapping[str, object] | None = None
+    save_checkpoint: Callable[[Mapping[str, object]], Awaitable[None]] | None = None
 
 
 class WorkflowState(TypedDict, total=False):
@@ -607,11 +613,24 @@ def _draft_output_schema(deps: WorkflowDeps) -> dict[str, Any]:
 
 
 def _public_corpus_payload(corpus: Mapping[str, Any]) -> dict[str, Any]:
-    return {key: corpus[key] for key in _PUBLIC_CORPUS_KEYS if key in corpus}
+    result = {key: corpus[key] for key in _PUBLIC_CORPUS_KEYS if key in corpus}
+    for key in ("chunks", "provisions", "relations"):
+        rows = result.get(key)
+        if isinstance(rows, list):
+            result[key] = [
+                {name: row[name] for name in ("chunk_id", "provision_id", "id", "kind", "status", "header")
+                 if name in row} for row in rows[:8] if isinstance(row, Mapping)
+            ]
+    return result
 
 
 def _evidence_for_prompt(evidence: Mapping[str, Any]) -> dict[str, Any]:
-    return {key: evidence[key] for key in _PROMPT_EVIDENCE_KEYS if key in evidence}
+    result = {key: evidence[key] for key in _PROMPT_EVIDENCE_KEYS if key in evidence}
+    if "facts" in result:
+        result.pop("facts_json", None)
+    if len(str(result.get("excerpt_text", ""))) > 1500:
+        result.pop("excerpt_text")
+    return result
 
 
 def _prompt_messages(
@@ -803,7 +822,7 @@ def _compile_graph(deps: WorkflowDeps, cancel_event: asyncio.Event | None) -> Co
         node_fn: Callable[[WorkflowState], Awaitable[NodeResult]],
     ) -> Callable[[WorkflowState], Awaitable[dict[str, Any]]]:
         async def wrapper(state: WorkflowState) -> dict[str, Any]:
-            if state.get("exit_status"):
+            if state.get("exit_status") or WORKFLOW_NODE_NAMES.index(node_name) < state.get("step_seq", 0):
                 return {}
             started = time.monotonic()
             step_seq = int(state.get("step_seq", 0)) + 1
@@ -869,6 +888,12 @@ def _compile_graph(deps: WorkflowDeps, cancel_event: asyncio.Event | None) -> Co
                 }
             latency_ms = int((time.monotonic() - started) * 1000)
             update = {**update, "step_seq": step_seq}
+            if deps.save_checkpoint and not update.get("exit_status") and node_name != "synthesize_draft":
+                checkpoint = {**state, **update}
+                checkpoint.pop("approved_excerpts", None)
+                checkpoint["case"] = {k: v for k, v in checkpoint["case"].items() if k in _PUBLIC_CASE_KEYS}
+                checkpoint["corpus"] = _public_corpus_payload(checkpoint["corpus"])
+                await deps.save_checkpoint(checkpoint)
             # `copilot_run_steps.status` chỉ nhận started/completed/failed/skipped.
             checkpoint_status = _CHECKPOINT_STEP_STATUS.get(step_status, step_status)
             await deps.emitter.checkpoint_step(
@@ -1179,7 +1204,7 @@ def _compile_graph(deps: WorkflowDeps, cancel_event: asyncio.Event | None) -> Co
             run_id=run_id,
             step_seq=step_seq,
             attempt=1,
-            max_tokens=WORKFLOW_MAX_TOKENS,
+            max_tokens=deps.max_tokens,
             payload_utf8_bytes=payload_bytes,
         )
         if reservation is None or reservation is False:
@@ -1204,7 +1229,7 @@ def _compile_graph(deps: WorkflowDeps, cancel_event: asyncio.Event | None) -> Co
                 response_schema=schema,
                 temperature=WORKFLOW_TEMPERATURE,
                 reasoning_effort=WORKFLOW_REASONING_EFFORT,
-                max_tokens=WORKFLOW_MAX_TOKENS,
+                max_tokens=deps.max_tokens,
             )
         except Exception as exc:
             await deps.budget.settle_call(reservation, cost_usd=None, cost_unknown=True)
@@ -1231,7 +1256,30 @@ def _compile_graph(deps: WorkflowDeps, cancel_event: asyncio.Event | None) -> Co
         )
         try:
             parsed = _parse_json_object(text)
-        except (ValueError, TypeError):
+            draft_input = {key: value for key, value in parsed.items() if key not in _DRAFT_FORBIDDEN_KEYS}
+            if merged_case.get("feedback_kind") == "rating":
+                draft_input.update(verdict="triage_only", claims=[], missing_items=["rating_khong_du_can_cu_hieu_luc"])
+            final_draft = await _evaluate_draft(
+                deps.policy,
+                draft_input,
+                case=merged_case,
+                evidences=evidences,
+            )
+            verdict_raw = final_draft.get("verdict")
+            verdict = str(verdict_raw) if isinstance(verdict_raw, str) and verdict_raw else "unverified"
+            if verdict not in {"verified_no_change", "verified_changed", "triage_only", "unverified"}:
+                verdict = "unverified"
+                final_draft["verdict"] = verdict
+            violations = [str(item) for item in final_draft.get("policy_violations", [])]
+            missing_items = _missing_items(final_draft)
+            submitted = await deps.tools.submit_draft(case_id=case_id, run_id=run_id, draft=final_draft)
+            if (verdict != "unverified" and isinstance(submitted.get("draft"), Mapping)
+                    and submitted.get("verdict") == "unverified"):
+                final_draft = dict(submitted["draft"])
+                verdict = "unverified"
+                violations = list(final_draft.get("policy_violations", []))
+                missing_items = _missing_items(final_draft)
+        except Exception:
             return (
                 {
                     "case": merged_case,
@@ -1248,21 +1296,6 @@ def _compile_graph(deps: WorkflowDeps, cancel_event: asyncio.Event | None) -> Co
                 {"llm_calls": 1, "cost_usd": cost_usd, "error": "invalid_llm_output"},
                 cost_usd,
             )
-        draft_input = {key: value for key, value in parsed.items() if key not in _DRAFT_FORBIDDEN_KEYS}
-        final_draft = await _evaluate_draft(
-            deps.policy,
-            draft_input,
-            case=merged_case,
-            evidences=evidences,
-        )
-        verdict_raw = final_draft.get("verdict")
-        verdict = str(verdict_raw) if isinstance(verdict_raw, str) and verdict_raw else "unverified"
-        if verdict not in {"verified_no_change", "verified_changed", "triage_only", "unverified"}:
-            verdict = "unverified"
-            final_draft["verdict"] = verdict
-        violations = [str(item) for item in final_draft.get("policy_violations", [])]
-        missing_items = _missing_items(final_draft)
-        await deps.tools.submit_draft(case_id=case_id, run_id=run_id, draft=final_draft)
         summary = {
             "llm_calls": 1,
             "verdict": verdict,
@@ -1351,6 +1384,9 @@ async def run_workflow(
         "policy_violations": [],
         "missing_items": [],
     }
+    checkpoint = deps.resume_state or {}
+    if checkpoint.get("run_id") == request.run_id and checkpoint.get("case_id") == request.case_id:
+        initial_state.update({k: checkpoint[k] for k in initial_state if k in checkpoint})
     graph = build_workflow_graph(deps, cancel_event=cancel_event)
     try:
         final_state = await graph.ainvoke(initial_state)
@@ -1638,7 +1674,7 @@ class OpenRouterWorkflowLLM:
 
     def __init__(
         self,
-        client: object,
+        client: ToolLLMClient,
         *,
         provider: object | None = None,
         model: str | None = None,
@@ -1655,7 +1691,7 @@ class OpenRouterWorkflowLLM:
         temperature: float,
         reasoning_effort: str,
         max_tokens: int,
-    ) -> LLMResult:
+    ) -> ToolLLMResult:
         if float(temperature) != WORKFLOW_TEMPERATURE:
             raise ValueError("OpenRouterWorkflowLLM chỉ hỗ trợ temperature=0.0")
         converted: list[Message] = []
@@ -1664,7 +1700,7 @@ class OpenRouterWorkflowLLM:
             if role not in {"system", "user", "assistant", "tool"}:
                 raise ValueError(f"vai trò message không hợp lệ: {role!r}")
             converted.append(Message(role=role, content=str(item.get("content", ""))))
-        result = await self._client.complete_with_tools(  # type: ignore[attr-defined]
+        result = await self._client.complete_with_tools(
             converted,
             response_schema=dict(response_schema),
             model=self._model,
@@ -1672,7 +1708,7 @@ class OpenRouterWorkflowLLM:
             max_tokens=max_tokens,
             provider=self._provider,
         )
-        return result  # type: ignore[return-value]
+        return result
 
 
 _BUDGET_DENIAL_REASONS = frozenset(
@@ -1702,7 +1738,7 @@ class BudgetGuardWorkflowBudget:
 
     def __init__(
         self,
-        guard: object,
+        guard: CopilotBudgetGuard,
         *,
         model: str | None = None,
         provider: object | None = None,
@@ -1726,10 +1762,10 @@ class BudgetGuardWorkflowBudget:
     ) -> object | None:
         provider = self._provider
         if provider is None:
-            provider = self._guard.default_provider_routing()  # type: ignore[attr-defined]
-        model = self._model or str(self._guard.configured_model)  # type: ignore[attr-defined]
+            provider = self._guard.default_provider_routing()
+        model = self._model or str(self._guard.configured_model)
         try:
-            grant = await self._guard.reserve_call(  # type: ignore[attr-defined]
+            grant = await self._guard.reserve_call(
                 owner_kind=self._owner_kind,
                 call_kind=self._call_kind,
                 model=model,
@@ -1745,7 +1781,7 @@ class BudgetGuardWorkflowBudget:
                 return None
             raise
         reservation_id = _reservation_id(grant)
-        await self._guard.mark_dispatched(reservation_id)  # type: ignore[attr-defined]
+        await self._guard.mark_dispatched(reservation_id)
         return grant
 
     async def settle_call(
@@ -1757,13 +1793,13 @@ class BudgetGuardWorkflowBudget:
     ) -> None:
         reservation_id = _reservation_id(reservation)
         if cost_unknown or cost_usd is None:
-            await self._guard.settle(  # type: ignore[attr-defined]
+            await self._guard.settle(
                 reservation_id,
                 actual_cost_usd=None,
                 cost_unknown=True,
             )
             return
-        await self._guard.settle(  # type: ignore[attr-defined]
+        await self._guard.settle(
             reservation_id,
             actual_cost_usd=max(0.0, float(cost_usd)),
             cost_unknown=False,
@@ -1785,7 +1821,7 @@ class WorkflowEngineResult:
 
 
 class _RuntimeEmitterAdapter:
-    def __init__(self, emitter: object) -> None:
+    def __init__(self, emitter: CopilotRunEmitter) -> None:
         self._emitter = emitter
 
     async def checkpoint_step(
@@ -1798,7 +1834,7 @@ class _RuntimeEmitterAdapter:
         cost_usd: float,
         summary: Mapping[str, object],
     ) -> None:
-        await self._emitter.record_step(  # type: ignore[attr-defined]
+        await self._emitter.record_step(
             step_seq=step_seq,
             node_name=node_name,
             status=status,
@@ -1811,7 +1847,7 @@ class _RuntimeEmitterAdapter:
         if event_type == "done":
             # Ticket 05 CopilotRunManager luôn tự phát `done` khi chốt run.
             return
-        await self._emitter.emit(event_type, dict(payload))  # type: ignore[attr-defined]
+        await self._emitter.emit(event_type, dict(payload))
 
 
 class WorkflowEngine:
@@ -1826,7 +1862,9 @@ class WorkflowEngine:
         policy: WorkflowPolicy,
         privacy: WorkflowPrivacy | None = None,
         draft_output_schema: Mapping[str, object] | None = None,
+        max_tokens: int = WORKFLOW_MAX_TOKENS,
     ) -> None:
+        self._max_tokens = max_tokens
         self._tools = tools
         self._llm = llm
         self._budget = budget
@@ -1834,12 +1872,11 @@ class WorkflowEngine:
         self._privacy = privacy
         self._draft_output_schema = draft_output_schema
 
-    async def run(self, context: object) -> WorkflowEngineResult:
-        run_id = int(context.run_id)  # type: ignore[attr-defined]
-        case_id = int(context.case_id)  # type: ignore[attr-defined]
-        runtime_emitter = context.emitter  # type: ignore[attr-defined]
-        raw_cancel_event = getattr(context, "cancel_event", None)
-        cancel_event = raw_cancel_event if callable(getattr(raw_cancel_event, "is_set", None)) else None
+    async def run(self, context: CopilotRunContext) -> WorkflowEngineResult:
+        run_id = int(context.run_id)
+        case_id = int(context.case_id)
+        runtime_emitter = context.emitter
+        cancel_event = context.cancel_event
 
         async def cancel_requested() -> bool:
             if cancel_event is not None and cancel_event.is_set():
@@ -1856,11 +1893,14 @@ class WorkflowEngine:
             privacy=self._privacy,
             draft_output_schema=self._draft_output_schema,
             is_cancel_requested=cancel_requested,
+            max_tokens=self._max_tokens,
+            resume_state=getattr(context, "state", None),
+            save_checkpoint=getattr(runtime_emitter, "save_state", None),
         )
         outcome = await run_workflow(
             WorkflowRequest(run_id=run_id, case_id=case_id),
             deps,
-            cancel_event=cancel_event,  # type: ignore[arg-type]
+            cancel_event=cancel_event,
         )
         save_state = getattr(runtime_emitter, "save_state", None)
         if callable(save_state):

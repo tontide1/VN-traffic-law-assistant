@@ -136,6 +136,16 @@ async def create_run(
     return int(row[0])
 
 
+async def save_tool_usage(pool: AsyncConnectionPool, run_id: int, usage: dict[str, int]) -> None:
+    async with pool.connection() as conn:
+        cursor = await conn.execute(
+            """UPDATE copilot_runs SET state_json = COALESCE(state_json, '{}'::jsonb) || %s
+               WHERE id=%s AND status='running'""", (Jsonb({"tool_usage": usage}), run_id),
+        )
+        if not cursor.rowcount:
+            raise RunNotFound("Lượt điều tra không còn chạy")
+
+
 async def resume_run(pool: AsyncConnectionPool, run_id: int) -> CopilotRun | None:
     try:
         async with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
@@ -208,7 +218,10 @@ async def update_run(
         assignments.append("last_call_uncertain = %s")
         params.append(bool(last_call_uncertain))
     if state_json is not None:
-        assignments.append("state_json = %s")
+        assignments.append(
+            "state_json = %s || CASE WHEN state_json ? 'tool_usage' THEN "
+            "jsonb_build_object('tool_usage', state_json->'tool_usage') ELSE '{}'::jsonb END"
+        )
         params.append(Jsonb(state_json))
     if draft_json is not None:
         assignments.append("draft_json = %s")

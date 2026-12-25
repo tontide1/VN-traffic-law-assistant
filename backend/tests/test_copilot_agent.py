@@ -695,6 +695,7 @@ def test_build_agent_runner_runs_against_real_ports(
         assert result.status == "unverified"
         assert result.draft is not None
         assert result.step_count == 2
+        assert [step["step_seq"] for step in emitter.steps] == [1, 2, 3]
         assert result.tool_call_count == 2
         assert result.state["excerpt_ids"] == [excerpt_id]
         assert EXCERPT_TEXT not in json.dumps(dict(result.state), ensure_ascii=False)
