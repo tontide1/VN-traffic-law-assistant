@@ -1,4 +1,5 @@
-import { Fragment, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import type { CompanionContext, CompanionUiAction } from "../api/copilot";
+import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   deleteAccount, getTrace, getKeyStatus, listAccounts, listFeedback, listTraces, PAGE, saveKey,
   setAdmin, setLocked, setRole, setTempPassword, usageByAccount,
@@ -472,8 +473,15 @@ function StatusTabs({ status, onStatus }: { status: string; onStatus: (s: string
   );
 }
 
-function TracesTab() {
-  const [status, setStatus] = useState("");
+interface TabSync {
+  navigation?: CompanionUiAction | null;
+  onContext?: (context: CompanionContext | null) => void;
+}
+
+function TracesTab({ navigation, onContext }: TabSync) {
+  const initialStatus = navigation?.filter?.abnormal_only ? "error" : "";
+  const [status, setStatus] = useState(initialStatus);
+  const request = useRef(0);
   const [offset, setOffset] = useState(0);
   const [detail, setDetail] = useState<AdminTraceDetail | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
@@ -487,22 +495,36 @@ function TracesTab() {
     latency: (r) => r.latency_ms,
   });
 
+  const closePanel = () => {
+    request.current++;
+    setDetail(null);
+    setDetailLoading(false);
+    setDetailError(null);
+    onContext?.(null);
+  };
   const open = (id: number) => {
+    const token = ++request.current;
+    onContext?.({ active_tab: "traces", trace_id: id });
     setDetail(null);
     setDetailError(null);
     setDetailLoading(true);
     getTrace(id)
-      .then(setDetail)
-      .catch((e) => setDetailError(message(e)))
-      .finally(() => setDetailLoading(false));
+      .then((value) => { if (token === request.current) setDetail(value); })
+      .catch((e) => { if (token === request.current) setDetailError(message(e)); })
+      .finally(() => { if (token === request.current) setDetailLoading(false); });
   };
-  const closePanel = () => { setDetail(null); setDetailError(null); };
+  useEffect(() => {
+    setStatus(initialStatus);
+    setOffset(0);
+    closePanel();
+    return () => onContext?.(null);
+  }, [navigation, initialStatus, onContext]);
 
   return (
     <div className="flex flex-col gap-3">
       {stats.data && <TraceHealth stats={stats.data} />}
       <TableShell
-        toolbar={<StatusTabs status={status} onStatus={(s) => { setStatus(s); setOffset(0); setDetail(null); }} />}
+        toolbar={<StatusTabs status={status} onStatus={(s) => { setStatus(s); setOffset(0); closePanel(); }} />}
         pager={<TablePager offset={offset} setOffset={setOffset} rows={data?.length ?? 0} pageSize={PAGE} />}
       >
         <table className="w-full text-[13px]">
@@ -680,13 +702,31 @@ function FeedbackPanel({ f, onClose, onInvestigate }: { f: AdminFeedback; onClos
   );
 }
 
-function FeedbackTab({ onInvestigate }: { onInvestigate?: Investigate }) {
+function FeedbackTab({ onInvestigate, navigation, onContext }: TabSync & { onInvestigate?: Investigate }) {
   const [offset, setOffset] = useState(0);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const target = navigation?.feedback_kind && navigation.feedback_id != null
+    ? `${navigation.feedback_kind}:${navigation.feedback_id}` : null;
+  const [openId, setOpenId] = useState<string | null>(target);
+  const [filtered, setFiltered] = useState(!!target || !!navigation?.filter?.open_only);
   const [openError, setOpenError] = useState<string | null>(null);
-  const { data, error, reload } = useLoad<AdminFeedback[]>(() => listFeedback(offset), [offset]);
+  useEffect(() => {
+    setOffset(0);
+    setOpenId(target);
+    setFiltered(!!target || !!navigation?.filter?.open_only);
+  }, [navigation, target]);
+  const { data, error, reload } = useLoad<AdminFeedback[]>(() => {
+    const filters: Record<string, string> = {};
+    if (filtered && navigation?.filter?.open_only) filters.open_only = "true";
+    if (filtered && target) [filters.kind, filters.feedback_id] = target.split(":");
+    return listFeedback(offset, filters);
+  }, [offset, filtered, navigation]);
   const { sorted, sort, onSort } = useSort(data ?? [], { created: (r) => r.created_at });
   const open = sorted.find((f) => `${f.kind}:${f.id}` === openId) ?? null;
+  useEffect(() => {
+    onContext?.(open ? { active_tab: "feedback", trace_id: open.trace_id,
+      feedback_ref: { kind: open.kind, id: open.id }, reason: open.reason } : null);
+    return () => onContext?.(null);
+  }, [open, onContext]);
   const openWithCopilot = async (f: AdminFeedback) => {
     if (!onInvestigate) return;
     setOpenError(null);
@@ -699,6 +739,7 @@ function FeedbackTab({ onInvestigate }: { onInvestigate?: Investigate }) {
   return (
     <div className="flex flex-col gap-3">
       <FeedbackOverview />
+      {filtered && <button type="button" className={btn} onClick={() => { setFiltered(false); setOffset(0); setOpenId(null); }}>Xem tất cả phản hồi</button>}
       {openError && <p role="alert" className="text-[13px] font-semibold text-err">{openError}</p>}
       <TableShell
         pager={<TablePager offset={offset} setOffset={setOffset} rows={data?.length ?? 0} pageSize={PAGE} />}
@@ -947,7 +988,9 @@ export function AdminTabs({
   me,
   role = "admin",
   onInvestigate,
-}: {
+  navigation,
+  onContext,
+}: TabSync & {
   onInvestigate?: Investigate;
   tab: Exclude<AdminTab, "cases">;
   me: string;
@@ -955,8 +998,8 @@ export function AdminTabs({
 }) {
   if (tab === "overview") return <OverviewTab />;
   if (tab === "accounts") return <AccountsTab me={me} role={role} />;
-  if (tab === "traces") return <TracesTab />;
-  if (tab === "feedback") return <FeedbackTab onInvestigate={onInvestigate} />;
+  if (tab === "traces") return <TracesTab navigation={navigation} onContext={onContext} />;
+  if (tab === "feedback") return <FeedbackTab navigation={navigation} onContext={onContext} onInvestigate={onInvestigate} />;
   if (tab === "cost") return <CostTab />;
   return <SettingsTab role={role} />;
 }

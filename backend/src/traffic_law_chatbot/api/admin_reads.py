@@ -128,8 +128,13 @@ async def list_admin_feedback(
     repository: Annotated[AdminReadsRepository, Depends(get_admin_reads_repository)],
     limit: int = Query(default=DEFAULT_LIMIT),
     offset: int = Query(default=0),
+    open_only: bool = False,
+    kind: Literal["rating", "citation"] | None = None,
+    feedback_id: int | None = Query(default=None, gt=0),
 ) -> list[AdminFeedbackOut]:
-    rows = await repository.list_feedback(limit=limit, offset=offset)
+    rows = await repository.list_feedback(
+        limit=limit, offset=offset, open_only=open_only, kind=kind, feedback_id=feedback_id,
+    )
     return [
         AdminFeedbackOut(
             id=row.id,

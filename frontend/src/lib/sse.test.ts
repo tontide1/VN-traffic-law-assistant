@@ -27,6 +27,15 @@ describe("parser SSE", () => {
     expect(got[3]).toEqual({ event: "done", data: { status: "answer", trace_id: 42 } });
   });
 
+  it("không gán id sự kiện trước cho snapshot không có id", () => {
+    const ids: string[] = [];
+    const parser = createSseParser((_, __, id) => ids.push(id));
+    parser.feed("id: 7\r\ndata: {}\r\n\r");
+    parser.feed("\nevent: snapshot\ndata: {}");
+    parser.end();
+    expect(ids).toEqual(["7", ""]);
+  });
+
   it("phát khối cuối khi stream đóng mà thiếu dòng trống; data nhiều dòng nối bằng \\n", () => {
     const out: [string, string][] = [];
     const p = createSseParser((e, d) => out.push([e, d]));

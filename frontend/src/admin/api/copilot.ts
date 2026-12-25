@@ -1,7 +1,8 @@
 // Client hợp đồng `/api/admin/copilot/*` cho Web Admin. Endpoint JSON dùng `call` chung của
 // admin (tự gắn X-Requested-With + xử lý 401); SSE/CSV dùng `fetch` trực tiếp để chủ động
 // header `Last-Event-ID` và nhận Blob, vẫn khớp bộ quét test_api_contract.
-import { ApiError, call, reportUnauthorized } from "../lib/api";
+import { readSseFrames } from "../../lib/sse";
+import { ApiError, call, checkResponse } from "../lib/api";
 
 export type EngineMode = "workflow" | "agent";
 export type EnginePolicyStatus = "pending" | "accepted" | "manual_only";
@@ -660,12 +661,7 @@ export async function syncSchedule(): Promise<void> {
 
 export async function downloadExportCsv(): Promise<Blob> {
   const res = await fetch("/api/admin/copilot/export.csv", { method: "GET" });
-  if (!res.ok) {
-    const payload: unknown = await res.json().catch(() => null);
-    const detail = isObj(payload) && typeof payload.detail === "string" ? payload.detail : "";
-    if (res.status === 401) reportUnauthorized();
-    throw new ApiError(res.status, detail);
-  }
+  await checkResponse(res);
   return res.blob();
 }
 
@@ -753,25 +749,6 @@ export async function sendCompanionMessage(
 export async function proposeConfirmWrite(confirmation: ProposedConfirmation): Promise<void> {
   const { action, case_id, feedback_kind, feedback_id, account_id } = confirmation;
   const data = Object.keys(confirmation.payload).length ? confirmation.payload : confirmation.body;
-  if (action === "approve_case" || action === "approve_amendment") {
-    if (case_id == null) throw new ApiError(400, "Thẻ xác nhận thiếu mã hồ sơ.");
-    const decision = normalizeDraft(isObj(data.decision) ? data.decision : data);
-    const runId = numOrNull(data.run_id);
-    const snapshot = isObj(data.agent_draft_snapshot) ? normalizeDraft(data.agent_draft_snapshot) : null;
-    await approveCase(case_id, {
-      approval_mode: data.approval_mode === "ai_assisted" || runId != null ? "ai_assisted" : "manual",
-      run_id: runId ?? undefined,
-      agent_draft_snapshot: snapshot ?? (runId != null ? decision : undefined),
-      supersedes_approval_id: action === "approve_amendment" ? numOrNull(data.supersedes_approval_id) ?? undefined : undefined,
-      decision,
-      conflict_resolutions: arr(data.conflict_resolutions).filter(isObj).map((r) => ({
-        conflicting_evidence_ids: idList(r.conflicting_evidence_ids),
-        resolving_evidence_ids: idList(r.resolving_evidence_ids),
-        reason: str(r.reason) ?? "",
-      })),
-    });
-    return;
-  }
   if (action === "close_feedback") {
     if (!feedback_kind || feedback_id == null) {
       throw new ApiError(400, "Thẻ xác nhận thiếu thông tin phản hồi.");
@@ -795,35 +772,6 @@ export async function proposeConfirmWrite(confirmation: ProposedConfirmation): P
   throw new ApiError(400, "Thẻ xác nhận không có thao tác ghi được hỗ trợ.");
 }
 
-function parseSseBlock(block: string): CopilotRunEvent | null {
-  const lines = block.split(/\r?\n/);
-  let eventName = "";
-  let idRaw = "";
-  const dataLines: string[] = [];
-  for (const line of lines) {
-    if (!line || line.startsWith(":")) continue;
-    const colon = line.indexOf(":");
-    const field = colon === -1 ? line : line.slice(0, colon);
-    const value = colon === -1 ? "" : line.slice(colon + 1).replace(/^ /, "");
-    if (field === "event") eventName = value;
-    else if (field === "id") idRaw = value;
-    else if (field === "data") dataLines.push(value);
-  }
-  if (!dataLines.length && !eventName) return null;
-  const rawData = dataLines.join("\n");
-  let parsed: unknown = {};
-  if (rawData) {
-    try {
-      parsed = JSON.parse(rawData);
-    } catch {
-      parsed = {};
-    }
-  }
-  const data: Record<string, unknown> = isObj(parsed) ? parsed : {};
-  const seq = idRaw !== "" ? numOrNull(idRaw) : null;
-  return { seq, type: eventName || "message", data };
-}
-
 export async function* streamRunEvents(
   runId: number,
   lastEventId: number | null,
@@ -836,49 +784,15 @@ export async function* streamRunEvents(
     headers,
     signal,
   });
-  if (!res.ok) {
-    const payload: unknown = await res.json().catch(() => null);
-    const detail = isObj(payload) && typeof payload.detail === "string" ? payload.detail : "";
-    if (res.status === 401) reportUnauthorized();
-    throw new ApiError(res.status, detail);
-  }
-  const consume = async function* (chunks: AsyncIterable<string>): AsyncGenerator<CopilotRunEvent> {
-    let buffer = "";
-    for await (const chunk of chunks) {
-      buffer += chunk;
-      let split = buffer.search(/\r?\n\r?\n/);
-      while (split !== -1) {
-        const block = buffer.slice(0, split);
-        buffer = buffer.slice(split).replace(/^\r?\n\r?\n/, "");
-        const ev = parseSseBlock(block);
-        if (ev) yield ev;
-        split = buffer.search(/\r?\n\r?\n/);
-      }
+  await checkResponse(res);
+  if (!res.body) throw new ApiError(res.status, "Không có luồng tiến trình.");
+  for await (const { event, data, id } of readSseFrames(res.body)) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(data);
+    } catch {
+      continue;
     }
-    if (buffer.trim()) {
-      const ev = parseSseBlock(buffer);
-      if (ev) yield ev;
-    }
-  };
-  if (res.body) {
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    const chunks = (async function* () {
-      try {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) return;
-          yield decoder.decode(value, { stream: true });
-        }
-      } finally {
-        reader.releaseLock();
-      }
-    })();
-    yield* consume(chunks);
-  } else {
-    const text = await res.text();
-    yield* consume((async function* () {
-      yield text;
-    })());
+    yield { seq: id ? numOrNull(id) : null, type: event, data: isObj(parsed) ? parsed : {} };
   }
 }

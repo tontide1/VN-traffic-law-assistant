@@ -10,6 +10,7 @@ import {
   Square,
   X,
 } from "lucide-react";
+import { latestValue } from "../lib/run-events";
 import { errorText, useCopilot } from "../lib/copilot-controller";
 import type { CompanionTab, ProposedConfirmation } from "../api/copilot";
 import { usd } from "../lib/format";
@@ -55,6 +56,7 @@ export function AgentCompanion({
   const {
     sendCompanion,
     confirmWrite,
+    openApproval,
     activeRun,
     runEvents,
     runError,
@@ -86,32 +88,11 @@ export function AgentCompanion({
   const paused = activeRun && activeRun.status === "paused_restart" ? activeRun : null;
   const runBusy = busy || confirmBusy !== null;
   const [runActionError, setRunActionError] = useState<string | null>(null);
-  const readStr = (data: Record<string, unknown>, keys: string[]) => {
-    for (const key of keys) {
-      const value = data[key];
-      if (typeof value === "string" && value.trim()) return value;
-      if (typeof value === "number") return String(value);
-      if (value && typeof value === "object" && !Array.isArray(value)) {
-        const nested = JSON.stringify(value);
-        if (nested && nested !== "{}") return nested.length > 240 ? `${nested.slice(0, 237)}…` : nested;
-      }
-    }
-    return null;
-  };
-  const latestValue = (keys: string[]) => {
-    for (let i = runEvents.length - 1; i >= 0; i -= 1) {
-      const found = readStr(runEvents[i].data, keys);
-      if (found) return found;
-    }
-    return null;
-  };
-  const currentNode = runEvents.length ? latestValue(["node_name", "node"]) : null;
-  const currentTool = runEvents.length ? latestValue(["tool_name"]) : null;
-  const currentSource = runEvents.length ? latestValue(["url", "final_url"]) : null;
-  const currentError = runEvents.length
-    ? latestValue(["reason", "error_type", "error_code", "code", "message"])
-    : null;
-  const currentResult = runEvents.length ? latestValue(["verdict", "status", "summary"]) : null;
+  const currentNode = latestValue(runEvents, ["node_name", "node"]);
+  const currentTool = latestValue(runEvents, ["tool_name"]);
+  const currentSource = latestValue(runEvents, ["url", "final_url"]);
+  const currentError = latestValue(runEvents, ["reason", "error_type", "error_code", "code", "message"]);
+  const currentResult = latestValue(runEvents, ["verdict", "status", "summary"]);
   const runAction = async (fn: () => Promise<void>, fallback: string) => {
     setRunActionError(null);
     try {
@@ -122,7 +103,7 @@ export function AgentCompanion({
   };
   const subtitle = running
     ? `Đang chạy #${running.case_id}`
-    : `${TAB_LABEL[activeTab]} · #${selectedCaseId ?? "—"}`;
+    : activeTab === "cases" ? `${TAB_LABEL[activeTab]} · #${selectedCaseId ?? "—"}` : TAB_LABEL[activeTab];
 
   const send = async (raw: string) => {
     const text = raw.trim();
@@ -247,7 +228,7 @@ export function AgentCompanion({
       </header>
 
       <div className="flex gap-1.5 overflow-x-auto border-b border-line bg-paper px-3 py-2">
-        {selectedCaseId != null && (
+        {activeTab === "cases" && selectedCaseId != null && (
           <button type="button"
             onClick={() => void send(`Điều tra #${selectedCaseId}`)}
             className="shrink-0 rounded-lg border border-line-2 bg-surface px-2.5 py-1 text-[12px] font-semibold text-ink-mute hover:border-brand-400 hover:text-brand-600">
@@ -271,7 +252,7 @@ export function AgentCompanion({
           runGate ? "bg-warn-bg text-warn-title" : "bg-surface text-ink-mute"
         }`}>
           {running ? `Đang điều tra #${running.case_id} · ${usd(running.cost_usd)}` : paused ? `Tạm dừng sau khởi động lại #${paused.case_id} — cần Admin bấm Tiếp tục` : "Sẵn sàng · chưa gọi dịch vụ ngoài"}
-          {caseDetail?.case.feedback_kind ? ` · ngữ cảnh công khai: ${caseDetail.case.feedback_kind}` : ""}
+          {activeTab === "cases" && caseDetail?.case.id === selectedCaseId && caseDetail?.case.feedback_kind ? ` · ngữ cảnh công khai: ${caseDetail.case.feedback_kind}` : ""}
         </div>
       )}
 
@@ -344,8 +325,14 @@ export function AgentCompanion({
                               Thiếu ngữ cảnh công khai: {c.missing_context.join(", ")} — mở đúng hồ sơ/phản hồi rồi thử lại.
                             </p>
                           )}
-                          <p className="text-[11.5px] text-ink-mute">Chưa gọi API ghi cho tới khi bạn bấm Xác nhận.</p>
-              {c.confirmed ? (
+                          {!c.confirmed && <p className="text-[11.5px] text-ink-mute">Chưa gọi API ghi. Hãy kiểm tra nội dung trước khi xác nhận.</p>}
+                          {c.action === "approve_case" || c.action === "approve_amendment" ? (
+                            <button type="button" disabled={c.case_id == null}
+                              className="font-semibold text-brand-700 disabled:opacity-50"
+                              onClick={() => { if (c.case_id != null) openApproval(c.case_id); }}>
+                              Mở biểu mẫu duyệt
+                            </button>
+                          ) : c.confirmed ? (
                             <p role="status" className="text-[12px] font-semibold text-ok">Đã xác nhận và gửi yêu cầu.</p>
                           ) : (
                             <button type="button" className="mt-1 inline-flex h-8 items-center justify-center gap-1.5 rounded-xl border-[1.5px] border-brand-700 bg-brand-700 px-3 text-[12.5px] font-semibold text-white hover:bg-brand-600 disabled:opacity-50"

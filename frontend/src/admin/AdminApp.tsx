@@ -66,6 +66,8 @@ function AdminWorkspace({
       ) : (
         <AdminTabs
           tab={tab}
+          navigation={copilot.navigation}
+          onContext={copilot.setTabContext}
           me={session.email}
           role={session.role}
           onInvestigate={(kind, id) => copilot.openFromFeedback(kind, id)}

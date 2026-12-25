@@ -28,6 +28,7 @@ import {
   type CompanionContext,
   type CompanionReply,
   type CompanionTab,
+  type CompanionUiAction,
   type CopilotBudget,
   type CopilotCase,
   type CopilotCaseDetail,
@@ -52,6 +53,10 @@ interface CopilotContextValue {
   cases: CopilotCase[];
   casesError: string | null;
   refreshCases: () => void;
+  navigation: CompanionUiAction | null;
+  setTabContext: (context: CompanionContext | null) => void;
+  approvalTarget: number | null;
+  openApproval: (caseId: number | null) => void;
   selectedCaseId: number | null;
   selectCase: (id: number | null) => void;
   caseDetail: CopilotCaseDetail | null;
@@ -91,7 +96,20 @@ export function CopilotProvider({
   const [budgetError, setBudgetError] = useState<string | null>(null);
   const [cases, setCases] = useState<CopilotCase[]>([]);
   const [casesError, setCasesError] = useState<string | null>(null);
+  const [navigation, setNavigation] = useState<CompanionUiAction | null>(null);
+  const [tabContext, setTabContext] = useState<CompanionContext | null>(null);
+  useEffect(() => {
+    if (navigation && navigation.tab !== activeTab) setNavigation(null);
+  }, [activeTab, navigation]);
   const [selectedCaseId, setSelectedCaseId] = useState<number | null>(null);
+  const [approvalTarget, setApprovalTarget] = useState<number | null>(null);
+  const openApproval = useCallback((caseId: number | null) => {
+    setApprovalTarget(caseId);
+    if (caseId != null) {
+      setSelectedCaseId(caseId);
+      onTabChange("cases");
+    }
+  }, [onTabChange]);
   const [caseDetail, setCaseDetail] = useState<CopilotCaseDetail | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -154,7 +172,10 @@ export function CopilotProvider({
 
   const delay = (ms: number, signal: AbortSignal) =>
     new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(resolve, ms);
+      const timer = setTimeout(() => {
+        signal.removeEventListener("abort", onAbort);
+        resolve();
+      }, ms);
       const onAbort = () => {
         clearTimeout(timer);
         reject(new DOMException("aborted", "AbortError"));
@@ -171,13 +192,11 @@ export function CopilotProvider({
     const type = ev.type.toLowerCase();
     const data = ev.data;
     if (type !== "snapshot") {
-      setRunEvents((prev) => {
-        if (ev.seq != null) {
-          if (eventSeqsRef.current.has(ev.seq)) return prev;
-          eventSeqsRef.current.add(ev.seq);
-        }
-        return [...prev, ev];
-      });
+      if (ev.seq != null) {
+        if (eventSeqsRef.current.has(ev.seq)) return;
+        eventSeqsRef.current.add(ev.seq);
+      }
+      setRunEvents((prev) => [...prev, ev]);
     }
     setActiveRun((prev) => {
       if (type === "snapshot") {
@@ -232,6 +251,7 @@ export function CopilotProvider({
           try {
             setStreamState(lastSeq == null ? "connecting" : "reconnecting");
             for await (const ev of streamRunEvents(run.id, lastSeq, controller.signal)) {
+              if (controller.signal.aborted) return;
               if (ev.seq != null) lastSeq = ev.seq;
               applyEvent(run, ev);
               const type = ev.type.toLowerCase();
@@ -361,6 +381,7 @@ export function CopilotProvider({
       const run = await resumeRun(runId);
       setRunError(null);
       setActiveRun(run);
+      setRunEvents([]);
       stopStream();
       startStream(run);
       refreshBudget();
@@ -388,6 +409,7 @@ export function CopilotProvider({
       const tab = action.tab;
       const caseId = action.case_id ?? null;
       if (tab && ["overview", "cases", "feedback", "traces", "accounts", "cost", "settings"].includes(tab)) {
+        setNavigation(action);
         onTabChange(tab);
       }
       if (caseId != null) {
@@ -424,22 +446,24 @@ export function CopilotProvider({
 
   const sendCompanion = useCallback(
     async (message: string, uiMode?: "docked" | "float" | "collapsed") => {
+      const id = activeTab === "cases" ? selectedCaseId : null;
+      const detail = caseDetail?.case.id === id ? caseDetail : null;
       const context: CompanionContext = {
         active_tab: activeTab,
-        case_id: selectedCaseRef.current,
-        feedback_ref:
-          caseDetail?.case.feedback_kind && caseDetail.case.feedback_id != null
-            ? { kind: caseDetail.case.feedback_kind, id: caseDetail.case.feedback_id }
-            : null,
-        doc_id: caseDetail?.case.target_doc_id ?? null,
-        reason: caseDetail?.feedback?.reason ?? null,
+        case_id: id,
+        trace_id: detail?.feedback?.trace_id || null,
+        feedback_ref: detail?.case.feedback_kind && detail.case.feedback_id != null
+          ? { kind: detail.case.feedback_kind, id: detail.case.feedback_id } : null,
+        doc_id: detail?.case.target_doc_id ?? null,
+        reason: detail?.feedback?.reason ?? null,
+        ...(tabContext?.active_tab === activeTab ? tabContext : {}),
       };
       const reply = await sendCompanionMessage(message, context, uiMode);
       applyUiAction(reply);
       if (reply.cost_usd > 0) refreshBudget();
       return reply;
     },
-    [activeTab, applyUiAction, caseDetail, refreshBudget],
+    [activeTab, applyUiAction, caseDetail, refreshBudget, selectedCaseId, tabContext],
   );
 
   const confirmWrite = useCallback(
@@ -463,6 +487,10 @@ export function CopilotProvider({
       cases,
       casesError,
       refreshCases,
+      navigation,
+      setTabContext,
+      approvalTarget,
+      openApproval,
       selectedCaseId,
       selectCase,
       caseDetail,
@@ -498,6 +526,9 @@ export function CopilotProvider({
       runError,
       runEvents,
       selectCase,
+      approvalTarget,
+      navigation,
+      openApproval,
       selectedCaseId,
       sendCompanion,
       startInvestigation,

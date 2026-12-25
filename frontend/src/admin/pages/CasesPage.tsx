@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { latestValue, pickString } from "../lib/run-events";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   AlertTriangle,
   Check,
@@ -588,20 +589,17 @@ function ApprovalForm({
   const caseId = detail.case.id;
   const approvals = useMemo(() => [...detail.approvals].sort((a, b) => b.id - a.id), [detail.approvals]);
   const latestApproval: CopilotApproval | null = approvals[0] ?? null;
-  const agentOriginal = useMemo<DraftDecision>(
-    () =>
-      latestRun?.draft ??
-      detail.latest_run?.draft ??
-      latestApproval?.decision ??
-      defaultDecision(detail, latestRun),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [detail, latestRun],
-  );
-  const initial = useMemo<DraftDecision>(
-    () => latestApproval?.decision ?? latestRun?.draft ?? detail.latest_run?.draft ?? defaultDecision(detail, latestRun),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [detail, latestRun],
-  );
+  const { approvalTarget, openApproval } = useCopilot();
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (approvalTarget === caseId) {
+      form.current?.focus();
+      openApproval(null);
+    }
+  }, [approvalTarget, caseId, openApproval]);
+  const draftRun = latestRun?.draft ? latestRun : detail.latest_run;
+  const agentOriginal = draftRun?.draft ?? latestApproval?.decision ?? defaultDecision(detail, latestRun);
+  const initial = latestApproval?.decision ?? agentOriginal;
   const [verdict, setVerdict] = useState(initial.verdict);
   const [checkDate, setCheckDate] = useState(initial.check_as_of_date || detail.case.check_as_of_date || todayVN());
   const [summary, setSummary] = useState(initial.summary);
@@ -623,49 +621,25 @@ function ApprovalForm({
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
 
-  const resetKey = `${caseId}:${latestApproval?.id ?? "none"}:${latestRun?.id ?? detail.latest_run?.id ?? "none"}:${latestRun?.status ?? detail.latest_run?.status ?? ""}`;
-  useEffect(() => {
-    setVerdict(initial.verdict);
-    setCheckDate(initial.check_as_of_date || detail.case.check_as_of_date || todayVN());
-    setSummary(initial.summary);
-    setProposedAction(initial.proposed_action);
-    setMissingText(initial.missing_items.join("\n"));
-    setClaimsJson(
-      JSON.stringify(
-        initial.claims.map((c) => ({
-          statement: c.statement,
-          evidence_ids: c.evidence_ids,
-          locator: c.locator,
-        })),
-        null,
-        2,
-      ),
-    );
-    setConflicts([{ conflictIds: [], resolveIds: [], reason: "" }]);
-    setError(null);
-    setOk(null);
-    // Chỉ nạp lại khi đổi hồ sơ / phiên bản duyệt / run; lỗi 422 không đổi resetKey.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [resetKey]);
-
-  const currentDecision: DraftDecision = useMemo(() => {
-    let claims: DraftDecision["claims"] = initial.claims;
+  const { claims, claimsError } = useMemo(() => {
     try {
       const parsed: unknown = JSON.parse(claimsJson || "[]");
-      if (Array.isArray(parsed)) claims = parsed as DraftDecision["claims"];
+      return Array.isArray(parsed)
+        ? { claims: parsed as DraftDecision["claims"], claimsError: null }
+        : { claims: [], claimsError: "Nhận định (JSON) phải là một mảng." };
     } catch {
-      claims = [];
+      return { claims: [], claimsError: "Nhận định (JSON) không hợp lệ — dữ liệu đang sửa vẫn được giữ nguyên." };
     }
-    return {
-      verdict,
-      check_as_of_date: checkDate,
-      summary,
-      proposed_action: proposedAction,
-      claims,
-      missing_items: missingText.split("\n").map((s) => s.trim()).filter(Boolean),
-      policy_violations: [],
-    };
-  }, [checkDate, claimsJson, initial.claims, missingText, proposedAction, summary, verdict]);
+  }, [claimsJson]);
+  const currentDecision: DraftDecision = {
+    verdict,
+    check_as_of_date: checkDate,
+    summary,
+    proposed_action: proposedAction,
+    claims,
+    missing_items: missingText.split("\n").map((s) => s.trim()).filter(Boolean),
+    policy_violations: [],
+  };
 
   const toggleId = (row: number, key: "conflictIds" | "resolveIds", evidenceId: number) => {
     setConflicts((prev) => prev.map((r, i) => {
@@ -679,31 +653,14 @@ function ApprovalForm({
     e.preventDefault();
     setError(null);
     setOk(null);
-    let parsedClaims: unknown;
-    try {
-      parsedClaims = JSON.parse(claimsJson || "[]");
-    } catch {
-      setError("Nhận định (JSON) không hợp lệ — dữ liệu đang sửa vẫn được giữ nguyên.");
+    if (claimsError) {
+      setError(claimsError);
       return;
     }
-    if (!Array.isArray(parsedClaims)) {
-      setError("Nhận định (JSON) phải là một mảng.");
-      return;
-    }
-    const finalDecision: DraftDecision = {
-      verdict,
-      check_as_of_date: checkDate,
-      summary,
-      proposed_action: proposedAction,
-      claims: parsedClaims as DraftDecision["claims"],
-      missing_items: missingText.split("\n").map((s) => s.trim()).filter(Boolean),
-      policy_violations: [],
-    };
     const resolutions: ConflictResolution[] = conflicts
       .filter((r) => r.reason.trim() || r.conflictIds.length || r.resolveIds.length)
       .map((r) => ({ conflicting_evidence_ids: r.conflictIds, resolving_evidence_ids: r.resolveIds, reason: r.reason.trim() }));
-    const runDraft = latestRun?.draft ?? detail.latest_run?.draft ?? null;
-    const runId = runDraft ? (latestRun?.id ?? detail.latest_run?.id ?? null) : null;
+    const runId = draftRun?.draft ? draftRun.id : null;
     const supersedes = latestApproval?.id;
     setBusy(true);
     try {
@@ -712,7 +669,7 @@ function ApprovalForm({
         run_id: runId ?? undefined,
         agent_draft_snapshot: runId != null ? agentOriginal : undefined,
         supersedes_approval_id: supersedes ?? undefined,
-        decision: finalDecision,
+        decision: currentDecision,
         conflict_resolutions: resolutions,
       });
       setOk(supersedes ? "Đã tạo đính chính — bản duyệt cũ vẫn được giữ nguyên." : "Đã duyệt phiếu. Feedback và hồ sơ không tự đóng.");
@@ -728,7 +685,7 @@ function ApprovalForm({
   const originalLabel = latestApproval ? "Bản đã duyệt gần nhất" : "Bản gốc của Agent";
 
   return (
-    <form onSubmit={submit} aria-label="Duyệt hoặc đính chính phiếu" className="space-y-3 rounded-xl border border-line bg-paper p-3">
+    <form ref={form} tabIndex={-1} onSubmit={submit} aria-label="Duyệt hoặc đính chính phiếu" className="space-y-3 rounded-xl border border-line bg-paper p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h4 className="text-[13px] font-bold text-ink">{latestApproval ? "Thêm đính chính (append-only)" : "Duyệt phiếu thủ công"}</h4>
         <span className="text-[12px] text-ink-mute">
@@ -842,19 +799,6 @@ function ApprovalForm({
   );
 }
 
-function pickString(data: Record<string, unknown>, keys: string[]): string | null {
-  for (const key of keys) {
-    const value = data[key];
-    if (typeof value === "string" && value.trim()) return value;
-    if (typeof value === "number") return String(value);
-    if (value && typeof value === "object" && !Array.isArray(value)) {
-      const nested = JSON.stringify(value);
-      if (nested && nested !== "{}") return nested.length > 240 ? `${nested.slice(0, 237)}…` : nested;
-    }
-  }
-  return null;
-}
-
 function RunEventList({ events }: { events: CopilotRunEvent[] }) {
   if (events.length === 0) {
     return <p className="text-[12.5px] text-ink-mute">Đang chờ sự kiện tiến trình…</p>;
@@ -920,15 +864,8 @@ function RunPanel({
     ? gateReason ?? (!engineAllowed ? `Nhánh “${String(run.engine_mode)}” không được phép theo chính sách hiện tại.` : null)
     : null;
   const lastEvent = events.length ? events[events.length - 1] : null;
-  const latestValue = (keys: string[]) => {
-    for (let i = events.length - 1; i >= 0; i -= 1) {
-      const found = pickString(events[i].data, keys);
-      if (found) return found;
-    }
-    return null;
-  };
-  const currentNode = events.length ? latestValue(["node_name", "node"]) : null;
-  const currentTool = events.length ? latestValue(["tool_name"]) : null;
+  const currentNode = latestValue(events, ["node_name", "node"]);
+  const currentTool = latestValue(events, ["tool_name"]);
 
   const act = async (fn: () => Promise<void>, fallback: string) => {
     setLocalError(null);
@@ -1097,7 +1034,8 @@ export function CasesPage() {
   const otherActiveRun = activeRun && activeRun.status === "running" && activeRun.case_id != null && activeRun.case_id !== selectedCaseId
     ? activeRun
     : null;
-  const startBlockedReason = runGate
+  const caseGate = caseInfo?.closed_at || caseInfo?.status === "closed" ? "Hồ sơ đã đóng." : runGate;
+  const startBlockedReason = caseGate
     ?? (otherActiveRun ? `Hồ sơ #${otherActiveRun.case_id} đang chạy — hãy dừng hoặc chờ hoàn tất.` : null)
     ?? (displayRun && (displayRun.status === "running" || displayRun.status === "paused_restart")
       ? `Run #${displayRun.id} đang ${displayRun.status === "running" ? "chạy" : "tạm dừng"} — hãy dừng hoặc tiếp tục thay vì tạo run mới.`
@@ -1308,7 +1246,7 @@ export function CasesPage() {
                     events={activeRun?.id === displayRun.id ? runEvents : []}
                     streamState={activeRun?.id === displayRun.id ? streamState : "idle"}
                     error={activeRun?.id === displayRun.id ? runError : null}
-                    gateReason={runGate}
+                    gateReason={caseGate}
                     allowedEngines={allowedEngines}
                     onStop={stopInvestigation}
                     onResume={resumeInvestigation}
@@ -1423,6 +1361,7 @@ export function CasesPage() {
                 </div>
 
                 <ApprovalForm
+                  key={`${detail.case.id}:${detail.approvals.length}:${displayRun?.id}:${displayRun?.status}`}
                   detail={detail}
                   latestRun={displayRun}
                   onChanged={() => { refreshCase(); refreshCases(); }}

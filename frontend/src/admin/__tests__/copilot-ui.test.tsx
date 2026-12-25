@@ -227,6 +227,14 @@ describe("Web Admin Copilot UI — ngân sách và chính sách chạy", () => {
     expect(blocked.sent.some((r) => r.method === "POST")).toBe(false);
   });
 
+  it("không chạy điều tra trên hồ sơ đã đóng", async () => {
+    stubApi({ detail: makeDetail({ case: { status: "closed", closed_at: BASE_CASE.created_at } }) });
+    render(<AdminApp />);
+    await openCases();
+    await screen.findByText("Hồ sơ đã đóng.");
+    expect((screen.getByRole("button", { name: "Điều tra" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("engine_policy chưa đạt (pending/manual_only) khóa chạy và tiếp tục kèm lý do", async () => {
     const pending = stubApi({
       budget: makeBudget({
@@ -666,6 +674,7 @@ describe("Web Admin Copilot UI — Companion 3 chế độ & SSE", () => {
     expect(companionBody.context).toMatchObject({
       active_tab: "cases",
       case_id: 11,
+      trace_id: 9,
       feedback_ref: { kind: "citation", id: 3 },
       doc_id: "168/2024/NĐ-CP",
       reason: "het_hieu_luc",
@@ -788,6 +797,48 @@ describe("Web Admin Copilot UI — Companion 3 chế độ & SSE", () => {
     expect(within(panel).getAllByText(/agent_decide/).length).toBeGreaterThan(0);
   });
 
+  it("đồng bộ bộ lọc, ngữ cảnh đang mở và chuyển thẻ duyệt về biểu mẫu", async () => {
+    const trace = { id: 18, status: "error", cost_usd: 0, latency_ms: 1, created_at: BASE_CASE.created_at, detail: {} };
+    const actions = [
+      { type: "filter_traces", tab: "traces", filter: { abnormal_only: true } },
+      { type: "open_feedback", tab: "feedback", filter: { open_only: true }, feedback_kind: "citation", feedback_id: 3 },
+    ];
+    const api = stubApi({ handler: ({ url }) => {
+      if (url.endsWith("/companion/message")) {
+        const action = actions.shift();
+        return json({ reply: "Đã xử lý", ui_action: action,
+          proposed_confirmations: action ? [] : [{ action: "approve_case", case_id: 11, title: "Duyệt" }] });
+      }
+      if (url.startsWith("/api/admin/traces?")) return json([{ ...trace, cau_hoi: "Trace lỗi" }]);
+      if (url.endsWith("/traces/18")) return json(trace);
+      if (url.startsWith("/api/admin/feedback?")) return json([{ ...BASE_FEEDBACK, status: "answer" }]);
+      if (url.endsWith("/traces/9")) return json({ ...trace, id: 9, status: "answer" });
+      return null;
+    } });
+    render(<AdminApp />);
+    await openCases();
+    const send = (value: string) => {
+      fireEvent.change(screen.getByLabelText("Yêu cầu cho AI Agent"), { target: { value } });
+      fireEvent.click(screen.getByRole("button", { name: "Gửi yêu cầu" }));
+    };
+    send("Trace lỗi");
+    fireEvent.click(await screen.findByTitle("Trace lỗi"));
+    await screen.findByText("Trace #18");
+    expect(api.sent.some((r) => r.url.includes("status=error"))).toBe(true);
+    send("Mở phản hồi");
+    await waitFor(() => expect(api.sent.some((r) => r.url.includes("open_only=true"))).toBe(true));
+    await screen.findByText("Feedback #3");
+    send("Duyệt phiếu");
+    fireEvent.click(await screen.findByRole("button", { name: "Mở biểu mẫu duyệt" }));
+    const form = await screen.findByRole("form", { name: "Duyệt hoặc đính chính phiếu" });
+    expect(document.activeElement === form).toBe(true);
+    const contexts = api.sent.filter(r => r.url.endsWith("/companion/message")).map(r => bodyJson(r).context);
+    expect(contexts[1]).toMatchObject({ active_tab: "traces", trace_id: 18, case_id: null });
+    expect(contexts[2]).toMatchObject({ active_tab: "feedback", trace_id: 9,
+      feedback_ref: { kind: "citation", id: 3 }, case_id: null });
+    expect(api.sent.some(r => r.url.endsWith("/approve"))).toBe(false);
+  });
+
   it("nhận snapshot trạng thái kết thúc thì đóng stream, không nối lại vô hạn", async () => {
     let status = "running";
     let streamCount = 0;
@@ -822,7 +873,7 @@ describe("Web Admin Copilot UI — Companion 3 chế độ & SSE", () => {
     render(<AdminApp />);
     await openCases();
     await screen.findByText("Đã có nháp");
-    await new Promise((resolve) => setTimeout(resolve, 350));
+    await waitFor(() => expect(api.sent.filter(urlIsDetail)).toHaveLength(2));
     expect(streamCount).toBe(1);
     expect(api.sent.filter((r) => r.url.includes("/stream")).length).toBe(1);
   });
