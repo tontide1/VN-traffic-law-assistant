@@ -328,6 +328,27 @@ def test_unresolved_conflict_blocks_verified_conclusions_even_outside_claims() -
     assert "unresolved_conflict" in draft.policy_violations
 
 
+def test_contradictory_facts_and_circular_resolutions_cannot_verify() -> None:
+    unchanged = _fact(effect="unchanged", history_through="2026-12-06")
+    changed = _fact(effect="amended", effective_on="2026-12-01", history_through=None)
+    combined = _evidence(1, kind="official_gazette", facts=[unchanged, changed])
+    separate = [
+        _evidence(1, kind="effectivity_history", facts=[unchanged]),
+        _evidence(2, kind="amending_act", facts=[changed]),
+    ]
+    for verdict, supporting, opposing in (("verified_changed", 2, 1), ("verified_no_change", 1, 2)):
+        draft = evaluate_draft(_draft(verdict, [1]), case=_case(), evidences=[combined])
+        assert "unresolved_conflict" in draft.policy_violations
+        for left, right in ((supporting, opposing), (opposing, supporting)):
+            result = evaluate_approval(
+                _approve(verdict, [supporting]), case=_case(), evidences=separate,
+                conflict_resolutions=[ConflictResolution(
+                    conflicting_evidence_ids=[left], resolving_evidence_ids=[right], reason="Circular"
+                )],
+            )
+            assert "unresolved_conflict" in result.policy_violations
+
+
 def test_conflict_resolution_requires_grounded_basis_and_covers_every_conflict() -> None:
     history = _evidence(
         1, kind="metadata_property", facts=[_fact(effect="unchanged", history_through="2026-12-06")]

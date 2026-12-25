@@ -671,7 +671,7 @@ class DbDraftPolicy:
         draft_model = DraftOutput.model_validate(_sanitize_draft_for_policy(draft))
         case_context = CaseContext(
             case_id=record.id,
-            target_doc_id=record.target_doc_id or "",
+            target_doc_id=record.target_doc_id,
             target_scope_level=record.target_scope_level or "document",
             target_provision_ref=record.target_provision_ref,
             check_as_of_date=record.check_as_of_date,

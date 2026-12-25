@@ -244,13 +244,15 @@ def _resolution_evidence_ids(final_decision: dict[str, Any]) -> list[int]:
     return ids
 
 
-async def _check_run(conn: AsyncConnection, case_id: int, run_id: int | None) -> None:
+async def _check_run(conn: AsyncConnection, case_id: int, run_id: int | None) -> dict[str, Any] | None:
     if run_id is not None:
         row = await (await conn.execute(
-            "SELECT id FROM copilot_runs WHERE id = %s AND case_id = %s FOR SHARE", (run_id, case_id)
+            "SELECT draft_json FROM copilot_runs WHERE id = %s AND case_id = %s FOR SHARE", (run_id, case_id)
         )).fetchone()
         if row is None:
             raise ValueError("run_id không thuộc hồ sơ")
+        return row[0]
+    return None
 
 
 def _verify_snapshot(path: Path, digest: str) -> None:
@@ -425,7 +427,9 @@ async def record_approval(
         await cur.execute("SELECT id FROM copilot_cases WHERE id = %s AND closed_at IS NULL FOR UPDATE", (case_id,))
         if await cur.fetchone() is None:
             raise ValueError("Hồ sơ đã đóng hoặc không tồn tại")
-        await _check_run(conn, case_id, run_id)
+        agent_draft_snapshot = await _check_run(conn, case_id, run_id)
+        if run_id is not None and not isinstance(agent_draft_snapshot, dict):
+            raise ValueError("Lượt điều tra chưa có bản nháp")
         if supersedes_approval_id is not None:
             await cur.execute(
                 "SELECT case_id FROM copilot_approvals WHERE id = %s",

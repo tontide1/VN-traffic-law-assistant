@@ -443,6 +443,9 @@ def test_ai_assisted_approval_and_append_only_correction_preserve_original(
     account_id = _account(test_database_url)
     case_id = _case(test_database_url, key=1)
     run_id = _run(test_database_url, case_id)
+    with psycopg.connect(test_database_url) as conn:
+        conn.execute("UPDATE copilot_runs SET draft_json=%s WHERE id=%s",
+                     (Jsonb({"verdict": "verified_no_change", "claims": []}), run_id))
     first_evidence = _seed_evidence_row(test_database_url, case_id, evidence_kind="effectivity_history")
     correction_evidence = _seed_evidence_row(test_database_url, case_id, evidence_kind="official_gazette")
 
@@ -453,7 +456,7 @@ def test_ai_assisted_approval_and_append_only_correction_preserve_original(
             approved_by_account_id=account_id,
             approval_mode="ai_assisted",
             run_id=run_id,
-            agent_draft_snapshot={"verdict": "verified_no_change", "claims": []},
+            agent_draft_snapshot={"verdict": "forged"},
             decision="verified_no_change",
             final_decision={"verdict": "verified_no_change"},
             evidence_ids=[first_evidence],

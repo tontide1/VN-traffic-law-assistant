@@ -8,9 +8,11 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from datetime import date
+from itertools import combinations
 from typing import Any
 
 from traffic_law_chatbot.copilot.types import (
+    CHANGED_EFFECTS,
     CaseContext,
     ConflictResolution,
     DraftClaim,
@@ -21,7 +23,6 @@ from traffic_law_chatbot.copilot.types import (
     Verdict,
 )
 
-CHANGED_EFFECTS: frozenset[str] = frozenset({"amended", "repealed", "replaced", "suspended"})
 NO_CHANGE_EVIDENCE_KINDS: frozenset[str] = frozenset(
     {"effectivity_history", "consolidated_act", "official_gazette"}
 )
@@ -198,7 +199,7 @@ def _belongs_to_case(evidence: EvidenceSource, case: CaseContext) -> bool:
     return True
 
 
-def _same_doc(left: str, right: str) -> bool:
+def _same_doc(left: str, right: str | None) -> bool:
     return bool(_norm_text(left)) and _norm_text(left) == _norm_text(right)
 
 
@@ -218,21 +219,7 @@ def _is_prefix_ref(broader: str, narrower: str) -> bool:
     return narrower[len(broader)] in {" ", ".", ",", ";", "/", "-"}
 
 
-def _fact_scope_overlaps_case(fact: EvidenceFact, case: CaseContext) -> bool:
-    if not _same_doc(fact.target_doc_id, case.target_doc_id):
-        return False
-    if fact.target_scope_level == case.target_scope_level:
-        return _norm_ref(fact.target_provision_ref) == _norm_ref(case.target_provision_ref)
-    if fact.target_scope_level == "document" or case.target_scope_level == "document":
-        return True
-    left = _norm_ref(fact.target_provision_ref)
-    right = _norm_ref(case.target_provision_ref)
-    if not left or not right:
-        return False
-    return _is_prefix_ref(left, right) or _is_prefix_ref(right, left)
-
-
-def _fact_scopes_overlap(left: EvidenceFact, right: EvidenceFact) -> bool:
+def _fact_scopes_overlap(left: EvidenceFact, right: EvidenceFact | CaseContext) -> bool:
     if not _same_doc(left.target_doc_id, right.target_doc_id):
         return False
     if left.target_scope_level == right.target_scope_level:
@@ -280,34 +267,17 @@ def _facts_conflict(left: EvidenceFact, right: EvidenceFact, check_date: date) -
     return False
 
 
-def _detect_conflicts(
-    evidences: Sequence[EvidenceSource],
-    case: CaseContext,
-) -> list[tuple[int, int]]:
-    conflicts: set[tuple[int, int]] = set()
-    for index, left in enumerate(evidences):
-        if not _belongs_to_case(left, case):
-            continue
-        for right in evidences[index + 1 :]:
-            if not _belongs_to_case(right, case) or left.id == right.id:
-                continue
-            found = False
-            for left_fact in left.facts:
-                if not _fact_scope_overlaps_case(left_fact, case):
-                    continue
-                for right_fact in right.facts:
-                    if not _fact_scope_overlaps_case(right_fact, case):
-                        continue
-                    if _fact_scopes_overlap(left_fact, right_fact) and _facts_conflict(
-                        left_fact, right_fact, case.check_as_of_date
-                    ):
-                        found = True
-                        break
-                if found:
-                    break
-            if found:
-                conflicts.add((min(left.id, right.id), max(left.id, right.id)))
-    return sorted(conflicts)
+def _detect_conflicts(evidences: Sequence[EvidenceSource], case: CaseContext) -> list[tuple[int, int]]:
+    scoped = [
+        (source.id, fact)
+        for source in evidences if _belongs_to_case(source, case)
+        for fact in source.facts if _fact_scopes_overlap(fact, case)
+    ]
+    return sorted({
+        (min(a, b), max(a, b))
+        for (a, left), (b, right) in combinations(scoped, 2)
+        if _fact_scopes_overlap(left, right) and _facts_conflict(left, right, case.check_as_of_date)
+    })
 
 
 def _has_blocked_source(evidences: Sequence[EvidenceSource], case: CaseContext) -> bool:
@@ -399,12 +369,34 @@ def _qualifies_no_change(
     return False
 
 
+def _supports_resolution(
+    evidence: EvidenceSource, case: CaseContext, verdict: Verdict, conflicting: Sequence[EvidenceFact]
+) -> bool:
+    if not _official_origin(evidence):
+        return False
+    prior = max(
+        (f.effective_on for f in conflicting if f.effective_on and _effective_change(f, case.check_as_of_date)),
+        default=date.min,
+    )
+    for fact in evidence.facts:
+        if not _fact_matches_case_scope(fact, case):
+            continue
+        if (verdict == "verified_no_change" and _qualifies_no_change(evidence, [fact], case)
+                and fact.history_through and fact.history_through > prior):
+            return True
+        if (verdict == "verified_changed" and evidence.evidence_kind in CHANGE_EVIDENCE_KINDS
+                and _effective_change(fact, case.check_as_of_date) and fact.effective_on and fact.effective_on > prior):
+            return True
+    return False
+
+
 def _validate_resolutions(
     resolutions: Sequence[ConflictResolution],
     *,
     case: CaseContext,
     evidence_by_id: Mapping[int, EvidenceSource],
     conflicts: Sequence[tuple[int, int]],
+    verdict: Verdict,
     add_violation: Any,
 ) -> list[ConflictResolution]:
     valid_resolutions: list[ConflictResolution] = []
@@ -420,58 +412,21 @@ def _validate_resolutions(
         if any(eid not in evidence_by_id or not _belongs_to_case(evidence_by_id[eid], case) for eid in ids):
             add_violation("invalid_conflict_resolution")
             continue
-        if all(eid in conflicting for eid in resolving):
+        if set(conflicting).intersection(resolving):
             add_violation("invalid_conflict_resolution")
             continue
         conflicting_facts = [
             fact
             for eid in conflicting
             for fact in evidence_by_id[eid].facts
-            if _fact_scope_overlaps_case(fact, case)
+            if _fact_scopes_overlap(fact, case)
         ]
         if not conflicting_facts:
             add_violation("invalid_conflict_resolution")
             continue
-        conflicting_set = set(conflicting)
-        resolving_set = set(resolving)
-        covers_any = any(
-            (left in conflicting_set and right in conflicting_set)
-            or (left in conflicting_set and right in resolving_set)
-            or (left in resolving_set and right in conflicting_set)
-            for left, right in conflict_pairs
-        )
-        if not covers_any:
-            add_violation("invalid_conflict_resolution")
-            continue
-        basis_ok = False
-        for resolving_id in resolving:
-            if resolving_id in conflicting:
-                continue
-            resolving_evidence = evidence_by_id[resolving_id]
-            if not _official_origin(resolving_evidence):
-                continue
-            if resolving_evidence.evidence_kind not in (
-                NO_CHANGE_EVIDENCE_KINDS | CHANGE_EVIDENCE_KINDS
-            ):
-                continue
-            for resolving_fact in resolving_evidence.facts:
-                if not _fact_scope_overlaps_case(resolving_fact, case):
-                    continue
-                if not any(_fact_scopes_overlap(resolving_fact, other) for other in conflicting_facts):
-                    continue
-                dated = (
-                    resolving_fact.effective_on is not None
-                    or (
-                        resolving_fact.history_through is not None
-                        and resolving_fact.history_through >= case.check_as_of_date
-                    )
-                )
-                if dated:
-                    basis_ok = True
-                    break
-            if basis_ok:
-                break
-        if not basis_ok:
+        if not any(a in conflicting and b in conflicting for a, b in conflict_pairs) or not all(
+            _supports_resolution(evidence_by_id[eid], case, verdict, conflicting_facts) for eid in resolving
+        ):
             add_violation("invalid_conflict_resolution")
             continue
         valid_resolutions.append(
@@ -573,7 +528,7 @@ def _evaluate(
                 conflict_resolutions,
                 case=case,
                 evidence_by_id=evidence_by_id,
-                conflicts=conflicts,
+                conflicts=conflicts, verdict=decision.verdict,
                 add_violation=add_violation,
             )
             covered_pairs: set[tuple[int, int]] = set()
@@ -596,7 +551,7 @@ def _evaluate(
             conflict_resolutions,
             case=case,
             evidence_by_id=evidence_by_id,
-            conflicts=conflicts,
+            conflicts=conflicts, verdict=decision.verdict,
             add_violation=add_violation,
         )
 

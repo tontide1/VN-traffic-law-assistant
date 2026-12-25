@@ -11,7 +11,7 @@ import csv
 import io
 import json
 import tomllib
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 
-from traffic_law_chatbot.copilot.types import ScheduleSyncOut
+from traffic_law_chatbot.copilot.types import CHANGED_EFFECTS, ScheduleSyncOut
 from traffic_law_chatbot.db.copilot_cases import CaseRecord, list_cases, open_scheduled_case
 
 HCM = ZoneInfo("Asia/Ho_Chi_Minh")
@@ -46,7 +46,6 @@ CSV_FIELDS: list[str] = [
     "approved_by",
     "approved_on",
 ]
-CHANGED_EFFECTS = frozenset({"amended", "repealed", "replaced", "suspended"})
 PAGE_LIMIT = 200
 
 
@@ -188,92 +187,27 @@ async def _list_all_cases(
     return result
 
 
-def _latest_week(existing_keys: Iterable[str]) -> date | None:
-    latest: date | None = None
-    for key in existing_keys:
-        if not key.startswith("weekly-"):
-            continue
-        token = key.split(":", 1)[0][len("weekly-") :]
-        try:
-            parsed = date.fromisoformat(token)
-        except ValueError:
-            continue
-        if latest is None or parsed > latest:
-            latest = parsed
-    return latest
+def _parse_quarter(token: str) -> date:
+    year, quarter = token.split("-Q", 1)
+    return date(int(year), (int(quarter) - 1) * 3 + 1, 1)
 
 
-def _latest_month(existing_keys: Iterable[str]) -> date | None:
-    latest: date | None = None
-    for key in existing_keys:
-        if not key.startswith("monthly-"):
-            continue
-        token = key.split(":", 1)[0][len("monthly-") :]
-        try:
-            parsed = date.fromisoformat(f"{token}-01")
-        except ValueError:
-            continue
-        if latest is None or parsed > latest:
-            latest = parsed
-    return latest
-
-
-def _latest_quarter(existing_keys: Iterable[str]) -> date | None:
-    latest: date | None = None
-    for key in existing_keys:
-        if not key.startswith("quarterly-"):
-            continue
-        token = key.split(":", 1)[0][len("quarterly-") :]
-        try:
-            year_text, quarter_text = token.split("-Q", 1)
-            year = int(year_text)
-            quarter = int(quarter_text)
-            if quarter not in {1, 2, 3, 4}:
+def _periods(
+    keys: Iterable[str], prefix: str, current: date, parse: Callable[[str], date], advance: Callable[[date], date]
+) -> list[date]:
+    latest = None
+    for key in keys:
+        if key.startswith(prefix):
+            try:
+                parsed = parse(key.removeprefix(prefix).partition(":")[0])
+            except (ValueError, OverflowError):
                 continue
-            parsed = date(year, (quarter - 1) * 3 + 1, 1)
-        except (ValueError, IndexError):
-            continue
-        if latest is None or parsed > latest:
-            latest = parsed
-    return latest
-
-
-def _weekly_periods(existing_keys: set[str], today: date) -> list[date]:
-    current = _week_monday(today)
-    latest = _latest_week(existing_keys)
-    if latest is None or latest >= current:
-        return [current]
-    periods: list[date] = []
-    cursor = latest + timedelta(days=7)
-    while cursor <= current:
-        periods.append(cursor)
-        cursor += timedelta(days=7)
-    return periods or [current]
-
-
-def _monthly_periods(existing_keys: set[str], today: date) -> list[date]:
-    current = _month_start(today)
-    latest = _latest_month(existing_keys)
-    if latest is None or latest >= current:
-        return [current]
-    periods: list[date] = []
-    cursor = _add_months(latest, 1)
-    while cursor <= current:
-        periods.append(cursor)
-        cursor = _add_months(cursor, 1)
-    return periods or [current]
-
-
-def _quarterly_periods(existing_keys: set[str], today: date) -> list[date]:
-    current = _quarter_start(today)
-    latest = _latest_quarter(existing_keys)
-    if latest is None or latest >= current:
-        return [current]
-    periods: list[date] = []
-    cursor = _add_quarters(latest, 1)
-    while cursor <= current:
-        periods.append(cursor)
-        cursor = _add_quarters(cursor, 1)
+            latest = max(parsed, latest) if latest else parsed
+    periods = []
+    while latest and latest < current:
+        latest = advance(latest)
+        if latest <= current:
+            periods.append(latest)
     return periods or [current]
 
 
@@ -286,7 +220,9 @@ def _build_specs(
     documents = _read_corpus_documents(corpus_dir)
     indexed_documents = [doc for doc in documents if bool(doc.get("index"))]
     specs: list[_ScheduleSpec] = []
-    for monday in _weekly_periods(existing_keys, today):
+    for monday in _periods(
+        existing_keys, "weekly-", _week_monday(today), date.fromisoformat, lambda d: d + timedelta(days=7)
+    ):
         due_at = _end_of_local_day(monday + timedelta(days=6))
         week_key = monday.isoformat()
         targets = indexed_documents or [None]
@@ -301,7 +237,10 @@ def _build_specs(
                     due_at=due_at,
                 )
             )
-    for month_start in _monthly_periods(existing_keys, today):
+    for month_start in _periods(
+        existing_keys, "monthly-", _month_start(today), lambda s: date.fromisoformat(s + "-01"),
+        lambda d: _add_months(d, 1)
+    ):
         due_at = _end_of_local_day(_month_end(month_start))
         month_key = f"{month_start.year:04d}-{month_start.month:02d}"
         targets = documents or [None]
@@ -316,7 +255,9 @@ def _build_specs(
                     due_at=due_at,
                 )
             )
-    for quarter_start in _quarterly_periods(existing_keys, today):
+    for quarter_start in _periods(
+        existing_keys, "quarterly-", _quarter_start(today), _parse_quarter, lambda d: _add_quarters(d, 1)
+    ):
         due_at = _end_of_local_day(_quarter_end(quarter_start))
         quarter_key = _quarter_key(quarter_start)
         targets = [doc for doc in documents if not bool(doc.get("loaded"))] or [None]
@@ -334,7 +275,6 @@ def _build_specs(
     for row in _read_effectivity_rows(corpus_dir):
         provision_id = row.get("provision_id")
         effective_raw = row.get("effective_from")
-        source_doc = row.get("source_doc")
         if not isinstance(provision_id, str) or not provision_id.strip():
             continue
         if not isinstance(effective_raw, str):
@@ -343,9 +283,7 @@ def _build_specs(
             effective_on = date.fromisoformat(effective_raw)
         except ValueError:
             continue
-        target_doc = source_doc.strip() if isinstance(source_doc, str) and source_doc.strip() else None
-        if target_doc is None and ":" in provision_id:
-            target_doc = provision_id.split(":", 1)[0].strip() or None
+        target_doc = provision_id.partition(":")[0].partition("#")[0].strip() or None
         provision_ref = _provision_part(provision_id)
         specs.append(
             _ScheduleSpec(

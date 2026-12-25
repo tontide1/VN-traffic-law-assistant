@@ -9,11 +9,10 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, get_args
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
-from psycopg.rows import dict_row
 
 from traffic_law_chatbot.api.admin_deps import require_admin, require_admin_write
 from traffic_law_chatbot.copilot.evidence_policy import evaluate_approval
@@ -39,15 +38,20 @@ from traffic_law_chatbot.copilot.types import (
     FeedbackResolutionOut,
     LatestRunOut,
     ScheduleSyncOut,
+    Verdict,
 )
 from traffic_law_chatbot.db.accounts import Account
 from traffic_law_chatbot.db.copilot_case_reads import LatestRunRecord, get_latest_run_for_case
 from traffic_law_chatbot.db.copilot_cases import (
+    CASE_SOURCE_KINDS,
+    CASE_STATUSES,
     CaseRecord,
     add_approved_excerpt,
     close_case,
     close_feedback,
     get_case,
+    get_chunk_doc_id,
+    get_feedback_ref,
     get_feedback_resolution,
     list_cases,
     list_excerpts,
@@ -79,11 +83,9 @@ APPROVAL_CASE_MISMATCH_DETAIL = "Phiếu cần đính chính thuộc hồ sơ kh
 EVIDENCE_NOT_IN_CASE_DETAIL = "Bằng chứng không thuộc hồ sơ này"
 EVIDENCE_STORAGE_DETAIL = "Không thể lưu tệp bằng chứng"
 INVALID_FILTER_DETAIL = "Bộ lọc không hợp lệ"
-VALID_SOURCE_KINDS = frozenset({"schedule", "feedback"})
-VALID_STATUSES = frozenset({"open", "unverified", "ready_for_review", "approved", "closed"})
 DEFAULT_LIMIT = 50
 MAX_LIMIT = 200
-_VALID_RUN_VERDICTS = frozenset({"verified_no_change", "verified_changed", "triage_only", "unverified"})
+_VALID_RUN_VERDICTS = get_args(Verdict)
 _SAFE_RUN_DRAFT_KEYS = frozenset(
     {
         "verdict",
@@ -313,66 +315,8 @@ async def _approval_out(pool: Any, record: ApprovalRecord) -> ApprovalOut:
 
 
 async def _load_feedback_ref(pool: Any, kind: str, feedback_id: int) -> FeedbackRefOut | None:
-    async with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
-        if kind == "rating":
-            await cur.execute(
-                """
-                SELECT f.id AS id, f.trace_id AS trace_id, f.rating AS rating, f.note AS note,
-                       f.created_at AS created_at, t.status AS trace_status, t.intent AS intent
-                FROM feedback AS f
-                JOIN traces AS t ON t.id = f.trace_id
-                WHERE f.id = %s
-                """,
-                (feedback_id,),
-            )
-            row = await cur.fetchone()
-            if row is None:
-                return None
-            return FeedbackRefOut(
-                kind="rating",
-                id=int(row["id"]),
-                trace_id=int(row["trace_id"]),
-                trace_status=row["trace_status"],
-                intent=row["intent"],
-                address=None,
-                note=row["note"],
-                rating=row["rating"],
-                created_at=row["created_at"],
-            )
-        await cur.execute(
-            """
-            SELECT c.id AS id, c.trace_id AS trace_id, c.chunk_id AS chunk_id, c.reason AS reason,
-                   c.note AS note, c.created_at AS created_at, t.status AS trace_status, t.intent AS intent
-            FROM citation_reports AS c
-            JOIN traces AS t ON t.id = c.trace_id
-            WHERE c.id = %s
-            """,
-            (feedback_id,),
-        )
-        row = await cur.fetchone()
-    if row is None:
-        return None
-    return FeedbackRefOut(
-        kind="citation",
-        id=int(row["id"]),
-        trace_id=int(row["trace_id"]),
-        trace_status=row["trace_status"],
-        intent=row["intent"],
-        address=None,
-        note=row["note"],
-        chunk_id=row["chunk_id"],
-        reason=row["reason"],
-        created_at=row["created_at"],
-    )
-
-
-async def _chunk_doc_id(pool: Any, chunk_id: str | None) -> str | None:
-    if not chunk_id:
-        return None
-    async with pool.connection() as conn, conn.cursor() as cur:
-        await cur.execute("SELECT doc_id FROM chunks WHERE chunk_id = %s", (chunk_id,))
-        row = await cur.fetchone()
-    return str(row[0]) if row and row[0] else None
+    row = await get_feedback_ref(pool, kind, feedback_id)
+    return FeedbackRefOut.model_validate(row) if row else None
 
 
 async def _case_or_404(pool: Any, case_id: int) -> CaseRecord:
@@ -399,9 +343,9 @@ async def list_cases_endpoint(
     limit: Annotated[int, Query()] = DEFAULT_LIMIT,
     offset: Annotated[int, Query()] = 0,
 ) -> list[CaseOut]:
-    if source_kind is not None and source_kind not in VALID_SOURCE_KINDS:
+    if source_kind is not None and source_kind not in CASE_SOURCE_KINDS:
         raise HTTPException(status_code=400, detail=f"{INVALID_FILTER_DETAIL}: source_kind")
-    if status is not None and status not in VALID_STATUSES:
+    if status is not None and status not in CASE_STATUSES:
         raise HTTPException(status_code=400, detail=f"{INVALID_FILTER_DETAIL}: status")
     clamped_limit = max(1, min(MAX_LIMIT, limit))
     clamped_offset = max(0, offset)
@@ -432,7 +376,7 @@ async def create_case_from_feedback(
         raise HTTPException(status_code=404, detail=FEEDBACK_NOT_FOUND_DETAIL)
     target_doc_id = payload.target_doc_id
     if target_doc_id is None and payload.feedback_kind == "citation":
-        target_doc_id = await _chunk_doc_id(pool, feedback.chunk_id)
+        target_doc_id = await get_chunk_doc_id(pool, feedback.chunk_id)
     check_date = payload.check_as_of_date or local_date(request.app.state.clock.now())
     record, _created = await open_case_from_feedback(
         pool,
@@ -585,7 +529,7 @@ async def approve_case(
     evidence_records = await list_evidences(pool, case_id)
     case_context = CaseContext(
         case_id=case_record.id,
-        target_doc_id=case_record.target_doc_id or "",
+        target_doc_id=case_record.target_doc_id,
         target_scope_level=case_record.target_scope_level,
         target_provision_ref=case_record.target_provision_ref,
         check_as_of_date=case_record.check_as_of_date,

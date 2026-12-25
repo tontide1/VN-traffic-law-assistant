@@ -41,22 +41,8 @@ RunStatus = Literal[
 ]
 CaseStatus = Literal["open", "unverified", "ready_for_review", "approved", "closed"]
 FeedbackKind = Literal["rating", "citation"]
-ChangedEffect = Literal["amended", "repealed", "replaced", "suspended"]
-
-SCOPE_LEVELS: frozenset[str] = frozenset({"document", "article", "clause", "point", "annex"})
-EVIDENCE_KINDS: frozenset[str] = frozenset(
-    {
-        "full_text",
-        "metadata_property",
-        "effectivity_history",
-        "amending_act",
-        "repealing_act",
-        "consolidated_act",
-        "official_gazette",
-        "corpus_snapshot",
-        "blocked_or_unreadable",
-    }
-)
+CHANGED_EFFECTS = frozenset({"amended", "repealed", "replaced", "suspended"})
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
 
 def _strip_or_none(value: object) -> object:
@@ -144,7 +130,7 @@ class CaseContext(BaseModel):
     model_config = ConfigDict(extra="ignore", populate_by_name=True)
 
     case_id: int = Field(default=0, validation_alias="id")
-    target_doc_id: str = ""
+    target_doc_id: str | None = None
     target_scope_level: ScopeLevel = "document"
     target_provision_ref: str | None = None
     check_as_of_date: date
@@ -321,10 +307,6 @@ class CaseDetailOut(BaseModel):
     latest_run: LatestRunOut | None = None
 
 
-class EvidenceFactRequest(EvidenceFactInput):
-    """Alias tên rõ nghĩa cho payload API nhập nguồn thủ công."""
-
-
 class EvidenceCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -358,10 +340,14 @@ class EvidenceCreateRequest(BaseModel):
     def decoded_file(self) -> tuple[str, bytes] | None:
         if self.content_base64 is None or self.filename is None:
             return None
+        if len(self.content_base64) > 4 * ((MAX_UPLOAD_BYTES + 2) // 3):
+            raise ValueError("Tệp vượt quá 10 MiB")
         try:
             raw = b64decode(self.content_base64, validate=True)
         except (Base64Error, ValueError) as exc:
             raise ValueError("content_base64 không hợp lệ") from exc
+        if len(raw) > MAX_UPLOAD_BYTES:
+            raise ValueError("Tệp vượt quá 10 MiB")
         if not raw:
             raise ValueError("tệp đính kèm rỗng")
         return self.filename, raw

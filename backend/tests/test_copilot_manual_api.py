@@ -490,6 +490,12 @@ def test_manual_evidence_records_provenance_and_never_auto_approves(
         facts=[_manual_fact(locator="muc lich su", history_through=CHECK_DATE)],
     )
     expected_sha = hashlib.sha256(raw).hexdigest()
+    oversized = client.post(
+        f"/api/admin/copilot/cases/{case_id}/evidence",
+        json={"filename": "test.pdf", "evidence_kind": "full_text", "content_base64": "A" * 13981016},
+        headers=_csrf(),
+    )
+    assert oversized.status_code == 422
     assert uploaded["sha256"] == expected_sha
     assert uploaded["byte_length"] == len(raw)
     assert uploaded["storage_relpath"] == f"{expected_sha}.txt"
@@ -624,7 +630,7 @@ def test_rating_approval_rejects_legal_verdict_and_allows_triage_only(
     rating_id = _insert_rating(test_database_url, trace_id)
     opened = client.post(
         "/api/admin/copilot/cases/from-feedback",
-        json={"feedback_kind": "rating", "feedback_id": rating_id, "target_doc_id": DOC_WITH_TITLE},
+        json={"feedback_kind": "rating", "feedback_id": rating_id},
         headers=_csrf(),
     )
     assert opened.status_code == 200
@@ -1121,13 +1127,15 @@ def test_schedule_catches_up_month_and_quarter_after_clock_gap(test_database_url
     )
     (corpus_dir / "provenance" / "effectivity_future.toml").write_text(
         '[[rows]]\nprovision_id = "236/2026/NĐ-CP:Điều18.Khoản2"\n'
-        'effective_from = "2027-07-01"\nsource_doc = "236/2026/NĐ-CP"\n',
+        'effective_from = "2027-07-01"\nsource_doc = "218/2026/NĐ-CP"\n',
         encoding="utf-8",
     )
 
     async def scenario(pool):
         first = await sync_schedule(pool, corpus_dir=corpus_dir, now=datetime(2026, 12, 6, 9, 0, tzinfo=UTC))
         assert first.created == 4
+        assert _scalar(test_database_url, "SELECT target_doc_id FROM copilot_cases "
+                       "WHERE schedule_key LIKE 'effectivity-%%'") == "236/2026/NĐ-CP"
         assert first.created_keys == [
             "weekly-2026-11-30:" + DOC_WITH_TITLE,
             "monthly-2026-12:" + DOC_WITH_TITLE,

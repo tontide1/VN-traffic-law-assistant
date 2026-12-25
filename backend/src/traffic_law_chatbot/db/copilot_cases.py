@@ -13,6 +13,30 @@ from datetime import UTC, date, datetime
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 
+
+async def get_feedback_ref(pool: AsyncConnectionPool, kind: str, feedback_id: int) -> dict[str, object] | None:
+    query = """
+        SELECT 'rating' AS kind, f.id, f.trace_id, f.rating, f.note, f.created_at,
+               t.status AS trace_status, t.intent
+        FROM feedback f JOIN traces t ON t.id = f.trace_id WHERE f.id = %s
+    """ if kind == "rating" else """
+        SELECT 'citation' AS kind, c.id, c.trace_id, c.chunk_id, c.reason, c.note, c.created_at,
+               t.status AS trace_status, t.intent
+        FROM citation_reports c JOIN traces t ON t.id = c.trace_id WHERE c.id = %s
+    """
+    async with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        await cur.execute(query, (feedback_id,))
+        return await cur.fetchone()
+
+
+async def get_chunk_doc_id(pool: AsyncConnectionPool, chunk_id: str | None) -> str | None:
+    if not chunk_id:
+        return None
+    async with pool.connection() as conn:
+        row = await (await conn.execute("SELECT doc_id FROM chunks WHERE chunk_id = %s", (chunk_id,))).fetchone()
+    return str(row[0]) if row and row[0] else None
+
+
 CASE_SOURCE_KINDS = frozenset({"schedule", "feedback"})
 FEEDBACK_KINDS = frozenset({"rating", "citation"})
 CASE_SCOPE_LEVELS = frozenset({"document", "article", "clause", "point", "annex"})
