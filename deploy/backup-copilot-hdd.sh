@@ -434,7 +434,7 @@ cmd_restore_rehearse() {
     case "$1" in
       --report)
         [[ $# -ge 2 ]] || die "--report thiếu đường dẫn"
-        report_path="$2"
+        report_path="$(expand_tilde "$2")"
         shift 2
         ;;
       *)

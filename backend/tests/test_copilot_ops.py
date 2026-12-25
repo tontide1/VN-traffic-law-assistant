@@ -23,12 +23,15 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 BACKUP_SCRIPT = REPO_ROOT / "deploy" / "backup-copilot-hdd.sh"
 
 
-def _run_script(args: list[str], env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+def _run_script(
+    args: list[str], env: dict[str, str], cwd: Path | None = None
+) -> subprocess.CompletedProcess[str]:
     merged = dict(os.environ)
     merged.update(env)
     return subprocess.run(
         ["bash", str(BACKUP_SCRIPT), *args],
         env=merged,
+        cwd=cwd,
         capture_output=True,
         text=True,
         timeout=90,
@@ -319,7 +322,17 @@ def test_backup_verify_and_restore_rehearse_in_sandbox(
         reports = sorted(report_dir.glob(f"restore-{snapshot.name}-*.json"))
         assert len(reports) == 1
         assert json.loads(reports[0].read_text(encoding="utf-8"))["status"] == "pass"
+
+        tilde_report = _run_script(
+            ["restore-rehearse", snapshot.name, "--report", "~/custom-rehearsal.json"],
+            env,
+            cwd=sandbox_root,
+        )
+        assert tilde_report.returncode == 0, tilde_report.stderr
+        tilde_report_path = home / "custom-rehearsal.json"
+        assert json.loads(tilde_report_path.read_text(encoding="utf-8"))["status"] == "pass"
         assert not (sandbox_root / "~").exists()
+        assert not (home / "~").exists()
         assert not (REPO_ROOT / "~").exists()
 
         (snapshot / "evidence.tar.gpg").write_bytes(b"tampered")
