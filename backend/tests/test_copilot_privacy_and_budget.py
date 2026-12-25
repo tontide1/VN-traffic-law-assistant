@@ -1111,3 +1111,38 @@ def test_postgres_privacy_store_loads_all_and_revoked_excerpt_texts(
     assert set(all_texts) == {"Trích đoạn còn hiệu lực.", "Trích đoạn đã thu hồi."}
     assert revoked_texts == ("Trích đoạn đã thu hồi.",)
     assert active_ids == [int(active_id)]
+
+
+def test_scrub_preserves_hex_sha256_while_still_redacting_real_phone_numbers() -> None:
+    sha_with_zero_prefix = "a0123456789b" + "f" * 52
+    sha_with_eightyfour_run = "ab84912345678cd" + "e" * 49
+    assert len(sha_with_zero_prefix) == 64
+    assert len(sha_with_eightyfour_run) == 64
+    assert scan_text(sha_with_zero_prefix) == ()
+    assert scan_text(sha_with_eightyfour_run) == ()
+
+    text = (
+        f"sha256={sha_with_zero_prefix} hash={sha_with_eightyfour_run} "
+        "liên hệ 0912345678 hoặc +84 912 345 678"
+    )
+    scrubbed = scrub_text(text)
+
+    assert sha_with_zero_prefix in scrubbed
+    assert sha_with_eightyfour_run in scrubbed
+    assert "0912345678" not in scrubbed
+    assert "+84 912 345 678" not in scrubbed
+    assert scrubbed.count("[redacted]") == 2
+    assert scan_text("0912345678") == ("phone_detected",)
+
+    mapping = scrub_mapping(
+        {
+            "sha256": sha_with_zero_prefix,
+            "evidences": [{"sha256": sha_with_eightyfour_run}],
+            "note": "gọi 024 3822 1234",
+        }
+    )
+    assert mapping == {
+        "sha256": sha_with_zero_prefix,
+        "evidences": [{"sha256": sha_with_eightyfour_run}],
+        "note": "gọi [redacted]",
+    }

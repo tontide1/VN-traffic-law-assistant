@@ -18,7 +18,9 @@ from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 
 _EMAIL_PATTERN = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
-_PHONE_PATTERN = re.compile(r"(?<!\d)(?:\+84|84|0)(?:[\s.\-]?\d){9,10}(?!\d)")
+_PHONE_PATTERN = re.compile(
+    r"(?<![A-Za-z0-9])(?:\+84|84|0)(?:[\s.\-]?\d){9,10}(?![A-Za-z0-9])"
+)
 _TOKEN_PATTERNS = (
     re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=\-]{12,}"),
     re.compile(r"\bsk-[A-Za-z0-9_\-]{12,}"),
@@ -185,7 +187,9 @@ def _normalize(text: str) -> str:
     return _WHITESPACE.sub(" ", text).strip().casefold()
 
 
-def _forbidden_pattern(forbidden_texts: Sequence[str]) -> re.Pattern[str] | None:
+def _forbidden_pattern(
+    forbidden_texts: Sequence[str], *, windows: bool = True
+) -> re.Pattern[str] | None:
     """Gộp mọi trích đoạn cấm thành một regex: khớp cả nguyên cụm lẫn cửa sổ trượt."""
     fragments: list[str] = []
     seen: set[str] = set()
@@ -196,7 +200,7 @@ def _forbidden_pattern(forbidden_texts: Sequence[str]) -> re.Pattern[str] | None
         if len(normalized) < 4:
             continue
         candidates = [normalized]
-        if len(normalized) > _QUESTION_WINDOW_CHARS:
+        if windows and len(normalized) > _QUESTION_WINDOW_CHARS:
             candidates.extend(
                 normalized[start : start + _QUESTION_WINDOW_CHARS]
                 for start in range(len(normalized) - _QUESTION_WINDOW_CHARS + 1)
@@ -224,16 +228,24 @@ def _scrub_text_with_pattern(text: str, pattern: re.Pattern[str] | None) -> str:
     return scrubbed
 
 
-def scrub_text(text: str, forbidden_texts: Sequence[str] = ()) -> str:
-    """Thay trích đoạn cấm (không phân biệt hoa thường/khoảng trắng) và PII bằng nhãn an toàn."""
+def scrub_text(
+    text: str, forbidden_texts: Sequence[str] = (), *, windows: bool = True
+) -> str:
+    """Thay trích đoạn cấm (không phân biệt hoa thường/khoảng trắng) và PII bằng nhãn an toàn.
+
+    `windows=False` chỉ khớp nguyên cụm trích đoạn, dùng cho bản nháp trả về Admin để không
+    phá trích dẫn pháp lý vốn trùng một phần với trích đoạn đã duyệt.
+    """
     if not isinstance(text, str) or not text:
         return text
-    return _scrub_text_with_pattern(text, _forbidden_pattern(forbidden_texts))
+    return _scrub_text_with_pattern(text, _forbidden_pattern(forbidden_texts, windows=windows))
 
 
-def scrub_mapping(value: object, forbidden_texts: Sequence[str] = ()) -> object:
+def scrub_mapping(
+    value: object, forbidden_texts: Sequence[str] = (), *, windows: bool = True
+) -> object:
     """Quét đệ quy str/dict/list để xóa trích đoạn cấm và PII trước khi lưu hoặc gửi model."""
-    return _scrub_value(value, _forbidden_pattern(forbidden_texts))
+    return _scrub_value(value, _forbidden_pattern(forbidden_texts, windows=windows))
 
 
 def _scrub_value(value: object, pattern: re.Pattern[str] | None) -> object:

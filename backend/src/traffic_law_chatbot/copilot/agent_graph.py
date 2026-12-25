@@ -63,7 +63,8 @@ STATE_SCHEMA_VERSION = 2
 ALLOWED_HISTORY_ROLES = frozenset({"assistant", "tool"})
 _FORBIDDEN_TOOL_KEYS = frozenset({"redacted_text", "excerpt_text"})
 _MAX_TOOL_MESSAGE_BYTES = 3000
-_OFFICIAL_TRUNCATION_SUFFIX = "…</untrusted_official_document>"
+_OFFICIAL_CLOSE_TAG = "</untrusted_official_document>"
+_OFFICIAL_TRUNCATION_SUFFIX = "…" + _OFFICIAL_CLOSE_TAG
 _FETCH_META_KEYS = (
     "evidence_id",
     "sha256",
@@ -848,15 +849,21 @@ def _fit_result_text(payload: dict[str, Any], key: str, suffix: str, max_bytes: 
         return
     if _json_bytes(payload) <= max_bytes:
         return
+    body = text
+    if suffix.endswith(_OFFICIAL_CLOSE_TAG):
+        # Cắt trên phần thân để không cắt ngang thẻ đóng gốc rồi nối thêm hậu tố.
+        close_idx = text.rfind(_OFFICIAL_CLOSE_TAG)
+        if close_idx > 0:
+            body = text[:close_idx]
     result[key] = suffix
     if _json_bytes(payload) > max_bytes:
         result.pop(key, None)
         return
-    low, high = 0, len(text.encode("utf-8"))
+    low, high = 0, len(body.encode("utf-8"))
     best: str | None = None
     while low <= high:
         mid = (low + high) // 2
-        candidate = _truncate_utf8(text, mid) + suffix
+        candidate = _truncate_utf8(body, mid) + suffix
         result[key] = candidate
         if _json_bytes(payload) <= max_bytes:
             best = candidate
@@ -1004,11 +1011,40 @@ def _scrub_submitted_draft(draft: object, forbidden_texts: Sequence[str]) -> dic
     return dict(scrubbed) if isinstance(scrubbed, Mapping) else None
 
 
+def _scrub_output_draft(
+    draft: Mapping[str, object], forbidden_texts: Sequence[str]
+) -> dict[str, object]:
+    """Bản nháp trả Admin: chỉ xóa nguyên cụm trích đoạn + PII, giữ trích dẫn pháp lý.
+
+    Cửa sổ trượt 24 ký tự chỉ dùng cho `state_json` và replay LLM; áp lên bản nháp sẽ phá
+    `locator`/`statement` hợp lệ vì tên điều khoản, nghị định thường nằm trong trích đoạn.
+    """
+    plain = _plain_mapping(draft) or dict(draft)
+    scrubbed = scrub_mapping(plain, forbidden_texts, windows=False)
+    return dict(scrubbed) if isinstance(scrubbed, Mapping) else plain
+
+
+def _storage_state(state: Mapping[str, object], forbidden_texts: Sequence[str]) -> dict[str, object]:
+    """Bản sao trạng thái đã scrub để ghi `state_json`; không ghi đè trạng thái đang chạy."""
+    storage = dict(state)
+    storage["messages"] = _scrub_history(state.get("messages", []), forbidden_texts)
+    storage["submitted_draft"] = _scrub_submitted_draft(
+        state.get("submitted_draft"), forbidden_texts
+    )
+    return storage
+
+
+def _unscrubbed_storage_state(state: Mapping[str, object]) -> dict[str, object]:
+    """Trạng thái lưu khi store trích đoạn lỗi: bỏ hẳn phần có thể chứa trích đoạn/PII."""
+    storage = dict(state)
+    storage["messages"] = []
+    storage["submitted_draft"] = None
+    return storage
+
+
 async def _case_excerpt_texts(deps: AgentDependencies, case_id: int) -> tuple[str, ...]:
-    try:
-        return tuple(await deps.privacy.all_excerpt_texts(case_id=case_id))
-    except Exception:
-        return ()
+    """Toàn bộ trích đoạn của hồ sơ; lỗi store được tầng gọi xử lý fail-closed."""
+    return tuple(await deps.privacy.all_excerpt_texts(case_id=case_id))
 
 
 def _synthetic_unverified_draft(case: copilot_cases.CaseRecord, reason: str) -> dict[str, object]:
@@ -1317,10 +1353,14 @@ async def _checkpoint_step(
             st["terminal_reason"] = "max_steps_reached"
     elapsed = _current_elapsed(st, deps)
     st["elapsed_seconds"] = elapsed
-    forbidden = await _case_excerpt_texts(deps, st["case"].id)
-    st["messages"] = _scrub_history(st.get("messages", []), forbidden)
-    st["submitted_draft"] = _scrub_submitted_draft(st.get("submitted_draft"), forbidden)
-    state_json = _serialize_state(st)
+    try:
+        forbidden = await _case_excerpt_texts(deps, st["case"].id)
+    except Exception:
+        # Fail-closed: không xác định được trích đoạn cần xóa thì dừng an toàn, không lưu lịch sử.
+        st["terminal_reason"] = "privacy_violation"
+        state_json = _serialize_state(_unscrubbed_storage_state(st))
+    else:
+        state_json = _serialize_state(_storage_state(st, forbidden))
     await deps.emitter.save_state(state_json)
     step_seq = max(1, _safe_int(st.get("step_count")))
     summary = {
@@ -1354,9 +1394,14 @@ async def _validate_and_finalize(
 ) -> _AgentGraphState:
     st: _AgentGraphState = dict(state)  # type: ignore[assignment]
     case = st["case"]
-    forbidden = await _case_excerpt_texts(deps, case.id)
-    st["messages"] = _scrub_history(st.get("messages", []), forbidden)
-    st["submitted_draft"] = _scrub_submitted_draft(st.get("submitted_draft"), forbidden)
+    excerpt_store_failed = False
+    try:
+        forbidden = await _case_excerpt_texts(deps, case.id)
+    except Exception:
+        # Fail-closed: không đọc được trích đoạn thì coi như vi phạm riêng tư, không dùng nháp.
+        excerpt_store_failed = True
+        forbidden = ()
+        st["terminal_reason"] = st.get("terminal_reason") or "privacy_violation"
     reason = st.get("terminal_reason")
     submitted = st.get("submitted_draft")
     if reason is None and submitted is None and _is_cancelled(deps):
@@ -1376,19 +1421,28 @@ async def _validate_and_finalize(
     elif reason == "budget_exhausted":
         outcome_status = "paused_budget"
     else:
-        raw_draft = submitted if submitted is not None else _synthetic_unverified_draft(
-            case, reason or "no_submit_draft"
+        # Chỉ chấm bằng chứng trên nháp nguyên vẹn (chưa bị cửa sổ trượt 24 ký tự đục lỗ locator).
+        raw_draft = (
+            submitted
+            if submitted is not None and reason != "privacy_violation"
+            else _synthetic_unverified_draft(case, reason or "no_submit_draft")
         )
-        final_draft, policy_evidence_ids = await _evaluate_draft(case.id, raw_draft, deps)
+        evaluated_draft, policy_evidence_ids = await _evaluate_draft(case.id, raw_draft, deps)
         merged_evidence = _dedupe_ints([*_int_list(st.get("evidence_ids")), *policy_evidence_ids])
         st["evidence_ids"] = merged_evidence
+        final_draft = _scrub_output_draft(evaluated_draft, forbidden)
         outcome_status = "unverified" if final_draft.get("verdict") == "unverified" else "draft_ready"
 
     st["final_draft"] = final_draft
     st["outcome_status"] = outcome_status
     elapsed = _current_elapsed(st, deps)
     st["elapsed_seconds"] = elapsed
-    state_json = _serialize_state(st)
+    storage = (
+        _unscrubbed_storage_state(st)
+        if excerpt_store_failed
+        else _storage_state(st, forbidden)
+    )
+    state_json = _serialize_state(storage)
     await deps.emitter.save_state(state_json)
     step_count = _safe_int(st.get("step_count"))
     verdict = final_draft.get("verdict") if final_draft is not None else None
@@ -1507,12 +1561,15 @@ async def run_agent_graph(
     )
     elapsed = _current_elapsed(final_state, deps)
     final_state["elapsed_seconds"] = elapsed
-    forbidden = await _case_excerpt_texts(deps, case.id)
-    final_state["messages"] = _scrub_history(final_state.get("messages", []), forbidden)
-    final_state["submitted_draft"] = _scrub_submitted_draft(
-        final_state.get("submitted_draft"), forbidden
-    )
-    state_json = _serialize_state(final_state)
+    try:
+        forbidden = await _case_excerpt_texts(deps, case.id)
+    except Exception:
+        final_state["terminal_reason"] = (
+            final_state.get("terminal_reason") or "privacy_violation"
+        )
+        state_json = _serialize_state(_unscrubbed_storage_state(final_state))
+    else:
+        state_json = _serialize_state(_storage_state(final_state, forbidden))
     draft = final_state.get("final_draft")
     status = final_state.get("outcome_status")
     if status not in ("draft_ready", "unverified", "stopped", "paused_budget"):

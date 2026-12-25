@@ -15,6 +15,7 @@ import httpx
 import psycopg
 import pytest
 from eval.copilot import ACTIONS, CaseOutcome, evaluate_case, load_cases
+from psycopg.types.json import Jsonb
 
 from tests.support import FakeClock, run_with_pool
 from traffic_law_chatbot.config import Settings, load_pipeline_config
@@ -24,6 +25,7 @@ from traffic_law_chatbot.copilot.agent_graph import (
     AgentLimitsError,
     AgentRunOutcome,
     AgentRunRequest,
+    _tool_message_content,
     evaluate_case_draft,
     load_agent_limits,
     run_agent_graph,
@@ -41,6 +43,7 @@ DOC_ID = "168/2024/NĐ-CP"
 CHECK_DATE = datetime(2026, 12, 25, tzinfo=UTC).date()
 EXCERPT_TEXT = "Trích đoạn đã duyệt: người điều khiển xe máy vi phạm nồng độ cồn."
 SENSITIVE_QUESTION = "Tôi bị phạt bao nhiêu khi nồng độ cồn vượt mức?"
+LOCATOR_TEXT = "Điều 6 khoản 2 Nghị định 168/2024/NĐ-CP"
 
 _TRUNCATE_COPILOT = (
     "TRUNCATE copilot_run_events, copilot_run_steps, copilot_runs, copilot_budget_reservations, "
@@ -137,6 +140,43 @@ def floor_state_clean(emitter: RecordingEmitter, state_json: Mapping[str, object
         EXCERPT_TEXT not in json.dumps(dict(state), ensure_ascii=False)
         for state in emitter.states
     )
+
+
+def _assert_no_excerpt_windows(blob: str, excerpt: str) -> None:
+    """Không cửa sổ 24 ký tự nào của trích đoạn được lọt vào văn bản đã lưu/gửi."""
+    normalized_blob = " ".join(blob.casefold().split())
+    normalized_excerpt = " ".join(excerpt.casefold().split())
+    windows = {
+        normalized_excerpt[start : start + 24]
+        for start in range(max(0, len(normalized_excerpt) - 23))
+    }
+    assert sorted(window for window in windows if window in normalized_blob) == []
+
+
+async def _seed_effectivity_evidence(pool: Any, *, case_id: int, locator: str) -> int:
+    fact = {
+        "target_doc_id": DOC_ID,
+        "target_scope_level": "document",
+        "target_provision_ref": None,
+        "locator": locator,
+        "effect": "unchanged",
+        "history_through": CHECK_DATE.isoformat(),
+        "origin": "admin",
+    }
+    async with pool.connection() as conn, conn.cursor() as cur:
+        await cur.execute(
+            "INSERT INTO copilot_evidences (case_id, source_origin, evidence_kind, facts_json) "
+            "VALUES (%s, 'admin_manual', 'effectivity_history', %s) RETURNING id",
+            (case_id, Jsonb([fact])),
+        )
+        return int((await cur.fetchone())[0])
+
+
+class _FailingExcerptTextsGuard(PrivacyGuard):
+    """Store lỗi đúng lúc checkpoint đọc toàn bộ trích đoạn của hồ sơ."""
+
+    async def all_excerpt_texts(self, *, case_id: int) -> tuple[str, ...]:
+        raise RuntimeError("excerpt store unavailable")
 
 
 async def _seed(pool: Any, *, excerpt_text: str = EXCERPT_TEXT) -> tuple[int, int, int]:
@@ -1379,3 +1419,248 @@ def test_synthetic_unverified_draft_uses_stop_unverified_action(
         assert legacy_grade.action_ok is False
 
     run_with_pool(test_database_url, run)
+
+
+def test_active_excerpt_mentioning_citation_keeps_valid_draft_verdict_and_locator(
+    test_database_url: str, tmp_path: Path
+) -> None:
+    async def run(pool: Any) -> None:
+        excerpt_text = f"Người dùng phản ánh mức phạt tại {LOCATOR_TEXT} chưa chính xác."
+        case_id, run_id, _ = await _seed(pool, excerpt_text=excerpt_text)
+        evidence_id = await _seed_effectivity_evidence(pool, case_id=case_id, locator=LOCATOR_TEXT)
+        emitter = RecordingEmitter()
+        fake = FakeLLM(
+            [
+                _submit_call(
+                    {
+                        "verdict": "verified_no_change",
+                        "claims": [
+                            {
+                                "statement": f"{LOCATOR_TEXT} vẫn đang có hiệu lực.",
+                                "evidence_ids": [evidence_id],
+                                "locator": LOCATOR_TEXT,
+                            }
+                        ],
+                        "missing_items": [],
+                        "proposed_action": "confirm_no_change",
+                        "summary": f"Đã xác minh {LOCATOR_TEXT} còn hiệu lực.",
+                    }
+                )
+            ]
+        )
+        deps, client = await _build_real_deps(
+            pool,
+            case_id=case_id,
+            run_id=run_id,
+            llm=fake,
+            emitter=emitter,
+            tmp_path=tmp_path,
+            time_clock=FakeClock(),
+        )
+        try:
+            outcome = await run_agent_graph(AgentRunRequest(case_id=case_id, run_id=run_id), deps)
+        finally:
+            await client.aclose()
+
+        assert outcome.status == "draft_ready"
+        assert outcome.draft is not None
+        assert outcome.draft["verdict"] == "verified_no_change"
+        assert outcome.draft["policy_violations"] == []
+        claim = outcome.draft["claims"][0]
+        assert claim["locator"] == LOCATOR_TEXT
+        assert LOCATOR_TEXT in claim["statement"]
+        assert LOCATOR_TEXT in outcome.draft["summary"]
+        assert outcome.evidence_ids == (evidence_id,)
+
+        # state_json lưu DB vẫn không chứa nội dung trích đoạn đang active.
+        serialized = json.dumps(dict(outcome.state_json), ensure_ascii=False)
+        _assert_no_excerpt_windows(serialized, excerpt_text)
+        assert LOCATOR_TEXT not in serialized
+        assert "[excerpt_redacted]" in serialized
+        assert emitter.states
+        for state in emitter.states:
+            _assert_no_excerpt_windows(json.dumps(dict(state), ensure_ascii=False), excerpt_text)
+
+    run_with_pool(test_database_url, run)
+
+
+def test_turn_two_official_text_stays_intact_when_active_excerpt_overlaps_penalty_wording(
+    test_database_url: str, tmp_path: Path
+) -> None:
+    async def run(pool: Any) -> None:
+        penalty = (
+            "Phạt tiền từ 4.000.000 đồng đến 6.000.000 đồng đối với người điều khiển xe mô tô, "
+            "xe gắn máy không chấp hành hiệu lệnh của đèn tín hiệu giao thông."
+        )
+        case_id, run_id, _ = await _seed(pool, excerpt_text=penalty)
+        wrapped_text = f"<untrusted_official_document>{penalty}</untrusted_official_document>"
+        outcomes = {
+            "fetch_official_doc": ToolOutcome(
+                tool="fetch_official_doc",
+                ok=True,
+                result={
+                    "evidence_id": 11,
+                    "sha256": "c" * 64,
+                    "status": "ok",
+                    "url": "https://vbpl.vn/doc",
+                    "evidence_kind": "full_text",
+                    "wrapped_text": wrapped_text,
+                },
+            ),
+            "submit_draft": ToolOutcome(tool="submit_draft", ok=True, result={"stored": False}),
+        }
+        fake = FakeLLM(
+            [
+                ToolLLMResult(
+                    tool_calls=(
+                        ToolCall(
+                            id="f-1",
+                            name="fetch_official_doc",
+                            arguments={"url": "https://vbpl.vn/doc"},
+                        ),
+                    ),
+                    cost_usd=0.001,
+                ),
+                _submit_call(),
+            ]
+        )
+        emitter = RecordingEmitter()
+        deps, client = await _build_real_deps(
+            pool,
+            case_id=case_id,
+            run_id=run_id,
+            llm=fake,
+            emitter=emitter,
+            tmp_path=tmp_path,
+            time_clock=FakeClock(),
+        )
+        deps = replace(deps, toolbox=_StubToolbox(outcomes))
+        try:
+            outcome = await run_agent_graph(AgentRunRequest(case_id=case_id, run_id=run_id), deps)
+        finally:
+            await client.aclose()
+
+        assert outcome.status == "unverified"
+        assert fake.call_count == 2
+        turn2_tools = [message for message in fake.messages[1] if message.role == "tool"]
+        assert len(turn2_tools) == 1
+        tool_payload = json.loads(turn2_tools[0].content)
+        assert tool_payload["result"]["wrapped_text"] == wrapped_text
+        assert penalty in turn2_tools[0].content
+
+        # Nhưng state_json lưu giữa lượt (checkpoint) và cuối run vẫn sạch trích đoạn.
+        assert emitter.states
+        for state in emitter.states:
+            _assert_no_excerpt_windows(json.dumps(dict(state), ensure_ascii=False), penalty)
+        _assert_no_excerpt_windows(
+            json.dumps(dict(outcome.state_json), ensure_ascii=False), penalty
+        )
+
+    run_with_pool(test_database_url, run)
+
+
+def test_excerpt_store_failure_at_checkpoint_fails_closed_without_saving_history(
+    test_database_url: str, tmp_path: Path
+) -> None:
+    async def run(pool: Any) -> None:
+        case_id, run_id, _ = await _seed(pool)
+        outcomes = {
+            "inspect_case_context": ToolOutcome(
+                tool="inspect_case_context",
+                ok=True,
+                result={
+                    "case": {"case_id": case_id, "status": "open", "note": EXCERPT_TEXT},
+                    "approved_excerpts": [],
+                    "evidences": [],
+                },
+            )
+        }
+        emitter = RecordingEmitter()
+        fake = FakeLLM([_inspect_call("i-1"), _submit_call()])
+        deps, client = await _build_real_deps(
+            pool,
+            case_id=case_id,
+            run_id=run_id,
+            llm=fake,
+            emitter=emitter,
+            tmp_path=tmp_path,
+            time_clock=FakeClock(),
+        )
+        deps = replace(
+            deps,
+            toolbox=_StubToolbox(outcomes),
+            privacy=_FailingExcerptTextsGuard(PostgresPrivacyStore(pool)),
+        )
+        try:
+            outcome = await run_agent_graph(AgentRunRequest(case_id=case_id, run_id=run_id), deps)
+        finally:
+            await client.aclose()
+
+        assert fake.call_count == 1
+        assert outcome.terminal_reason == "privacy_violation"
+        assert outcome.status == "unverified"
+        assert outcome.draft is not None
+        assert outcome.draft["verdict"] == "unverified"
+        assert "privacy_violation" in outcome.draft["missing_items"]
+
+        assert emitter.states
+        for state in emitter.states:
+            assert state["messages"] == []
+            assert state["submitted_draft"] is None
+            assert EXCERPT_TEXT not in json.dumps(dict(state), ensure_ascii=False)
+        assert outcome.state_json["messages"] == []
+        assert outcome.state_json["submitted_draft"] is None
+        assert EXCERPT_TEXT not in json.dumps(dict(outcome.state_json), ensure_ascii=False)
+
+    run_with_pool(test_database_url, run)
+
+
+def test_fit_result_text_never_cuts_through_official_closing_tag() -> None:
+    open_tag = "<untrusted_official_document>"
+    close_tag = "</untrusted_official_document>"
+
+    def payload_bytes(wrapped: str) -> int:
+        blob = json.dumps(
+            {
+                "ok": True,
+                "tool": "fetch_official_doc",
+                "result": {
+                    "evidence_id": 1,
+                    "status": "ok",
+                    "wrapped_text": wrapped,
+                    "truncated": True,
+                },
+            },
+            ensure_ascii=False,
+        )
+        return len(blob.encode("utf-8"))
+
+    # Chỉ vượt ngân sách 12 byte: cắt thô sẽ lấn vào chính thẻ đóng gốc (29 byte).
+    body_len = 3000 + 12 - payload_bytes(open_tag + close_tag)
+    assert body_len > 100
+    wrapped_text = open_tag + ("x" * body_len) + close_tag
+
+    content = _tool_message_content(
+        ToolOutcome(
+            tool="fetch_official_doc",
+            ok=True,
+            result={
+                "evidence_id": 1,
+                "status": "ok",
+                "wrapped_text": wrapped_text,
+                "truncated": True,
+            },
+        )
+    )
+
+    assert len(content.encode("utf-8")) <= 3000
+    fitted = json.loads(content)["result"]
+    assert fitted["truncated"] is True
+    kept = fitted["wrapped_text"]
+    assert kept.startswith(open_tag)
+    assert kept.endswith("…" + close_tag)
+    assert kept.count(close_tag) == 1
+    assert kept.count("x") >= body_len - 32
+    # Không còn mảnh thẻ đóng dở dang trước hậu tố.
+    assert "</" not in kept[: -len(close_tag)]
+    assert kept.count(open_tag) == 1
