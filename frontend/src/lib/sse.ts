@@ -4,13 +4,15 @@ import type { SseEvent } from "./types";
  * Parser SSE tự viết (POST nên không dùng EventSource). Nhận chuỗi tuỳ ý (có thể cắt giữa dòng),
  * gọi onMessage cho mỗi khối `event:` + `data:` kết thúc bằng dòng trống.
  */
-export function createSseParser(onMessage: (event: string, data: string) => void) {
+export function createSseParser(onMessage: (event: string, data: string, id: string) => void) {
   let buf = "";
   let event = "message";
+  let id = "";
   let data: string[] = [];
 
   const flush = () => {
-    if (data.length) onMessage(event, data.join("\n"));
+    if (data.length) onMessage(event, data.join("\n"), id);
+    id = "";
     event = "message";
     data = [];
   };
@@ -23,6 +25,7 @@ export function createSseParser(onMessage: (event: string, data: string) => void
     let value = i < 0 ? "" : l.slice(i + 1);
     if (value.startsWith(" ")) value = value.slice(1);
     if (field === "event") event = value;
+    else if (field === "id") id = value;
     else if (field === "data") data.push(value);
   };
 
@@ -60,14 +63,18 @@ const KNOWN = new Set(["analyzing", "retrieving", "evidence", "generating", "che
 
 /** Giải mã stream byte → sự kiện có kiểu. Sự kiện lạ hoặc JSON hỏng bị bỏ qua. */
 export async function* readSse(body: ReadableStream<Uint8Array>): AsyncGenerator<SseEvent> {
-  const decoder = new TextDecoder();
-  const queue: SseEvent[] = [];
-  const parser = createSseParser((event, data) => {
-    if (!KNOWN.has(event)) return;
+  for await (const { event, data } of readSseFrames(body)) {
+    if (!KNOWN.has(event)) continue;
     try {
-      queue.push({ event, data: JSON.parse(data) } as SseEvent);
+      yield { event, data: JSON.parse(data) } as SseEvent;
     } catch {}
-  });
+  }
+}
+
+export async function* readSseFrames(body: ReadableStream<Uint8Array>) {
+  const decoder = new TextDecoder();
+  const queue: { event: string; data: string; id: string }[] = [];
+  const parser = createSseParser((event, data, id) => queue.push({ event, data, id }));
   const reader = body.getReader();
   try {
     for (;;) {

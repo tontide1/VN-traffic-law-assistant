@@ -1,0 +1,16 @@
+{
+  "case_id": "C08-H06",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C08-H06/236-2026-ND-CP.vanban.pdf",
+        "title": "Nghị định 236/2026/NĐ-CP (PDF scan)",
+        "snippet": "PDF scan không có text layer.",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

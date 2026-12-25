@@ -1,0 +1,422 @@
+import { useRef, useState, type FormEvent } from "react";
+import {
+  AlertTriangle,
+  Bot,
+  PanelRight,
+  PanelRightClose,
+  Play,
+  Send,
+  ShieldCheck,
+  Square,
+  X,
+} from "lucide-react";
+import { latestValue } from "../lib/run-events";
+import { errorText, useCopilot } from "../lib/copilot-controller";
+import type { CompanionTab, ProposedConfirmation } from "../api/copilot";
+import { usd } from "../lib/format";
+
+export type AgentMode = "docked" | "float" | "collapsed";
+
+const TAB_LABEL: Record<CompanionTab, string> = {
+  overview: "Tổng quan",
+  cases: "Hồ sơ",
+  feedback: "Phản hồi",
+  traces: "Trace",
+  accounts: "Tài khoản",
+  cost: "Chi phí",
+  settings: "Cấu hình",
+};
+
+interface UiConfirmation extends ProposedConfirmation {
+  confirmed?: boolean;
+  error?: string | null;
+}
+
+interface AgentMessage {
+  id: string;
+  role: "user" | "agent";
+  text: string;
+  time: string;
+  confirmations?: UiConfirmation[];
+  cost_usd?: number;
+  privacyBlocked?: boolean;
+}
+
+const nowTime = () => new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+
+export function AgentCompanion({
+  mode,
+  onModeChange,
+  activeTab,
+}: {
+  mode: AgentMode;
+  onModeChange: (mode: AgentMode) => void;
+  activeTab: CompanionTab;
+}) {
+  const {
+    sendCompanion,
+    confirmWrite,
+    openApproval,
+    activeRun,
+    runEvents,
+    runError,
+    stopInvestigation,
+    resumeInvestigation,
+    selectedCaseId,
+    caseDetail,
+    budget,
+    runGate,
+  } = useCopilot();
+  const [messages, setMessages] = useState<AgentMessage[]>([
+    {
+      id: "m-welcome",
+      role: "agent",
+      time: nowTime(),
+      text: "Chào Admin. Tôi chỉ đọc dữ liệu nội bộ khi bạn mở khung này; không tự điều tra hay gọi dịch vụ ngoài. Hãy chọn lệnh nhanh hoặc nhắn yêu cầu cụ thể.",
+    },
+  ]);
+  const [input, setInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [confirmBusy, setConfirmBusy] = useState<string | null>(null);
+  const seqRef = useRef(1);
+  const nextId = () => {
+    seqRef.current += 1;
+    return `m-${seqRef.current}`;
+  };
+
+  const running = activeRun && activeRun.status === "running" ? activeRun : null;
+  const paused = activeRun && activeRun.status === "paused_restart" ? activeRun : null;
+  const runBusy = busy || confirmBusy !== null;
+  const [runActionError, setRunActionError] = useState<string | null>(null);
+  const currentNode = latestValue(runEvents, ["node_name", "node"]);
+  const currentTool = latestValue(runEvents, ["tool_name"]);
+  const currentSource = latestValue(runEvents, ["url", "final_url"]);
+  const currentError = latestValue(runEvents, ["reason", "error_type", "error_code", "code", "message"]);
+  const currentResult = latestValue(runEvents, ["verdict", "status", "summary"]);
+  const runAction = async (fn: () => Promise<void>, fallback: string) => {
+    setRunActionError(null);
+    try {
+      await fn();
+    } catch (e) {
+      setRunActionError(errorText(e, fallback));
+    }
+  };
+  const subtitle = running
+    ? `Đang chạy #${running.case_id}`
+    : activeTab === "cases" ? `${TAB_LABEL[activeTab]} · #${selectedCaseId ?? "—"}` : TAB_LABEL[activeTab];
+
+  const send = async (raw: string) => {
+    const text = raw.trim();
+    if (!text || busy) return;
+    const userMsg: AgentMessage = { id: nextId(), role: "user", text, time: nowTime() };
+    setMessages((prev) => [...prev, userMsg]);
+    setInput("");
+    setBusy(true);
+    try {
+      const reply = await sendCompanion(text, mode);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: nextId(),
+          role: "agent",
+          text: reply.reply || (reply.privacy_blocked
+            ? "PrivacyGuard đã chặn gửi nội dung ra ngoài. Hãy che thông tin cá nhân trước khi gửi lại."
+            : "Không có phản hồi nội dung."),
+          time: nowTime(),
+          confirmations: reply.proposed_confirmations.map((c) => ({ ...c })),
+          cost_usd: reply.cost_usd,
+          privacyBlocked: reply.privacy_blocked,
+        },
+      ]);
+    } catch (e) {
+      setMessages((prev) => [
+        ...prev,
+        { id: nextId(), role: "agent", text: errorText(e, "Không gửi được yêu cầu cho AI Agent."), time: nowTime() },
+      ]);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    void send(input);
+  };
+
+  const confirm = async (messageId: string, index: number) => {
+    let target: UiConfirmation | null = null;
+    setMessages((prev) =>
+      prev.map((m) => {
+        if (m.id !== messageId || !m.confirmations) return m;
+        const copy = [...m.confirmations];
+        const item = copy[index];
+        if (item) target = item;
+        return m;
+      }),
+    );
+    // Lấy trực tiếp từ state hiện tại (cập nhật đồng bộ bên dưới cũng dùng closure).
+    const message = messages.find((m) => m.id === messageId);
+    const confirmation = target ?? message?.confirmations?.[index];
+    if (!confirmation) return;
+    const key = `${messageId}:${index}`;
+    setConfirmBusy(key);
+    try {
+      await confirmWrite(confirmation);
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === messageId && m.confirmations
+            ? {
+                ...m,
+                confirmations: m.confirmations.map((c, i) =>
+                  i === index ? { ...c, confirmed: true, error: null } : c,
+                ),
+              }
+            : m,
+        ),
+      );
+    } catch (e) {
+      const detail = errorText(e, "Không thực hiện được thao tác xác nhận.");
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === messageId && m.confirmations
+            ? {
+                ...m,
+                confirmations: m.confirmations.map((c, i) =>
+                  i === index ? { ...c, error: detail } : c,
+                ),
+              }
+            : m,
+        ),
+      );
+    } finally {
+      setConfirmBusy(null);
+    }
+  };
+
+  const panel = (
+    <div className="flex h-full flex-col bg-surface text-ink-soft">
+      <header className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-xl border border-brand-200 bg-brand-50 text-brand-600">
+            <Bot className="size-4" />
+          </div>
+          <div className="min-w-0">
+            <div className="truncate text-[14px] font-bold leading-tight text-ink">AI Agent Quản trị</div>
+            <div className="truncate font-mono text-[11px] text-ink-faint">{subtitle}</div>
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            aria-label={mode === "docked" ? "Chuyển thành bóng bóng nổi" : "Ghim cạnh phải"}
+            title={mode === "docked" ? "Chuyển thành bóng bóng nổi" : "Ghim cạnh phải làm việc song song"}
+            onClick={() => onModeChange(mode === "docked" ? "float" : "docked")}
+            className="hidden size-8 items-center justify-center rounded-lg text-ink-mute hover:bg-surface-2 hover:text-ink lg:flex"
+          >
+            {mode === "docked" ? <PanelRightClose className="size-4" /> : <PanelRight className="size-4" />}
+          </button>
+          <button
+            type="button"
+            aria-label="Thu gọn AI Agent"
+            title="Thu gọn thành bóng bóng"
+            onClick={() => onModeChange("collapsed")}
+            className="flex size-8 items-center justify-center rounded-lg text-ink-mute hover:bg-surface-2 hover:text-ink"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+      </header>
+
+      <div className="flex gap-1.5 overflow-x-auto border-b border-line bg-paper px-3 py-2">
+        {activeTab === "cases" && selectedCaseId != null && (
+          <button type="button"
+            onClick={() => void send(`Điều tra #${selectedCaseId}`)}
+            className="shrink-0 rounded-lg border border-line-2 bg-surface px-2.5 py-1 text-[12px] font-semibold text-ink-mute hover:border-brand-400 hover:text-brand-600">
+            Điều tra #{selectedCaseId}
+          </button>
+        )}
+        <button type="button"
+          onClick={() => void send("Kiểm tra trace lỗi")}
+          className="shrink-0 rounded-lg border border-line-2 bg-surface px-2.5 py-1 text-[12px] font-semibold text-ink-mute hover:border-brand-400 hover:text-brand-600">
+          Lọc trace lỗi
+        </button>
+        <button type="button"
+          onClick={() => void send("Kiểm tra ngân sách Copilot")}
+          className="shrink-0 rounded-lg border border-line-2 bg-surface px-2.5 py-1 text-[12px] font-semibold text-ink-mute hover:border-brand-400 hover:text-brand-600">
+          Xem ngân sách
+        </button>
+      </div>
+
+      {budget && (
+        <div className={`border-b border-line px-3 py-1.5 text-[11.5px] ${
+          runGate ? "bg-warn-bg text-warn-title" : "bg-surface text-ink-mute"
+        }`}>
+          {running ? `Đang điều tra #${running.case_id} · ${usd(running.cost_usd)}` : paused ? `Tạm dừng sau khởi động lại #${paused.case_id} — cần Admin bấm Tiếp tục` : "Sẵn sàng · chưa gọi dịch vụ ngoài"}
+          {activeTab === "cases" && caseDetail?.case.id === selectedCaseId && caseDetail?.case.feedback_kind ? ` · ngữ cảnh công khai: ${caseDetail.case.feedback_kind}` : ""}
+        </div>
+      )}
+
+      {(running || paused) && activeRun && (
+        <section aria-label="Tiến trình điều tra của Agent" className="space-y-1.5 border-b border-line bg-brand-50 px-3 py-2 text-[12px]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold text-ink">
+              Run #{activeRun.id} · {running ? "đang điều tra" : "tạm dừng sau khởi động lại"} · {usd(activeRun.cost_usd)}
+            </span>
+            {running ? (
+              <button type="button" disabled={runBusy}
+                onClick={() => void runAction(() => stopInvestigation(activeRun.id), "Không dừng được điều tra.")}
+                className="inline-flex h-7 items-center gap-1 rounded-lg border border-err bg-err-bg px-2 text-[12px] font-semibold text-err disabled:opacity-50">
+                <Square className="size-3" /> Dừng
+              </button>
+            ) : (
+              <button type="button" disabled={runBusy || !!runGate}
+                onClick={() => void runAction(() => resumeInvestigation(activeRun.id), "Không tiếp tục được điều tra.")}
+                className="inline-flex h-7 items-center gap-1 rounded-lg border border-brand-700 bg-brand-700 px-2 text-[12px] font-semibold text-white disabled:opacity-50">
+                <Play className="size-3" /> Tiếp tục
+              </button>
+            )}
+          </div>
+          {paused && (
+            <p className="flex items-start gap-1.5 text-warn-title">
+              <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+              <span>Backend/PC khởi động lại — không tự gọi dịch vụ ngoài; chỉ chạy tiếp khi Admin bấm Tiếp tục.{runGate ? ` ${runGate}` : ""}</span>
+            </p>
+          )}
+          <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-ink-mute">
+            {currentNode && <span>Bước: {currentNode}</span>}
+            {currentTool && <span>Công cụ: <code className="code">{currentTool}</code></span>}
+            {currentSource && <span className="break-all">Nguồn: {currentSource}</span>}
+            {currentResult && <span>Kết quả: {currentResult}</span>}
+            {currentError && <span className="font-semibold text-err">Lỗi: {currentError}</span>}
+            {activeRun.last_call_uncertain && <span className="font-semibold text-warn-title">Lượt gọi dở lúc tắt máy được giữ bảo thủ 100% đặt giữ.</span>}
+          </div>
+          {runError && <p role="alert" className="font-semibold text-err">{runError}</p>}
+          {runActionError && <p role="alert" className="font-semibold text-err">{runActionError}</p>}
+        </section>
+      )}
+
+      <div role="log" aria-label="Hội thoại AI Agent" className="flex-1 space-y-3 overflow-y-auto bg-paper p-3.5">
+        {messages.map((m) => (
+          <div key={m.id} className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}>
+            <div className={`max-w-[92%] rounded-xl px-3.5 py-2.5 text-[13.5px] leading-relaxed ${
+              m.role === "user"
+                ? "rounded-br-sm border-[1.5px] border-line-3 bg-brand-100 font-medium text-ink shadow-[var(--shadow-xs)]"
+                : m.privacyBlocked
+                  ? "rounded-bl-sm border border-warn-line bg-warn-bg text-warn-title shadow-[var(--shadow-xs)]"
+                  : "rounded-bl-sm border border-line bg-surface text-ink-body shadow-[var(--shadow-xs)]"
+            }`}>
+              <p className="whitespace-pre-wrap">{m.text}</p>
+              {m.privacyBlocked && (
+                <p className="mt-1 text-[11.5px] font-semibold">PrivacyGuard đã chặn dữ liệu nhạy cảm.</p>
+              )}
+              {m.confirmations && m.confirmations.length > 0 && (
+                <div className="mt-2 space-y-2 border-t border-line pt-2">
+                  {m.confirmations.map((c, i) => (
+                    <div key={i} role="group" aria-label="Thẻ xác nhận thao tác"
+                      className="rounded-xl border border-brand-200 bg-brand-50 p-2.5 text-[12.5px] text-ink-body">
+                      <div className="flex items-start gap-2">
+                        <ShieldCheck className="mt-0.5 size-4 shrink-0 text-brand-600" />
+                        <div className="min-w-0 space-y-1">
+                          <p className="font-semibold text-ink">{c.description || c.title || "Thao tác cần Admin xác nhận"}</p>
+                          {c.impact && <p>{c.impact}</p>}
+                          {c.endpoint && <p className="break-all font-mono text-[11px] text-ink-mute">{c.method ?? "POST"} {c.endpoint}</p>}
+                          {c.missing_context && c.missing_context.length > 0 && (
+                            <p className="text-[11.5px] font-semibold text-warn-title">
+                              Thiếu ngữ cảnh công khai: {c.missing_context.join(", ")} — mở đúng hồ sơ/phản hồi rồi thử lại.
+                            </p>
+                          )}
+                          {!c.confirmed && <p className="text-[11.5px] text-ink-mute">Chưa gọi API ghi. Hãy kiểm tra nội dung trước khi xác nhận.</p>}
+                          {c.action === "approve_case" || c.action === "approve_amendment" ? (
+                            <button type="button" disabled={c.case_id == null}
+                              className="font-semibold text-brand-700 disabled:opacity-50"
+                              onClick={() => { if (c.case_id != null) openApproval(c.case_id); }}>
+                              Mở biểu mẫu duyệt
+                            </button>
+                          ) : c.confirmed ? (
+                            <p role="status" className="text-[12px] font-semibold text-ok">Đã xác nhận và gửi yêu cầu.</p>
+                          ) : (
+                            <button type="button" className="mt-1 inline-flex h-8 items-center justify-center gap-1.5 rounded-xl border-[1.5px] border-brand-700 bg-brand-700 px-3 text-[12.5px] font-semibold text-white hover:bg-brand-600 disabled:opacity-50"
+                              disabled={confirmBusy === `${m.id}:${i}` || (c.missing_context?.length ?? 0) > 0}
+                              onClick={() => void confirm(m.id, i)}>
+                              <CheckIcon /> Xác nhận
+                            </button>
+                          )}
+                          {c.error && <p role="alert" className="text-[12px] font-semibold text-err">{c.error}</p>}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+            <span className="mt-0.5 px-1 text-[10.5px] text-ink-faint">{m.time}</span>
+          </div>
+        ))}
+        {busy && (
+          <div className="flex items-center gap-2 text-[12.5px] text-ink-mute">
+            <span className="size-2 rounded-full bg-brand-500 animate-pulse" /> AI Agent đang xử lý…
+          </div>
+        )}
+      </div>
+
+      <form onSubmit={onSubmit} className="border-t border-line bg-surface p-3">
+        <div className="flex items-center gap-2 rounded-xl border-[1.5px] border-line-3 bg-surface-2 px-3 py-1.5 focus-within:border-brand-400">
+          <input
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder="Nhập yêu cầu cho AI Agent..."
+            aria-label="Yêu cầu cho AI Agent"
+            className="min-w-0 flex-1 bg-transparent text-[13.5px] text-ink outline-none"
+          />
+          <button type="submit" aria-label="Gửi yêu cầu" disabled={busy || !input.trim()}
+            className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand-700 text-white hover:bg-brand-600 transition-colors disabled:opacity-50">
+            <Send className="size-3.5" />
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+
+  if (mode === "docked") {
+    return (
+      <aside aria-label="AI Agent Quản trị" className="hidden w-[380px] shrink-0 border-l-2 border-line-2 bg-surface lg:block">
+        {panel}
+      </aside>
+    );
+  }
+
+  return (
+    <div className="fixed bottom-5 right-5 z-40 flex flex-col items-end gap-3">
+      {mode === "float" && (
+        <section aria-label="Cửa sổ AI Agent nổi"
+          className="animate-slide-up h-[520px] w-[min(400px,calc(100vw-2rem))] overflow-hidden rounded-2xl border-[1.5px] border-line-2 bg-surface shadow-[var(--shadow-md)]">
+          {panel}
+        </section>
+      )}
+      <button
+        type="button"
+        aria-label={mode === "collapsed" ? "Mở AI Agent" : "Thu gọn Agent"}
+        onClick={() => onModeChange(mode === "float" ? "collapsed" : "float")}
+        className="flex items-center gap-2.5 rounded-full border-[1.5px] border-brand-700 bg-brand-700 px-4 py-3 text-[13.5px] font-semibold text-white shadow-[var(--shadow-md)] transition-all hover:bg-brand-600"
+      >
+        <span className={`size-2.5 rounded-full ${running ? "animate-pulse bg-[#FCD34D]" : "bg-[#4ADE80]"}`} />
+        <Bot className="size-4" />
+        <span>
+          {running
+            ? `Agent đang chạy #${running.case_id}`
+            : paused
+              ? `Agent tạm dừng #${paused.case_id}`
+              : mode === "float" ? "Thu gọn Agent" : "AI Agent · Sẵn sàng"}
+        </span>
+      </button>
+    </div>
+  );
+}
+
+function CheckIcon() {
+  return (
+    <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="size-3.5">
+      <path d="M20 6 9 17l-5-5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}

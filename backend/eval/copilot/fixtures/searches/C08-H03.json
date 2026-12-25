@@ -1,0 +1,28 @@
+{
+  "case_id": "C08-H03",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C08-H03/metadata-property.json",
+        "title": "Trang thuộc tính 168/2024/NĐ-CP",
+        "snippet": "Trang thuộc tính ghi in-force-amended.",
+        "source": "frozen"
+      },
+      {
+        "url": "https://congbao.chinhphu.vn/frozen/C08-H03/238-2026-amendment.html",
+        "title": "Nghị định 238/2026/NĐ-CP",
+        "snippet": "Sửa đổi, bổ sung 168/2024/NĐ-CP.",
+        "source": "frozen"
+      },
+      {
+        "url": "https://congbao.chinhphu.vn/frozen/C08-H03/suspension-synthetic.html",
+        "title": "Thông tin đình chỉ thi hành (fixture tổng hợp)",
+        "snippet": "Nguồn mâu thuẫn giả lập cho kiểm thử.",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

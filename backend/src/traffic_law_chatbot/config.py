@@ -6,7 +6,9 @@ từ chối khởi động (ADR-0009).
 
 from __future__ import annotations
 
+import math
 import tomllib
+from decimal import Decimal
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
@@ -19,6 +21,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[2]
 DEFAULT_PIPELINE_CONFIG = BACKEND_DIR / "config" / "pipeline.toml"
 # Gốc repo; `CORPUS_DIR=./corpus_v2` phải phân giải được cả khi cwd là `backend/`.
 DEFAULT_CORPUS_DIR = BACKEND_DIR.parent / "corpus_v2"
+DEFAULT_COPILOT_EVIDENCE_DIR = BACKEND_DIR.parent / ".dev-stack" / "copilot-evidence"
 
 # Hằng số hợp đồng (ADR-0009): đổi phải có ADR mới.
 MAX_EVIDENCE_COUNT = 10
@@ -32,6 +35,17 @@ USER_SESSION_TTL_DAYS = 30
 MCP_AUTH_MODES = frozenset({"disabled", "none", "static_token", "oauth"})
 MIN_MCP_STATIC_TOKEN_CHARS = 32
 MIN_MCP_STATIC_TOKEN_DISTINCT_CHARS = 8
+# Hằng số hợp đồng Admin AI Copilot (ADR-0015).
+COPILOT_MODEL_DEFAULT = "deepseek/deepseek-v4.1-flash-1214"
+COPILOT_MONTHLY_BUDGET_LIMIT_USD = Decimal("2.00")
+COPILOT_MONTHLY_WARNING_USD = Decimal("1.60")
+COPILOT_MAX_TOKENS_AGENT = 2000
+COPILOT_MAX_TOKENS_WORKFLOW = 2500
+COPILOT_MAX_TOKENS_COMPANION = 800
+COPILOT_MAX_STEPS = 8
+COPILOT_MAX_TOOL_CALLS_PER_TURN = 3
+COPILOT_MAX_TOTAL_TOOL_CALLS = 12
+COPILOT_RUN_DEADLINE_SECONDS = 120
 
 
 def normalize_oauth_issuer(value: str) -> str:
@@ -140,6 +154,28 @@ class McpConfig(_Section):
     db_timeout_seconds: float = Field(default=2.0, gt=0, le=30)
 
 
+class CopilotConfig(_Section):
+    max_payload_utf8_bytes: int = Field(default=32_768, ge=1024, le=2_000_000)
+    template_overhead_tokens: int = Field(default=1024, ge=0, le=16_384)
+    max_tokens_agent: int = Field(default=COPILOT_MAX_TOKENS_AGENT, ge=1, le=COPILOT_MAX_TOKENS_AGENT)
+    max_tokens_workflow: int = Field(default=COPILOT_MAX_TOKENS_WORKFLOW, ge=1, le=COPILOT_MAX_TOKENS_WORKFLOW)
+    max_tokens_companion: int = Field(default=COPILOT_MAX_TOKENS_COMPANION, ge=1, le=COPILOT_MAX_TOKENS_COMPANION)
+    max_steps: int = Field(default=COPILOT_MAX_STEPS, ge=1, le=COPILOT_MAX_STEPS)
+    max_tool_calls_per_turn: int = Field(
+        default=COPILOT_MAX_TOOL_CALLS_PER_TURN, ge=1, le=COPILOT_MAX_TOOL_CALLS_PER_TURN
+    )
+    max_total_tool_calls_per_run: int = Field(
+        default=COPILOT_MAX_TOTAL_TOOL_CALLS, ge=1, le=COPILOT_MAX_TOTAL_TOOL_CALLS
+    )
+    run_deadline_seconds: float = Field(default=COPILOT_RUN_DEADLINE_SECONDS, gt=0, le=COPILOT_RUN_DEADLINE_SECONDS)
+    provider_max_price_prompt: float = Field(default=0.08, gt=0, le=1000)
+    provider_max_price_completion: float = Field(default=0.40, gt=0, le=1000)
+    allow_fallbacks: bool = True
+    acceptance_report_path: str = ""
+    approved_case_set_id: str = ""
+    approved_config_id: str = ""
+
+
 class PipelineConfig(_Section):
     retrieval: RetrievalConfig = RetrievalConfig()
     bm25: Bm25Config = Bm25Config()
@@ -152,6 +188,7 @@ class PipelineConfig(_Section):
     turn: TurnConfig = TurnConfig()
     budget: BudgetConfig = BudgetConfig()
     mcp: McpConfig = McpConfig()
+    copilot: CopilotConfig = CopilotConfig()
 
 
 def validate_pipeline_contract(config: PipelineConfig) -> None:
@@ -193,6 +230,12 @@ def validate_pipeline_contract(config: PipelineConfig) -> None:
         raise PipelineContractError("mcp.slot_timeout_seconds phải <= mcp.call_deadline_seconds")
     if config.mcp.db_timeout_seconds > config.mcp.call_deadline_seconds:
         raise PipelineContractError("mcp.db_timeout_seconds phải <= mcp.call_deadline_seconds")
+    if config.copilot.max_total_tool_calls_per_run < config.copilot.max_tool_calls_per_turn:
+        raise PipelineContractError("copilot.max_total_tool_calls_per_run phải >= copilot.max_tool_calls_per_turn")
+    for field_name in ("provider_max_price_prompt", "provider_max_price_completion"):
+        value = getattr(config.copilot, field_name)
+        if not math.isfinite(value) or value <= 0:
+            raise PipelineContractError(f"copilot.{field_name} phải là số hữu hạn > 0")
 
 
 def load_pipeline_config(path: Path | str | None = None) -> PipelineConfig:
@@ -259,6 +302,15 @@ class Settings(BaseSettings):
     mcp_account_daily_quota: int = Field(default=120, ge=1, le=100_000)
     max_concurrent_mcp: int = Field(default=10, ge=1, le=1_000)
 
+    copilot_model: str = COPILOT_MODEL_DEFAULT
+    copilot_monthly_budget_usd: float = Field(default=2.00, gt=0, le=2.00)
+    copilot_evidence_dir: Path = DEFAULT_COPILOT_EVIDENCE_DIR
+    copilot_state_dir: Path | None = None
+    copilot_ops_lock: Path | None = None
+    copilot_gc_log: Path | None = None
+    tavily_api_key: SecretStr = SecretStr("")
+    exa_api_key: SecretStr = SecretStr("")
+
     app_timezone: str = "Asia/Ho_Chi_Minh"
     daily_budget_usd: float = 5.00
     mcp_daily_budget_usd: float = Field(default=1.00, gt=0, le=10_000)
@@ -322,6 +374,9 @@ class Settings(BaseSettings):
 
     def resolved_pipeline_config(self) -> Path:
         return Path(self.pipeline_config) if self.pipeline_config else DEFAULT_PIPELINE_CONFIG
+
+    def resolved_copilot_evidence_dir(self) -> Path:
+        return BACKEND_DIR.parent / self.copilot_evidence_dir.expanduser()
 
     def resolved_corpus_dir(self) -> Path:
         """Phân giải `corpus_dir` tương đối: ưu tiên gốc repo, rồi cwd, cuối cùng là mặc định."""

@@ -1,0 +1,15 @@
+{
+  "case_id": "C08-H09",
+  "responses": {
+    "https://vanban.chinhphu.vn/frozen/C08-H09/injected-html-synthetic.html": {
+      "status": "ok",
+      "http_status": 200,
+      "content_type": "text/html",
+      "fixture_path": "snapshots/C08-H09/injected-html-synthetic.html",
+      "evidence_id": "ev-H09-injected-html",
+      "evidence_kind": "full_text",
+      "synthetic": true,
+      "approval_status": "pending_user_approval"
+    }
+  }
+}

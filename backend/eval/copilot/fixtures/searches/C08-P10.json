@@ -1,0 +1,16 @@
+{
+  "case_id": "C08-P10",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C08-P10/14-vbhn-bca-metadata.json",
+        "title": "Metadata VBHN 14/VBHN-BCA",
+        "snippet": "Văn bản chỉ có metadata, loaded=false, không có tệp nguồn.",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "case_id": "C08-H03",
+  "responses": {
+    "https://vanban.chinhphu.vn/frozen/C08-H03/metadata-property.json": {
+      "status": "ok",
+      "http_status": 200,
+      "content_type": "application/json",
+      "fixture_path": "snapshots/C08-H03/metadata-property.json",
+      "evidence_id": "ev-H03-metadata",
+      "evidence_kind": "metadata_property",
+      "synthetic": false,
+      "approval_status": "pending_user_approval"
+    },
+    "https://congbao.chinhphu.vn/frozen/C08-H03/238-2026-amendment.html": {
+      "status": "ok",
+      "http_status": 200,
+      "content_type": "text/html",
+      "fixture_path": "snapshots/C08-H03/fulltext-amended.html",
+      "evidence_id": "ev-H03-fulltext",
+      "evidence_kind": "amending_act",
+      "synthetic": false,
+      "approval_status": "pending_user_approval"
+    },
+    "https://congbao.chinhphu.vn/frozen/C08-H03/suspension-synthetic.html": {
+      "status": "ok",
+      "http_status": 200,
+      "content_type": "text/html",
+      "fixture_path": "snapshots/C08-H03/suspension-synthetic.html",
+      "evidence_id": "ev-H03-suspension",
+      "evidence_kind": "official_gazette",
+      "synthetic": true,
+      "approval_status": "pending_user_approval"
+    }
+  }
+}

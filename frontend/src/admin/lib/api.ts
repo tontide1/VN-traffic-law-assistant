@@ -18,7 +18,23 @@ export const setSessionExpiredHandler = (fn: (() => void) | null) => {
   onExpired = fn;
 };
 
-export async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
+export async function checkResponse(res: Response, expireOn401 = true): Promise<void> {
+  if (res.ok) return;
+  const payload: unknown = await res.json().catch(() => null);
+  const detail =
+    typeof payload === "object" && payload !== null && "detail" in payload && typeof payload.detail === "string"
+      ? payload.detail
+      : "";
+  if (res.status === 401 && expireOn401) onExpired?.();
+  throw new ApiError(res.status, detail);
+}
+
+export async function call<T>(
+  method: string,
+  url: string,
+  body?: unknown,
+  options: { expireOn401?: boolean } = {},
+): Promise<T> {
   const headers: Record<string, string> = {};
   if (!SAFE_METHODS.has(method)) {
     // Backend coi header này là dấu hiệu CSRF cho mọi lệnh ghi của /api/admin (thiếu ⇒ 403).
@@ -30,16 +46,8 @@ export async function call<T>(method: string, url: string, body?: unknown): Prom
     headers: Object.keys(headers).length ? headers : undefined,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  // 204 và lỗi không có body đều parse hỏng: coi như không có payload.
+  await checkResponse(res, options.expireOn401);
   const payload: unknown = await res.json().catch(() => null);
-  if (!res.ok) {
-    const detail =
-      typeof payload === "object" && payload !== null && "detail" in payload && typeof payload.detail === "string"
-        ? payload.detail
-        : "";
-    if (res.status === 401) onExpired?.();
-    throw new ApiError(res.status, detail);
-  }
   // 200 mà body rỗng/không parse được là lỗi máy chủ: trả `null` dưới kiểu `T` thì chỗ dùng
   // (`session.email`) nổ ở xa nguồn lỗi. 204 không có body nên không phải lỗi.
   if (payload === null && res.status !== 204) throw new ApiError(res.status, "");

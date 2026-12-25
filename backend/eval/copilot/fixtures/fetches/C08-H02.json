@@ -1,0 +1,15 @@
+{
+  "case_id": "C08-H02",
+  "responses": {
+    "https://vbpl.vn/frozen/C08-H02/160/2024/NĐ-CP": {
+      "status": "source_blocked_waf",
+      "http_status": 403,
+      "content_type": "application/json",
+      "fixture_path": "snapshots/C08-H02/waf-blocked.json",
+      "evidence_id": "ev-H02-waf",
+      "evidence_kind": "blocked_or_unreadable",
+      "synthetic": false,
+      "approval_status": "pending_user_approval"
+    }
+  }
+}

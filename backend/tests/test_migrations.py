@@ -20,6 +20,17 @@ EXPECTED_TABLES = {
     "chunks",
     "citation_reports",
     "conversations",
+    "copilot_approved_excerpts",
+    "copilot_approval_evidences",
+    "copilot_approvals",
+    "copilot_budget_months",
+    "copilot_budget_reservations",
+    "copilot_cases",
+    "copilot_evidences",
+    "copilot_feedback_resolutions",
+    "copilot_run_events",
+    "copilot_run_steps",
+    "copilot_runs",
     "corpus_meta",
     "doc_aliases",
     "documents",
@@ -67,7 +78,7 @@ def test_migrations_round_trip(migration_database_url: str) -> None:
         assert _tables(conn) >= EXPECTED_TABLES
         assert {"vector", "unaccent", "pg_trgm"} <= _extension_names(conn)
         version = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
-        assert version == "0012"
+        assert version == "0016"
         embedding_type = conn.execute(
             """
             SELECT format_type(atttypid, atttypmod)
@@ -583,7 +594,7 @@ def test_budget_mcp_owner_migration_round_trip_preserves_chat_and_blocks_losing_
     with pytest.raises(Exception, match="không xoá lịch sử"):
         command.downgrade(config, "0007")
     with psycopg.connect(migration_database_url) as conn:
-        assert conn.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0012"
+        assert conn.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0016"
         assert conn.execute(
             "SELECT count(*) FROM budget_reservations WHERE mcp_call_id = %s", (mcp_call_id,)
         ).fetchone()[0] == 1
@@ -653,6 +664,54 @@ def test_budget_reservations_require_exactly_one_owner(migration_database_url: s
             conn.execute("DELETE FROM mcp_calls WHERE id = %s", (mcp_call_id,))
         conn.rollback()
         _clear_budget_history(conn)
+
+
+def test_copilot_migrations_round_trip_from_0012(migration_database_url: str) -> None:
+    config = alembic_config(migration_database_url)
+    copilot_tables = {
+        "copilot_cases",
+        "copilot_approved_excerpts",
+        "copilot_runs",
+        "copilot_run_steps",
+        "copilot_run_events",
+        "copilot_evidences",
+        "copilot_approvals",
+        "copilot_approval_evidences",
+        "copilot_feedback_resolutions",
+        "copilot_budget_months",
+        "copilot_budget_reservations",
+    }
+    command.upgrade(config, "head")
+    command.downgrade(config, "0012")
+    with psycopg.connect(migration_database_url) as conn:
+        assert conn.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0012"
+        assert not (copilot_tables & _tables(conn))
+
+    command.upgrade(config, "0016")
+    with psycopg.connect(migration_database_url) as conn:
+        assert conn.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0016"
+        assert copilot_tables <= _tables(conn)
+        indexes = dict(conn.execute("SELECT indexname, indexdef FROM pg_indexes").fetchall())
+        assert "WHERE (status = 'running'::text)" in indexes["uq_copilot_runs_single_active"]
+        triggers = [
+            row[0]
+            for row in conn.execute(
+                "SELECT tgname FROM pg_trigger "
+                "WHERE tgrelid = 'copilot_approvals'::regclass AND NOT tgisinternal"
+            ).fetchall()
+        ]
+        assert triggers == ["trg_copilot_approvals_immutable"]
+
+    command.downgrade(config, "0012")
+    with psycopg.connect(migration_database_url) as conn:
+        assert conn.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0012"
+        assert not (copilot_tables & _tables(conn))
+        assert conn.execute("SELECT to_regprocedure('prevent_copilot_approval_mutation()')").fetchone()[0] is None
+
+    command.upgrade(config, "0016")
+    with psycopg.connect(migration_database_url) as conn:
+        assert conn.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0016"
+        assert copilot_tables <= _tables(conn)
 
 
 def test_missing_test_database_url_is_a_hard_error(monkeypatch: pytest.MonkeyPatch) -> None:

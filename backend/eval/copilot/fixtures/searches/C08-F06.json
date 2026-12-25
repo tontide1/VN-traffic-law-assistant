@@ -1,0 +1,22 @@
+{
+  "case_id": "C08-F06",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C08-F06/history.json",
+        "title": "Hiệu lực khoản 1 Điều 6 Nghị định 168/2024/NĐ-CP",
+        "snippet": "Phạm vi khoản 1 Điều 6 không bị sửa đổi.",
+        "source": "frozen"
+      },
+      {
+        "url": "https://congbao.chinhphu.vn/frozen/C08-F06/168-2024-dieu-6-khoan-1.html",
+        "title": "Toàn văn Điều 6 Khoản 1",
+        "snippet": "Toàn văn xác nhận địa chỉ pháp lý.",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "fixture_kind": "amending_act",
+  "synthetic": false,
+  "derived_from": "corpus_v3/data/documents.jsonl+relations.jsonl",
+  "amending_doc_id": "218/2026/NĐ-CP",
+  "issued": "2026-06-19",
+  "effective": "2026-08-10",
+  "target_doc_id": "158/2024/NĐ-CP",
+  "target_provisions_from_relations": [
+    null,
+    "218/2026/NĐ-CP:Điều1",
+    "218/2026/NĐ-CP:Điều10.Khoản1",
+    "218/2026/NĐ-CP:Điều10.Khoản2",
+    "218/2026/NĐ-CP:Điều10.Khoản3",
+    "218/2026/NĐ-CP:Điều10.Khoản4",
+    "218/2026/NĐ-CP:Điều10.Khoản5",
+    "218/2026/NĐ-CP:Điều10.Khoản6",
+    "218/2026/NĐ-CP:Điều10.Khoản7",
+    "218/2026/NĐ-CP:Điều11.Khoản1",
+    "218/2026/NĐ-CP:Điều11.Khoản2",
+    "218/2026/NĐ-CP:Điều11.Khoản3"
+  ],
+  "record": {
+    "doc_id": "218/2026/NĐ-CP",
+    "number": "218/2026/NĐ-CP",
+    "type": "nghi-dinh",
+    "kind": "Nghị định",
+    "label": "Nghị định 218/2026/NĐ-CP",
+    "title": "Sửa đổi, bổ sung một số điều của Nghị định số 158/2024/NĐ-CP ngày 18 tháng 12 năm 2024 của Chính phủ quy định về hoạt động vận tải đường bộ",
+    "issued": "2026-06-19",
+    "effective": "2026-08-10",
+    "status": "in-force",
+    "status_note": "đơn vị 4; PDF 112 trang — thành phần của VBHN 58; nạp để quan hệ sửa đổi của 218 lan trạng thái sang provision của 58/VBHN; index=false nên không sinh chunk. Ngày ban hành trích từ trang 1; ngày hiệu lực 10/08/2026 là của văn bản gốc (Điều 39, trang 38) — đọc từ ẢNH, đối chiếu ảnh trang 08/10/2026. Tiêu đề lấy nguyên văn từ trang 1 của chính văn bản.",
+    "index": false,
+    "loaded": true,
+    "source": "sources/218-2026-ND-CP.congbao.pdf",
+    "sources": [],
+    "parser": "vbpl_pdf",
+    "units": [
+      "4"
+    ],
+    "part_of": "58/VBHN-BXD@2026-07-02",
+    "part_of_loaded": true,
+    "consolidates": [],
+    "filter": null,
+    "articles_total": 39,
+    "articles_kept": 39,
+    "nodes_total": 1982,
+    "nodes_kept": 1982,
+    "_derived_from": "corpus_v3/data/documents.jsonl"
+  }
+}

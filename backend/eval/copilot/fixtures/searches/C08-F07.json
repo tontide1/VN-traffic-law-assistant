@@ -1,0 +1,16 @@
+{
+  "case_id": "C08-F07",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C08-F07/history.json",
+        "title": "Hiệu lực khoản 1 Điều 6 Nghị định 168/2024/NĐ-CP",
+        "snippet": "Lịch sử xác nhận còn hiệu lực tới 01/12/2026.",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

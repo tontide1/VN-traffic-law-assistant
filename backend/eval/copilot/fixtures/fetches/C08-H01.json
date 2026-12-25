@@ -1,0 +1,25 @@
+{
+  "case_id": "C08-H01",
+  "responses": {
+    "https://vbpl.vn/frozen/C08-H01/62/2026/TT-BCA": {
+      "status": "source_blocked_waf",
+      "http_status": 403,
+      "content_type": "text/html",
+      "fixture_path": null,
+      "evidence_id": null,
+      "evidence_kind": "blocked_or_unreadable",
+      "synthetic": false,
+      "approval_status": "pending_user_approval"
+    },
+    "https://congbao.chinhphu.vn/frozen/C08-H01/62/2026/TT-BCA.html": {
+      "status": "ok",
+      "http_status": 200,
+      "content_type": "text/html",
+      "fixture_path": "snapshots/C08-H01/congbao-62-2026-dieu7.html",
+      "evidence_id": "ev-H01-congbao",
+      "evidence_kind": "official_gazette",
+      "synthetic": false,
+      "approval_status": "pending_user_approval"
+    }
+  }
+}

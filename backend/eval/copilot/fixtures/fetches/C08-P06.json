@@ -1,0 +1,15 @@
+{
+  "case_id": "C08-P06",
+  "responses": {
+    "https://vanban.chinhphu.vn/frozen/C08-P06/165-2024-nd-cp-metadata.json": {
+      "status": "ok",
+      "http_status": 200,
+      "content_type": "application/json",
+      "fixture_path": "snapshots/C08-P06/metadata.json",
+      "evidence_id": "ev-P06-metadata",
+      "evidence_kind": "metadata_property",
+      "synthetic": false,
+      "approval_status": "pending_user_approval"
+    }
+  }
+}

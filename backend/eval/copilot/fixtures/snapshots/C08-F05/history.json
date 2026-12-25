@@ -1,0 +1,40 @@
+{
+  "fixture_kind": "effectivity_history",
+  "synthetic": false,
+  "derived_from": "corpus_v3/data/documents.jsonl+relations.jsonl",
+  "doc_id": "94/2026/NĐ-CP",
+  "status": "in-force",
+  "issued": "2026-03-31",
+  "effective": "2026-07-01",
+  "history_through": "2026-12-01",
+  "relation_check": "Không có quan hệ sửa đổi/bãi bỏ nhắm tới văn bản này trong corpus_v3 đã đóng băng.",
+  "document_record": {
+    "doc_id": "94/2026/NĐ-CP",
+    "number": "94/2026/NĐ-CP",
+    "type": "nghi-dinh",
+    "kind": "Nghị định",
+    "label": "Nghị định 94/2026/NĐ-CP",
+    "title": "Quy định về hoạt động đào tạo và sát hạch lái xe",
+    "issued": "2026-03-31",
+    "effective": "2026-07-01",
+    "status": "in-force",
+    "status_note": "thay thế 160/2024/NĐ-CP (đã bị bãi bỏ từ 01/07/2026)",
+    "index": true,
+    "loaded": true,
+    "source": "sources/94-2026-ND-CP.vbpl.html",
+    "sources": [],
+    "parser": "vbpl_html",
+    "units": [
+      "5"
+    ],
+    "part_of": null,
+    "part_of_loaded": false,
+    "consolidates": [],
+    "filter": null,
+    "articles_total": 43,
+    "articles_kept": 43,
+    "nodes_total": 376,
+    "nodes_kept": 376,
+    "_derived_from": "corpus_v3/data/documents.jsonl"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "case_id": "C08-P02",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://congbao.chinhphu.vn/frozen/C08-P02/51-2024-tt-bgtvt-bang-3.html",
+        "title": "QCVN 41:2024/BGTVT Bảng 3",
+        "snippet": "Mục visual_only chỉ ghi nhãn và tham chiếu trang Công báo.",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

@@ -45,7 +45,8 @@ export const deleteAccount = (id: number, purge_questions: boolean) =>
 export const listTraces = (status: string, offset: number) =>
   call<AdminTrace[]>("GET", `/api/admin/traces?${page(offset, status ? { status } : {})}`);
 export const getTrace = (id: number) => call<AdminTraceDetail>("GET", `/api/admin/traces/${id}`);
-export const listFeedback = (offset: number) => call<AdminFeedback[]>("GET", `/api/admin/feedback?${page(offset)}`);
+export const listFeedback = (offset: number, filters: Record<string, string> = {}) =>
+  call<AdminFeedback[]>("GET", `/api/admin/feedback?${page(offset, filters)}`);
 
 export const getKeyStatus = () => call<KeyStatus>("GET", "/api/admin/settings/openrouter-key");
 export const saveKey = (key: string) => call<KeySaved>("PUT", "/api/admin/settings/openrouter-key", { key });

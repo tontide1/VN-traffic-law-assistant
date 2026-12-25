@@ -1,0 +1,16 @@
+{
+  "case_id": "C08-P07",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C08-P07/history-12-2025-tt-bca.json",
+        "title": "Hiệu lực Thông tư 12/2025/TT-BCA",
+        "snippet": "Trạng thái in-force, không có quan hệ sửa đổi trong corpus.",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

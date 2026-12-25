@@ -302,6 +302,15 @@ def test_feedback_unions_rating_and_citation_with_trace_context(
     page = client.get("/api/admin/feedback", params={"limit": 2, "offset": 2})
     assert [row["kind"] for row in page.json()] == ["rating"]
     assert page.json()[0]["rating"] == 1
+    _execute(
+        test_database_url,
+        """INSERT INTO copilot_feedback_resolutions(feedback_kind, feedback_id, resolved_by_account_id)
+           SELECT 'rating', %s, id FROM accounts WHERE email=%s""",
+        (body[0]["id"], ADMIN_EMAIL),
+    )
+    feedback = "/api/admin/feedback"
+    assert client.get(feedback, params={"open_only": True, "limit": 1}).json() == [body[1]]
+    assert client.get(feedback, params={"kind": "rating", "feedback_id": body[2]["id"]}).json() == [body[2]]
 
 
 def test_usage_covers_every_account_and_only_last_30_calendar_days(

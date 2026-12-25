@@ -1,0 +1,8 @@
+{
+  "fixture_kind": "source_blocked_waf",
+  "synthetic": false,
+  "derived_from": ".scratch/admin-ai-copilot/research.md §4 (vbpl.vn 403 / Ws-Action: bot)",
+  "url": "https://vbpl.vn/frozen/C08-H02/160/2024/NĐ-CP",
+  "http_status": 403,
+  "error_code": "source_blocked_waf"
+}

@@ -1,4 +1,5 @@
-import { Fragment, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import type { CompanionContext, CompanionUiAction } from "../api/copilot";
+import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   deleteAccount, getTrace, getKeyStatus, listAccounts, listFeedback, listTraces, PAGE, saveKey,
   setAdmin, setLocked, setRole, setTempPassword, usageByAccount,
@@ -472,8 +473,15 @@ function StatusTabs({ status, onStatus }: { status: string; onStatus: (s: string
   );
 }
 
-function TracesTab() {
-  const [status, setStatus] = useState("");
+interface TabSync {
+  navigation?: CompanionUiAction | null;
+  onContext?: (context: CompanionContext | null) => void;
+}
+
+function TracesTab({ navigation, onContext }: TabSync) {
+  const initialStatus = navigation?.filter?.abnormal_only ? "error" : "";
+  const [status, setStatus] = useState(initialStatus);
+  const request = useRef(0);
   const [offset, setOffset] = useState(0);
   const [detail, setDetail] = useState<AdminTraceDetail | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
@@ -487,22 +495,36 @@ function TracesTab() {
     latency: (r) => r.latency_ms,
   });
 
+  const closePanel = () => {
+    request.current++;
+    setDetail(null);
+    setDetailLoading(false);
+    setDetailError(null);
+    onContext?.(null);
+  };
   const open = (id: number) => {
+    const token = ++request.current;
+    onContext?.({ active_tab: "traces", trace_id: id });
     setDetail(null);
     setDetailError(null);
     setDetailLoading(true);
     getTrace(id)
-      .then(setDetail)
-      .catch((e) => setDetailError(message(e)))
-      .finally(() => setDetailLoading(false));
+      .then((value) => { if (token === request.current) setDetail(value); })
+      .catch((e) => { if (token === request.current) setDetailError(message(e)); })
+      .finally(() => { if (token === request.current) setDetailLoading(false); });
   };
-  const closePanel = () => { setDetail(null); setDetailError(null); };
+  useEffect(() => {
+    setStatus(initialStatus);
+    setOffset(0);
+    closePanel();
+    return () => onContext?.(null);
+  }, [navigation, initialStatus, onContext]);
 
   return (
     <div className="flex flex-col gap-3">
       {stats.data && <TraceHealth stats={stats.data} />}
       <TableShell
-        toolbar={<StatusTabs status={status} onStatus={(s) => { setStatus(s); setOffset(0); setDetail(null); }} />}
+        toolbar={<StatusTabs status={status} onStatus={(s) => { setStatus(s); setOffset(0); closePanel(); }} />}
         pager={<TablePager offset={offset} setOffset={setOffset} rows={data?.length ?? 0} pageSize={PAGE} />}
       >
         <table className="w-full text-[13px]">
@@ -589,12 +611,28 @@ function FeedbackOverview() {
   );
 }
 
+type Investigate = (kind: string, feedbackId: number) => void | Promise<unknown>;
+
 /** Panel chi tiết một feedback: chỉ phần dòng bảng không có (ghi chú, trích dẫn đầy đủ,
  * câu hỏi gốc); "Mở trace" nạp panel trace cùng chỗ. */
-function FeedbackPanel({ f, onClose }: { f: AdminFeedback; onClose: () => void }) {
+function FeedbackPanel({ f, onClose, onInvestigate }: { f: AdminFeedback; onClose: () => void; onInvestigate?: Investigate }) {
   const [trace, setTrace] = useState<AdminTraceDetail | null>(null);
   const [traceError, setTraceError] = useState<string | null>(null);
+  const [openError, setOpenError] = useState<string | null>(null);
+  const [opening, setOpening] = useState(false);
   const [loading, setLoading] = useState(false);
+  const openCopilot = async () => {
+    if (!onInvestigate) return;
+    setOpenError(null);
+    setOpening(true);
+    try {
+      await Promise.resolve(onInvestigate(f.kind, f.id));
+    } catch (e) {
+      setOpenError(message(e));
+    } finally {
+      setOpening(false);
+    }
+  };
   const openTrace = () => {
     setLoading(true);
     setTraceError(null);
@@ -610,9 +648,16 @@ function FeedbackPanel({ f, onClose }: { f: AdminFeedback; onClose: () => void }
       meta={`${f.kind === "citation" ? "Báo lỗi trích dẫn" : "Đánh giá"} · ${when(f.created_at)}`}
       onClose={onClose}
       footer={
-        <button type="button" className="h-9 px-3.5 rounded-xl bg-ink text-paper text-[13px] font-semibold" onClick={openTrace} disabled={loading}>
-          {loading ? "Đang tải trace…" : `Mở trace #${f.trace_id}`}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="h-9 px-3.5 rounded-xl bg-ink text-paper text-[13px] font-semibold" onClick={openTrace} disabled={loading}>
+            {loading ? "Đang tải trace…" : `Mở trace #${f.trace_id}`}
+          </button>
+          {onInvestigate && (
+            <button type="button" className={btn} disabled={opening} onClick={() => void openCopilot()}>
+              {opening ? "Đang mở hồ sơ…" : "Mở với Copilot"}
+            </button>
+          )}
+        </div>
       }
     >
       <div className="flex flex-col gap-3">
@@ -645,6 +690,7 @@ function FeedbackPanel({ f, onClose }: { f: AdminFeedback; onClose: () => void }
             <p className="mt-1.5 text-[13px] leading-relaxed text-ink-soft">“{f.cau_hoi}”</p>
           </section>
         )}
+        {openError && <p role="alert" className="text-[13px] font-semibold text-err">{openError}</p>}
         {traceError && <p role="alert" className="text-[13px] font-semibold text-err">{traceError}</p>}
         {trace && (
           <div className="flex flex-col gap-3 border-t border-line pt-3">
@@ -656,15 +702,45 @@ function FeedbackPanel({ f, onClose }: { f: AdminFeedback; onClose: () => void }
   );
 }
 
-function FeedbackTab() {
+function FeedbackTab({ onInvestigate, navigation, onContext }: TabSync & { onInvestigate?: Investigate }) {
   const [offset, setOffset] = useState(0);
-  const [openId, setOpenId] = useState<number | null>(null);
-  const { data, error, reload } = useLoad<AdminFeedback[]>(() => listFeedback(offset), [offset]);
+  const target = navigation?.feedback_kind && navigation.feedback_id != null
+    ? `${navigation.feedback_kind}:${navigation.feedback_id}` : null;
+  const [openId, setOpenId] = useState<string | null>(target);
+  const [filtered, setFiltered] = useState(!!target || !!navigation?.filter?.open_only);
+  const [openError, setOpenError] = useState<string | null>(null);
+  useEffect(() => {
+    setOffset(0);
+    setOpenId(target);
+    setFiltered(!!target || !!navigation?.filter?.open_only);
+  }, [navigation, target]);
+  const { data, error, reload } = useLoad<AdminFeedback[]>(() => {
+    const filters: Record<string, string> = {};
+    if (filtered && navigation?.filter?.open_only) filters.open_only = "true";
+    if (filtered && target) [filters.kind, filters.feedback_id] = target.split(":");
+    return listFeedback(offset, filters);
+  }, [offset, filtered, navigation]);
   const { sorted, sort, onSort } = useSort(data ?? [], { created: (r) => r.created_at });
-  const open = sorted.find((f) => f.id === openId) ?? null;
+  const open = sorted.find((f) => `${f.kind}:${f.id}` === openId) ?? null;
+  useEffect(() => {
+    onContext?.(open ? { active_tab: "feedback", trace_id: open.trace_id,
+      feedback_ref: { kind: open.kind, id: open.id }, reason: open.reason } : null);
+    return () => onContext?.(null);
+  }, [open, onContext]);
+  const openWithCopilot = async (f: AdminFeedback) => {
+    if (!onInvestigate) return;
+    setOpenError(null);
+    try {
+      await Promise.resolve(onInvestigate(f.kind, f.id));
+    } catch (e) {
+      setOpenError(message(e));
+    }
+  };
   return (
     <div className="flex flex-col gap-3">
       <FeedbackOverview />
+      {filtered && <button type="button" className={btn} onClick={() => { setFiltered(false); setOffset(0); setOpenId(null); }}>Xem tất cả phản hồi</button>}
+      {openError && <p role="alert" className="text-[13px] font-semibold text-err">{openError}</p>}
       <TableShell
         pager={<TablePager offset={offset} setOffset={setOffset} rows={data?.length ?? 0} pageSize={PAGE} />}
       >
@@ -676,13 +752,14 @@ function FeedbackTab() {
             <StaticTh label="Lý do" />
             <StaticTh label="Trạng thái" />
             <StaticTh label="Câu hỏi" />
+            <StaticTh label="Thao tác" />
           </tr></thead>
           <tbody>
-            <TableState colSpan={6} error={error} empty={!!data && !data.length} loading={!data && !error} onRetry={reload}
+            <TableState colSpan={7} error={error} empty={!!data && !data.length} loading={!data && !error} onRetry={reload}
               emptyText="Chưa có feedback nào." />
             {sorted.map((f) => (
-              <tr key={f.id} onClick={() => setOpenId(f.id)}
-                className={`border-t border-line cursor-pointer hover:bg-surface-2 transition-colors ${openId === f.id ? "bg-brand-50" : ""}`}>
+              <tr key={`${f.kind}:${f.id}`} onClick={() => setOpenId(`${f.kind}:${f.id}`)}
+                className={`border-t border-line cursor-pointer hover:bg-surface-2 transition-colors ${openId === `${f.kind}:${f.id}` ? "bg-brand-50" : ""}`}>
                 <td className={`${td} whitespace-nowrap`}>{when(f.created_at)}</td>
                 <td className={td}>{f.kind === "citation" ? "Báo lỗi trích dẫn" : "Đánh giá"}</td>
                 <td className={td}>
@@ -698,12 +775,20 @@ function FeedbackTab() {
                 </td>
                 <td className={td}><Badge dot="bg-line-2" tone="bg-surface-2 border border-line text-ink-soft">{f.status}</Badge></td>
                 <td className={`${td} max-w-[240px]`}><span className="block truncate" title={f.cau_hoi ?? ""}>{f.cau_hoi ?? "—"}</span></td>
+                <td className={td}>
+                  {onInvestigate && (
+                    <button type="button" className={btn}
+                      onClick={(e) => { e.stopPropagation(); void openWithCopilot(f); }}>
+                      Mở với Copilot
+                    </button>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </TableShell>
-      {open && <FeedbackPanel f={open} onClose={() => setOpenId(null)} />}
+      {open && <FeedbackPanel key={`${open.kind}:${open.id}`} f={open} onInvestigate={onInvestigate} onClose={() => setOpenId(null)} />}
     </div>
   );
 }
@@ -876,18 +961,45 @@ function SettingsTab({ role = "admin" }: { role?: "user" | "admin" | "super_admi
 }
 
 /** Nội dung của tab đang chọn; `me` là email của admin đang đăng nhập, `role` là vai quản trị. */
+function OverviewTab() {
+  const { data, error, reload } = useLoad<Stats>(() => fetchStats(30), []);
+  const totals = data?.totals;
+  const answered = totals ? totals.by_status.answer + totals.by_status.answer_warning : 0;
+  const all = totals ? Object.values(totals.by_status).reduce((a, b) => a + b, 0) : 0;
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-ink-mute">Tổng quan vận hành 30 ngày gần nhất — chỉ đọc dữ liệu nội bộ, không tự gọi dịch vụ ngoài.</p>
+      {error && !data && <StatusBlock error={error} onRetry={reload} />}
+      {data && totals && (
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <Kpi label="Tổng lượt" value={count(totals.turns)} hint={`${count(totals.accounts)} lượt có tài khoản`} />
+          <Kpi label="Tỉ lệ trả lời" value={percent(answered, all)} hint={`${count(all)} lượt`} />
+          <Kpi label="Tổng chi phí" value={usd(totals.cost_usd)} hint="30 ngày" />
+          <Kpi label="Lỗi" value={count(totals.by_status.error)}
+            tone={totals.by_status.error ? "text-st-error" : undefined} hint="lượt không trả lời được" />
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function AdminTabs({
   tab,
   me,
   role = "admin",
-}: {
-  tab: AdminTab;
+  onInvestigate,
+  navigation,
+  onContext,
+}: TabSync & {
+  onInvestigate?: Investigate;
+  tab: Exclude<AdminTab, "cases">;
   me: string;
   role?: "user" | "admin" | "super_admin";
 }) {
+  if (tab === "overview") return <OverviewTab />;
   if (tab === "accounts") return <AccountsTab me={me} role={role} />;
-  if (tab === "traces") return <TracesTab />;
-  if (tab === "feedback") return <FeedbackTab />;
+  if (tab === "traces") return <TracesTab navigation={navigation} onContext={onContext} />;
+  if (tab === "feedback") return <FeedbackTab navigation={navigation} onContext={onContext} onInvestigate={onInvestigate} />;
   if (tab === "cost") return <CostTab />;
   return <SettingsTab role={role} />;
 }

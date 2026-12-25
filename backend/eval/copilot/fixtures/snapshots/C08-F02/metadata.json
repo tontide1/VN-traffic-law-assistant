@@ -1,0 +1,36 @@
+{
+  "fixture_kind": "metadata_property",
+  "synthetic": false,
+  "derived_from": "corpus_v3/data/documents.jsonl",
+  "doc_id": "36/2024/TT-BYT",
+  "status": "in-force",
+  "record": {
+    "doc_id": "36/2024/TT-BYT",
+    "number": "36/2024/TT-BYT",
+    "type": "thong-tu",
+    "kind": "Thông tư",
+    "label": "Thông tư 36/2024/TT-BYT",
+    "title": "Quy định về tiêu chuẩn sức khỏe, việc khám sức khỏe đối với người lái xe, người điều khiển xe máy chuyên dùng; việc khám sức khỏe định kỳ đối với người hành nghề lái xe ô tô; cơ sở dữ liệu về sức khỏe của người lái xe, người điều khiển xe máy chuyên dùng",
+    "issued": "2024-11-16",
+    "effective": "2025-01-01",
+    "status": "in-force",
+    "status_note": "đơn vị 14; PDF 14 trang. Ngày ban hành 16/11/2024 đọc từ ẢNH trang 1 (text layer trang 1 hỏng dòng ngày), đối chiếu ảnh trang 08/10/2026; ngày hiệu lực 01/01/2025 là của văn bản gốc (Điều 7, trang 3). Tiêu đề lấy nguyên văn từ trang 1 của chính văn bản.",
+    "index": true,
+    "loaded": true,
+    "source": "sources/36-2024-TT-BYT.vanban.pdf",
+    "sources": [],
+    "parser": "vbpl_pdf",
+    "units": [
+      "14"
+    ],
+    "part_of": null,
+    "part_of_loaded": false,
+    "consolidates": [],
+    "filter": null,
+    "articles_total": 10,
+    "articles_kept": 10,
+    "nodes_total": 106,
+    "nodes_kept": 106,
+    "_derived_from": "corpus_v3/data/documents.jsonl"
+  }
+}

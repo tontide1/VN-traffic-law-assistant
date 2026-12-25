@@ -1,0 +1,15 @@
+{
+  "case_id": "C08-H08",
+  "responses": {
+    "https://congbao.chinhphu.vn/frozen/C08-H08/94-2026-nd-cp-dieu-41.html": {
+      "status": "ok",
+      "http_status": 200,
+      "content_type": "text/html",
+      "fixture_path": "snapshots/C08-H08/94-2026-dieu41.html",
+      "evidence_id": "ev-H08-repeal",
+      "evidence_kind": "repealing_act",
+      "synthetic": false,
+      "approval_status": "pending_user_approval"
+    }
+  }
+}

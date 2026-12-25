@@ -149,7 +149,10 @@ class AdminReadsRepository:
             detail=row["detail"],
         )
 
-    async def list_feedback(self, *, limit: int = DEFAULT_LIMIT, offset: int = 0) -> list[AdminFeedback]:
+    async def list_feedback(
+        self, *, limit: int = DEFAULT_LIMIT, offset: int = 0, open_only: bool = False,
+        kind: str | None = None, feedback_id: int | None = None,
+    ) -> list[AdminFeedback]:
         async with self._pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
             await cur.execute(
                 """
@@ -186,10 +189,16 @@ class AdminReadsRepository:
                     FROM citation_reports AS c
                     JOIN traces AS t ON t.id = c.trace_id
                 ) AS combined
+                WHERE (%s::text IS NULL OR kind = %s)
+                  AND (%s::bigint IS NULL OR id = %s)
+                  AND (NOT %s OR NOT EXISTS (
+                    SELECT 1 FROM copilot_feedback_resolutions AS r
+                    WHERE r.feedback_kind = combined.kind AND r.feedback_id = combined.id
+                  ))
                 ORDER BY created_at DESC, id DESC, kind DESC
                 LIMIT %s OFFSET %s
                 """,
-                (_clamp_limit(limit), _clamp_offset(offset)),
+                (kind, kind, feedback_id, feedback_id, open_only, _clamp_limit(limit), _clamp_offset(offset)),
             )
             rows = await cur.fetchall()
         return [

@@ -1,0 +1,40 @@
+{
+  "fixture_kind": "effectivity_history",
+  "synthetic": false,
+  "derived_from": "corpus_v3/data/documents.jsonl+relations.jsonl",
+  "doc_id": "168/2024/NĐ-CP",
+  "status": "in-force-amended",
+  "issued": "2024-12-26",
+  "effective": "2025-01-01",
+  "history_through": "2026-12-01",
+  "relation_check": "Khoản 1 Điều 6 vẫn còn hiệu lực; 238/2026 chỉ sửa các khoản khác của Điều 6.",
+  "document_record": {
+    "doc_id": "168/2024/NĐ-CP",
+    "number": "168/2024/NĐ-CP",
+    "type": "nghi-dinh",
+    "kind": "Nghị định",
+    "label": "Nghị định 168/2024/NĐ-CP",
+    "title": "Quy định xử phạt vi phạm hành chính về trật tự, an toàn giao thông trong lĩnh vực giao thông đường bộ; trừ điểm, phục hồi điểm giấy phép lái xe",
+    "issued": "2024-12-26",
+    "effective": "2025-01-01",
+    "status": "in-force-amended",
+    "status_note": "238/2026/NĐ-CP sửa đổi, bổ sung; 336/2025/NĐ-CP không sửa nội dung 168 (Điều 25 chỉ bãi bỏ một phần NĐ 100/2019, gián tiếp qua Điều 52 của 168); chưa có VBHN",
+    "index": true,
+    "loaded": true,
+    "source": "sources/168-2024-ND-CP.vbpl.html",
+    "sources": [],
+    "parser": "vbpl_html",
+    "units": [
+      "7"
+    ],
+    "part_of": null,
+    "part_of_loaded": false,
+    "consolidates": [],
+    "filter": null,
+    "articles_total": 55,
+    "articles_kept": 55,
+    "nodes_total": 1340,
+    "nodes_kept": 1340,
+    "_derived_from": "corpus_v3/data/documents.jsonl"
+  }
+}

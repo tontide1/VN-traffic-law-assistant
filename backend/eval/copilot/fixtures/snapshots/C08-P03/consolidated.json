@@ -1,0 +1,77 @@
+{
+  "fixture_kind": "consolidated_act",
+  "synthetic": false,
+  "derived_from": "corpus_v3/data/documents.jsonl+relations.jsonl",
+  "consolidated_doc_id": "49/VBHN-VPQH@2026-03-17",
+  "issued": "2026-03-17",
+  "effective": "2025-01-01",
+  "consolidates": [
+    "35/2024/QH15",
+    "118/2025/QH15"
+  ],
+  "status": "in-force",
+  "record": {
+    "doc_id": "49/VBHN-VPQH@2026-03-17",
+    "number": "49/VBHN-VPQH",
+    "type": "vbhn",
+    "kind": "Văn bản hợp nhất",
+    "label": "Luật 35/2024/QH15 (VBHN 49/VBHN-VPQH, 17/03/2026)",
+    "title": "Luật Đường bộ",
+    "issued": "2026-03-17",
+    "effective": "2025-01-01",
+    "status": "in-force",
+    "status_note": "đơn vị 1; PDF ký số 66 trang. Ngày ban hành 17/03/2026 đọc từ ẢNH trang ký (trang 66), đối chiếu ảnh trang 08/10/2026; ngày hiệu lực 01/01/2025 là của văn bản gốc Luật 35/2024/QH15 (khối lịch sử hợp nhất, trang 1). Tiêu đề lấy nguyên văn từ trang 1 của chính văn bản.",
+    "index": true,
+    "loaded": true,
+    "source": "sources/49-VBHN-VPQH.pdf",
+    "sources": [],
+    "parser": "vbpl_pdf",
+    "units": [
+      "1"
+    ],
+    "part_of": null,
+    "part_of_loaded": false,
+    "consolidates": [
+      "35/2024/QH15",
+      "118/2025/QH15"
+    ],
+    "filter": null,
+    "articles_total": 86,
+    "articles_kept": 86,
+    "nodes_total": 959,
+    "nodes_kept": 959,
+    "_derived_from": "corpus_v3/data/documents.jsonl"
+  },
+  "relations": [
+    {
+      "level": "document",
+      "kind": "consolidate",
+      "source_doc": "49/VBHN-VPQH@2026-03-17",
+      "target_doc": "35/2024/QH15",
+      "source_id": null,
+      "target_id": null,
+      "span": null,
+      "start": null,
+      "end": null,
+      "resolution": null,
+      "detail": null,
+      "origin": null,
+      "note": "hợp nhất 35/2024/QH15 + 118/2025/QH15"
+    },
+    {
+      "level": "document",
+      "kind": "consolidate",
+      "source_doc": "49/VBHN-VPQH@2026-03-17",
+      "target_doc": "118/2025/QH15",
+      "source_id": null,
+      "target_id": null,
+      "span": null,
+      "start": null,
+      "end": null,
+      "resolution": null,
+      "detail": null,
+      "origin": null,
+      "note": ""
+    }
+  ]
+}

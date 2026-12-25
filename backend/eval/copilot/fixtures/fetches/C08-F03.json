@@ -1,0 +1,25 @@
+{
+  "case_id": "C08-F03",
+  "responses": {
+    "https://vanban.chinhphu.vn/frozen/C08-F03/history.json": {
+      "status": "ok",
+      "http_status": 200,
+      "content_type": "application/json",
+      "fixture_path": "snapshots/C08-F03/history.json",
+      "evidence_id": "ev-F03-history",
+      "evidence_kind": "effectivity_history",
+      "synthetic": false,
+      "approval_status": "pending_user_approval"
+    },
+    "https://vanban.chinhphu.vn/frozen/C08-F03/fulltext.html": {
+      "status": "ok",
+      "http_status": 200,
+      "content_type": "text/html",
+      "fixture_path": "snapshots/C08-F03/fulltext.html",
+      "evidence_id": "ev-F03-fulltext",
+      "evidence_kind": "full_text",
+      "synthetic": false,
+      "approval_status": "pending_user_approval"
+    }
+  }
+}

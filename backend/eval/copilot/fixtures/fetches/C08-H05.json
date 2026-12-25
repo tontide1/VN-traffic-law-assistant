@@ -1,0 +1,15 @@
+{
+  "case_id": "C08-H05",
+  "responses": {
+    "https://congbao.chinhphu.vn/frozen/C08-H05/24-2026-qh16-future.json": {
+      "status": "ok",
+      "http_status": 200,
+      "content_type": "application/json",
+      "fixture_path": "snapshots/C08-H05/future-effective.json",
+      "evidence_id": "ev-H05-future",
+      "evidence_kind": "official_gazette",
+      "synthetic": false,
+      "approval_status": "pending_user_approval"
+    }
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "fixture_kind": "consolidated_act",
+  "synthetic": false,
+  "derived_from": "corpus_v3/data/documents.jsonl+relations.jsonl",
+  "consolidated_doc_id": "58/VBHN-BXD@2026-07-02",
+  "issued": "2026-07-02",
+  "consolidates": [
+    "158/2024/NĐ-CP",
+    "218/2026/NĐ-CP"
+  ],
+  "record": {
+    "doc_id": "58/VBHN-BXD@2026-07-02",
+    "number": "58/VBHN-BXD",
+    "type": "vbhn",
+    "kind": "Văn bản hợp nhất",
+    "label": "Nghị định 158/2024/NĐ-CP (VBHN 58/VBHN-BXD, 02/07/2026)",
+    "title": "Quy định về hoạt động vận tải đường bộ",
+    "issued": "2026-07-02",
+    "effective": "2025-01-01",
+    "status": "in-force",
+    "status_note": "đơn vị 4; PDF Công báo 2 part — doc_id từng part thêm hậu tố #pN. Ngày ban hành 02/07/2026 đọc từ ẢNH trang ký (trang 111), đối chiếu ảnh trang 08/10/2026; ngày hiệu lực 01/01/2025 là của văn bản gốc NĐ 158/2024/NĐ-CP (Điều 77, trang 110). Tiêu đề lấy nguyên văn từ trang 1 của chính văn bản.",
+    "index": true,
+    "loaded": true,
+    "source": null,
+    "sources": [
+      "sources/58-VBHN-BXD.congbao-p1.pdf",
+      "sources/58-VBHN-BXD.congbao-p2.pdf"
+    ],
+    "parser": "vbpl_pdf",
+    "units": [
+      "4"
+    ],
+    "part_of": null,
+    "part_of_loaded": false,
+    "consolidates": [
+      "158/2024/NĐ-CP",
+      "218/2026/NĐ-CP"
+    ],
+    "filter": null,
+    "articles_total": 78,
+    "articles_kept": 78,
+    "nodes_total": 4973,
+    "nodes_kept": 4973,
+    "_derived_from": "corpus_v3/data/documents.jsonl"
+  }
+}

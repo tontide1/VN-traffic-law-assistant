@@ -1,0 +1,42 @@
+{
+  "fixture_kind": "metadata_property",
+  "synthetic": false,
+  "derived_from": "corpus_v3/data/documents.jsonl",
+  "doc_id": "14/VBHN-BCA@2025-04-26",
+  "loaded": false,
+  "status": "in-force",
+  "source": null,
+  "status_note": "không lấy được tệp VBHN; nội dung dựng từ 65/2024/TT-BCA + 13/2025/TT-BCA",
+  "record": {
+    "doc_id": "14/VBHN-BCA@2025-04-26",
+    "number": "14/VBHN-BCA",
+    "type": "vbhn",
+    "kind": "Văn bản hợp nhất",
+    "label": "Thông tư 65/2024/TT-BCA (VBHN 14/VBHN-BCA, 26/04/2025)",
+    "title": "",
+    "issued": null,
+    "effective": null,
+    "status": "in-force",
+    "status_note": "không lấy được tệp hợp nhất; đơn vị 13 dựng từ 65/2024 + 13/2025",
+    "index": false,
+    "loaded": false,
+    "source": null,
+    "sources": [],
+    "parser": null,
+    "units": [
+      "13"
+    ],
+    "part_of": null,
+    "part_of_loaded": false,
+    "consolidates": [
+      "65/2024/TT-BCA",
+      "13/2025/TT-BCA"
+    ],
+    "filter": null,
+    "articles_total": null,
+    "articles_kept": null,
+    "nodes_total": null,
+    "nodes_kept": null,
+    "_derived_from": "corpus_v3/data/documents.jsonl"
+  }
+}

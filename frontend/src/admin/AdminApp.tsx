@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { AdminShell, type AdminTab } from "./components/AdminShell";
 import { AdminTabs } from "./components/AdminTabs";
+import { AgentCompanion, type AgentMode } from "./components/AgentCompanion";
+import { CasesPage } from "./pages/CasesPage";
 import { LoginScreen } from "./components/LoginScreen";
+import { CopilotProvider, useCopilot } from "./lib/copilot-controller";
 import { setSessionExpiredHandler, ApiError } from "./lib/api";
 import { endSession, readSession, type AdminSession } from "./lib/session";
 import { ADMIN_THEME_KEY, applyTheme, switchTheme } from "../lib/theme";
@@ -16,12 +19,71 @@ const savedTheme = () => {
   return window.matchMedia?.("(prefers-color-scheme: dark)")?.matches ? "dark" : "light";
 };
 
+const isDesktop = () => {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return true;
+  return window.matchMedia("(min-width: 1024px)").matches;
+};
+
+function AdminWorkspace({
+  session,
+  tab,
+  setTab,
+  onLogout,
+  dark,
+  onTheme,
+  agentMode,
+  setAgentMode,
+}: {
+  session: AdminSession;
+  tab: AdminTab;
+  setTab: (tab: AdminTab) => void;
+  onLogout: () => void;
+  dark: boolean;
+  onTheme: (e: { clientX: number; clientY: number }) => void;
+  agentMode: AgentMode;
+  setAgentMode: (mode: AgentMode | ((prev: AgentMode) => AgentMode)) => void;
+}) {
+  const copilot = useCopilot();
+  const toggleAgent = () => setAgentMode((mode) => (mode === "docked" ? "collapsed" : "docked"));
+  return (
+    <AdminShell
+      email={session.email}
+      tab={tab}
+      onTab={setTab}
+      onLogout={onLogout}
+      dark={dark}
+      onTheme={onTheme}
+      budget={copilot.budget}
+      budgetWarn={copilot.budgetWarn}
+      budgetBlocked={copilot.budgetBlocked}
+      budgetTitle={copilot.runGate ?? undefined}
+      agentMode={agentMode}
+      onToggleAgent={toggleAgent}
+      companion={<AgentCompanion mode={agentMode} onModeChange={setAgentMode} activeTab={tab} />}
+    >
+      {tab === "cases" ? (
+        <CasesPage />
+      ) : (
+        <AdminTabs
+          tab={tab}
+          navigation={copilot.navigation}
+          onContext={copilot.setTabContext}
+          me={session.email}
+          role={session.role}
+          onInvestigate={(kind, id) => copilot.openFromFeedback(kind, id)}
+        />
+      )}
+    </AdminShell>
+  );
+}
+
 export function AdminApp() {
   const [session, setSession] = useState<AdminSession | null>(null);
   const [checking, setChecking] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
   const [tab, setTab] = useState<AdminTab>("accounts");
   const [dark, setDark] = useState(() => savedTheme() === "dark");
+  const [agentMode, setAgentMode] = useState<AgentMode>(() => (isDesktop() ? "docked" : "collapsed"));
 
   useEffect(() => { applyTheme(dark, ADMIN_THEME_KEY); }, [dark]);
   // Toggle theme riêng của admin (lib/theme), không đụng khóa của app chat.
@@ -29,6 +91,19 @@ export function AdminApp() {
   useEffect(() => {
     setSessionExpiredHandler(() => setSession(null));
     return () => setSessionExpiredHandler(null);
+  }, []);
+  // Màn hình nhỏ (< lg) tự chuyển khỏi chế độ ghim cột sang bóng bóng nổi/thu gọn.
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mql = window.matchMedia("(min-width: 1024px)");
+    const onChange = () => {
+      if (!mql.matches) setAgentMode((mode) => (mode === "docked" ? "float" : mode));
+    };
+    onChange();
+    if (typeof mql.addEventListener === "function") {
+      mql.addEventListener("change", onChange);
+      return () => mql.removeEventListener("change", onChange);
+    }
   }, []);
   // Danh tính lấy từ GET /api/admin/session: cookie quản trị (path=/api/admin) không đi tới /api/auth/me.
   useEffect(() => {
@@ -66,8 +141,17 @@ export function AdminApp() {
       />
     );
   return (
-    <AdminShell email={session.email} tab={tab} onTab={setTab} onLogout={logout} dark={dark} onTheme={onTheme}>
-      <AdminTabs tab={tab} me={session.email} role={session.role} />
-    </AdminShell>
+    <CopilotProvider activeTab={tab} onTabChange={(next) => setTab(next as AdminTab)}>
+      <AdminWorkspace
+        session={session}
+        tab={tab}
+        setTab={setTab}
+        onLogout={logout}
+        dark={dark}
+        onTheme={onTheme}
+        agentMode={agentMode}
+        setAgentMode={setAgentMode}
+      />
+    </CopilotProvider>
   );
 }

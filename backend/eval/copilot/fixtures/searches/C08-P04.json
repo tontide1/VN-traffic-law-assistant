@@ -1,0 +1,22 @@
+{
+  "case_id": "C08-P04",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C08-P04/218-2026-nd-cp.json",
+        "title": "Nghị định 218/2026/NĐ-CP",
+        "snippet": "Sửa đổi, bổ sung một số điều của Nghị định 158/2024/NĐ-CP.",
+        "source": "frozen"
+      },
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C08-P04/58-vbhn-bxd-2026-07-02.json",
+        "title": "VBHN 58/VBHN-BXD@2026-07-02",
+        "snippet": "Hợp nhất 158/2024/NĐ-CP và 218/2026/NĐ-CP.",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

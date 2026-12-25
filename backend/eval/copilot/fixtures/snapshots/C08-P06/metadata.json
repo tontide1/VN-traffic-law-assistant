@@ -1,0 +1,39 @@
+{
+  "fixture_kind": "metadata_property",
+  "synthetic": false,
+  "derived_from": "corpus_v3/data/documents.jsonl",
+  "doc_id": "165/2024/NĐ-CP",
+  "loaded": false,
+  "status": "in-force",
+  "part_of": "65/2026/VBHN-BXD@2026-08-27",
+  "status_note": "chỉ có metadata; nội dung nằm trong VBHN 65/2026/VBHN-BXD",
+  "record": {
+    "doc_id": "165/2024/NĐ-CP",
+    "number": "165/2024/NĐ-CP",
+    "type": "nghi-dinh",
+    "kind": "Nghị định",
+    "label": "Nghị định 165/2024/NĐ-CP",
+    "title": "",
+    "issued": null,
+    "effective": null,
+    "status": "in-force",
+    "status_note": "đơn vị 6; nạp qua VBHN 65/2026/VBHN-BXD",
+    "index": false,
+    "loaded": false,
+    "source": null,
+    "sources": [],
+    "parser": null,
+    "units": [
+      "6"
+    ],
+    "part_of": "65/2026/VBHN-BXD@2026-08-27",
+    "part_of_loaded": true,
+    "consolidates": [],
+    "filter": null,
+    "articles_total": null,
+    "articles_kept": null,
+    "nodes_total": null,
+    "nodes_kept": null,
+    "_derived_from": "corpus_v3/data/documents.jsonl"
+  }
+}
