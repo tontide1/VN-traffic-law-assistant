@@ -549,39 +549,23 @@ async def create_evidence(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     try:
-        if uploaded is not None:
-            filename, raw = uploaded
-            record = await add_evidence(
-                pool,
-                case_id=case_id,
-                source_origin="admin_manual",
-                evidence_kind=payload.evidence_kind,
-                facts=facts_payload,
-                url=payload.url,
-                final_url=payload.final_url or payload.url,
-                accessed_at=accessed_at,
-                content_type=payload.content_type,
-                content=raw,
-                extension=_file_extension(filename),
-                excerpt_text=payload.excerpt_text,
-                facts_confirmed_by_account_id=actor.id,
-                facts_confirmed_at=now,
-            )
-        else:
-            record = await add_evidence(
-                pool,
-                case_id=case_id,
-                source_origin="admin_manual",
-                evidence_kind=payload.evidence_kind,
-                facts=facts_payload,
-                url=payload.url,
-                final_url=payload.final_url or payload.url,
-                accessed_at=accessed_at,
-                content_type=payload.content_type,
-                excerpt_text=payload.excerpt_text,
-                facts_confirmed_by_account_id=actor.id,
-                facts_confirmed_at=now,
-            )
+        record = await add_evidence(
+            pool,
+            case_id=case_id,
+            source_origin="admin_manual",
+            evidence_kind=payload.evidence_kind,
+            facts=facts_payload,
+            url=payload.url,
+            final_url=payload.final_url or payload.url,
+            accessed_at=accessed_at,
+            content_type=payload.content_type,
+            content=uploaded[1] if uploaded else None,
+            extension=_file_extension(uploaded[0]) if uploaded else None,
+            evidence_dir=request.app.state.settings.resolved_copilot_evidence_dir(),
+            excerpt_text=payload.excerpt_text,
+            facts_confirmed_by_account_id=actor.id,
+            facts_confirmed_at=now,
+        )
     except EvidenceStorageError as exc:
         raise HTTPException(status_code=503, detail=EVIDENCE_STORAGE_DETAIL) from exc
     except ValueError as exc:

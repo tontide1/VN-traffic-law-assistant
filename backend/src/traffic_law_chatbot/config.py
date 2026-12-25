@@ -305,6 +305,9 @@ class Settings(BaseSettings):
     copilot_model: str = COPILOT_MODEL_DEFAULT
     copilot_monthly_budget_usd: float = Field(default=2.00, gt=0, le=2.00)
     copilot_evidence_dir: Path = DEFAULT_COPILOT_EVIDENCE_DIR
+    copilot_state_dir: Path | None = None
+    copilot_ops_lock: Path | None = None
+    copilot_gc_log: Path | None = None
     tavily_api_key: SecretStr = SecretStr("")
     exa_api_key: SecretStr = SecretStr("")
 
@@ -371,6 +374,9 @@ class Settings(BaseSettings):
 
     def resolved_pipeline_config(self) -> Path:
         return Path(self.pipeline_config) if self.pipeline_config else DEFAULT_PIPELINE_CONFIG
+
+    def resolved_copilot_evidence_dir(self) -> Path:
+        return BACKEND_DIR.parent / self.copilot_evidence_dir.expanduser()
 
     def resolved_corpus_dir(self) -> Path:
         """Phân giải `corpus_dir` tương đối: ưu tiên gốc repo, rồi cwd, cuối cùng là mặc định."""

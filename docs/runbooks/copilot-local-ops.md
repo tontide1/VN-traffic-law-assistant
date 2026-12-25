@@ -17,6 +17,8 @@ Tài liệu này là runbook vận hành cho giai đoạn **local-only** của A
 | `/mnt/hdd/copilot-backups/` (mặc định) | Nơi lưu snapshot **đã mã hóa**; không ghi plaintext lên HDD. |
 | Khóa khôi phục ngoài Git | Tệp khóa đối xứng dùng để mã hóa/giải mã; phải được cất giữ ngoài repo và ngoài PC nếu muốn khôi phục khi mất ổ. |
 
+Đường dẫn tương đối tính từ gốc repo. Trước khi chuyển từ bản cũ, kiểm tra cả `backend/.dev-stack/copilot-evidence` lẫn `.dev-stack/copilot-evidence`; nếu có dữ liệu, đặt đường dẫn tuyệt đối trỏ đúng kho và đối chiếu SHA trước khi bật GC. Không tự di chuyển hoặc xóa kho. Nếu dùng `.env`, script cần `uv` và môi trường backend đã `uv sync` để đọc cùng cú pháp dotenv. Khi diễn tập, `approval_evidence_without_snapshot` đếm riêng các liên kết chỉ có metadata; tỷ lệ khớp tính trên liên kết có bản chụp.
+
 Biến môi trường dùng chung (có thể đặt trong `.env` ở gốc repo; biến shell được ưu tiên):
 
 - `DATABASE_URL` — DSN PostgreSQL nguồn (hoặc dùng `PGHOST/PGPORT/PGUSER/PGPASSWORD/PGDATABASE`).

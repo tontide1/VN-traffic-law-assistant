@@ -22,11 +22,11 @@ from typing import Any
 from psycopg_pool import AsyncConnectionPool
 
 from traffic_law_chatbot.config import Settings
+from traffic_law_chatbot.db.copilot_evidence import purge_expired_cases, reconcile_orphan_files
 from traffic_law_chatbot.db.pool import create_pool
 from traffic_law_chatbot.security.clock import Clock, SystemClock
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-DEFAULT_EVIDENCE_DIR = REPO_ROOT / ".dev-stack" / "copilot-evidence"
 RERUN_COMMAND = "cd backend && uv run python -m traffic_law_chatbot.copilot_gc"
 EXIT_OK = 0
 EXIT_ERROR = 1
@@ -41,67 +41,24 @@ class OpsLockBusy(RuntimeError):
     """Sao lưu/khôi phục hoặc một lượt GC khác đang giữ khóa vận hành."""
 
 
-class GcBackendUnavailable(RuntimeError):
-    """Ticket 01 chưa cung cấp điểm vào GC dùng chung."""
+def default_state_dir(settings: Settings) -> Path:
+    if settings.copilot_state_dir:
+        return REPO_ROOT / settings.copilot_state_dir.expanduser()
+    home = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state")
+    return REPO_ROOT / home / "vn-traffic-law-assistant"
 
 
-def _state_home() -> Path:
-    configured = os.environ.get("XDG_STATE_HOME", "").strip()
-    if configured:
-        return Path(configured)
-    return Path.home() / ".local" / "state"
+def default_ops_lock_path(settings: Settings | None = None) -> Path:
+    config = settings or Settings()
+    if config.copilot_ops_lock:
+        return REPO_ROOT / config.copilot_ops_lock.expanduser()
+    return default_state_dir(config) / "copilot-ops.lock"
 
 
-def default_ops_lock_path() -> Path:
-    configured = _dotenv_value("COPILOT_OPS_LOCK")
-    if configured:
-        return Path(configured)
-    return _state_home() / "vn-traffic-law-assistant" / "copilot-ops.lock"
-
-
-def default_state_dir() -> Path:
-    configured = _dotenv_value("COPILOT_STATE_DIR")
-    if configured:
-        return Path(configured)
-    return _state_home() / "vn-traffic-law-assistant"
-
-
-def default_gc_log_path() -> Path:
-    configured = _dotenv_value("COPILOT_GC_LOG")
-    if configured:
-        return Path(configured)
-    return default_state_dir() / "gc-runs.jsonl"
-
-
-def resolve_evidence_dir() -> Path:
-    configured = _dotenv_value("COPILOT_EVIDENCE_DIR")
-    if configured:
-        return Path(configured)
-    return DEFAULT_EVIDENCE_DIR
-
-
-def _dotenv_value(name: str) -> str:
-    """Đọc một khóa từ môi trường; nếu thiếu thì đọc `.env` ở gốc repo (không in giá trị)."""
-    value = os.environ.get(name, "").strip()
-    if value:
-        return value
-    env_file = REPO_ROOT / ".env"
-    try:
-        lines = env_file.read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return ""
-    prefix = f"{name}="
-    for raw_line in lines:
-        line = raw_line.strip()
-        if line.startswith("export "):
-            line = line[len("export ") :].lstrip()
-        if not line.startswith(prefix):
-            continue
-        candidate = line[len(prefix) :].strip()
-        if len(candidate) >= 2 and candidate[0] == candidate[-1] and candidate[0] in "\"'":
-            candidate = candidate[1:-1]
-        return candidate.strip()
-    return ""
+def default_gc_log_path(settings: Settings) -> Path:
+    if settings.copilot_gc_log:
+        return REPO_ROOT / settings.copilot_gc_log.expanduser()
+    return default_state_dir(settings) / "gc-runs.jsonl"
 
 
 @contextmanager
@@ -136,43 +93,25 @@ async def _default_gc_runner(
     evidence_dir: Path,
 ) -> Mapping[str, Any]:
     """Gọi hai hàm GC/đối soát của Ticket 01 và gộp báo cáo (không tự viết lại logic xóa)."""
-    module_name = "traffic_law_chatbot.db.copilot_evidence"
+    deleted: dict[str, int] = {}
+    skipped: dict[str, int] = {}
+    scanned: dict[str, int] = {}
+    errors: list[str] = []
     try:
-        module = __import__(
-            module_name,
-            fromlist=["purge_expired_cases", "reconcile_orphan_files"],
-        )
-    except ImportError as exc:
-        raise GcBackendUnavailable(f"không nạp được {module_name}: {exc}") from exc
-    purge = getattr(module, "purge_expired_cases", None)
-    reconcile = getattr(module, "reconcile_orphan_files", None)
-    if not callable(purge) or not callable(reconcile):
-        raise GcBackendUnavailable(
-            f"{module_name} phải cung cấp purge_expired_cases và reconcile_orphan_files (Ticket 01)"
-        )
-    purge_report = purge(pool, evidence_dir=evidence_dir, now=now)
-    if inspect.isawaitable(purge_report):
-        purge_report = await purge_report
-    reconcile_report = reconcile(pool, evidence_dir=evidence_dir, now=now)
-    if inspect.isawaitable(reconcile_report):
-        reconcile_report = await reconcile_report
-    return {
-        "deleted": {
-            "evidences": int(getattr(purge_report, "deleted_evidences", 0)),
-            "files": len(getattr(purge_report, "deleted_files", ())),
-            "orphan_files": len(getattr(reconcile_report, "deleted", ())),
-        },
-        "skipped": {
-            "orphan_kept": len(getattr(reconcile_report, "kept", ())),
-        },
-        "scanned": {
-            "expired_cases": len(getattr(purge_report, "expired_case_ids", ())),
-        },
-        "errors": [
-            *[str(item) for item in getattr(purge_report, "errors", ())],
-            *[str(item) for item in getattr(reconcile_report, "errors", ())],
-        ],
-    }
+        purge = await purge_expired_cases(pool, evidence_dir=evidence_dir, now=now)
+        deleted.update(evidences=purge.deleted_evidences, files=len(purge.deleted_files))
+        scanned["expired_cases"] = len(purge.expired_case_ids)
+        errors.extend(purge.errors)
+    except Exception as exc:
+        errors.append(f"purge: {type(exc).__name__}")
+    try:
+        orphans = await reconcile_orphan_files(pool, evidence_dir=evidence_dir, now=now)
+        deleted["orphan_files"] = len(orphans.deleted)
+        skipped["orphan_kept"] = len(orphans.kept)
+        errors.extend(orphans.errors)
+    except Exception as exc:
+        errors.append(f"reconcile: {type(exc).__name__}")
+    return {"deleted": deleted, "skipped": skipped, "scanned": scanned, "errors": errors}
 
 
 def _normalize_gc_result(result: Any) -> tuple[dict[str, int], dict[str, int], dict[str, int], list[str]]:
@@ -267,7 +206,7 @@ async def _run_gc_locked(
     status = "ok"
     try:
         resolved_settings = settings or Settings()
-        evidence_dir = resolve_evidence_dir()
+        evidence_dir = resolved_settings.resolved_copilot_evidence_dir()
         pool = create_pool(resolved_settings.database_url)
         try:
             await pool.open(wait=True, timeout=10)
@@ -306,8 +245,9 @@ async def run_daily_gc(
 ) -> dict[str, Any]:
     started_at = datetime.now(UTC)
     started_monotonic = time.monotonic()
-    resolved_log = log_path or default_gc_log_path()
-    resolved_lock = lock_path or default_ops_lock_path()
+    settings = settings or Settings()
+    resolved_log = log_path or default_gc_log_path(settings)
+    resolved_lock = lock_path or default_ops_lock_path(settings)
 
     try:
         with ops_lock(resolved_lock, wait_seconds=wait_seconds):

@@ -77,40 +77,42 @@ require_tools() {
 # Nạp mặc định từ .env (không in giá trị); biến đã đặt trong shell được giữ ưu tiên.
 load_env_defaults() {
   [[ -f "$ENV_FILE" ]] || return 0
-  local raw line key val
-  while IFS= read -r raw || [[ -n "$raw" ]]; do
-    line="${raw#"${raw%%[![:space:]]*}"}"
-    line="${line%"${line##*[![:space:]]}"}"
-    [[ -z "$line" || "$line" == \#* ]] && continue
-    line="${line#export }"
-    if [[ "$line" =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]]; then
-      key="${BASH_REMATCH[1]}"
-      val="${BASH_REMATCH[2]}"
-      case "$key" in
-        DATABASE_URL|TARGET_DATABASE_URL|TARGET_EVIDENCE_DIR|COPILOT_EVIDENCE_DIR|COPILOT_BACKUP_KEY_FILE|COPILOT_BACKUP_ROOT|COPILOT_BACKUP_WORK_DIR|COPILOT_OPS_LOCK|COPILOT_STATE_DIR|COPILOT_GC_LOG|COPILOT_BACKUP_REPORT_DIR)
-          if [[ -z "${!key:-}" ]]; then
-            val="${val%"${val##*[![:space:]]}"}"
-            if [[ ${#val} -ge 2 ]]; then
-              if [[ "${val:0:1}" == '"' && "${val: -1}" == '"' ]] || [[ "${val:0:1}" == "'" && "${val: -1}" == "'" ]]; then
-                val="${val:1:${#val}-2}"
-              fi
-            fi
-            export "$key=$val"
-          fi
-          ;;
-      esac
-    fi
-  done < "$ENV_FILE"
+  local entry
+  local -a entries
+  mapfile -d '' -t entries < <(uv run --offline --no-sync --project backend python - "$ENV_FILE" <<'PY'
+import sys
+from dotenv import dotenv_values
+
+allowed = set("""
+DATABASE_URL TARGET_DATABASE_URL TARGET_EVIDENCE_DIR COPILOT_EVIDENCE_DIR COPILOT_BACKUP_KEY_FILE
+COPILOT_BACKUP_ROOT COPILOT_BACKUP_WORK_DIR COPILOT_OPS_LOCK COPILOT_STATE_DIR COPILOT_GC_LOG
+COPILOT_BACKUP_REPORT_DIR COPILOT_BACKUP_RPO_HOURS COPILOT_BACKUP_RTO_HOURS
+""".split())
+for key, value in dotenv_values(sys.argv[1]).items():
+    if key.upper() in allowed and value:
+        print(f"{key.upper()}={value}", end="\0")
+print("OK", end="\0")
+PY
+  )
+  [[ "${entries[-1]:-}" == OK ]] || die "Không đọc được cấu hình; kiểm tra uv sync trong backend"
+  for entry in "${entries[@]}"; do
+    [[ "$entry" == OK ]] && continue
+    local key="${entry%%=*}"
+    [[ -n "${!key:-}" ]] || export "$entry"
+  done
 }
 
 refresh_config() {
   BACKUP_ROOT="${COPILOT_BACKUP_ROOT:-/mnt/hdd/copilot-backups}"
   EVIDENCE_DIR="${COPILOT_EVIDENCE_DIR:-$REPO_ROOT/.dev-stack/copilot-evidence}"
+  EVIDENCE_DIR="${EVIDENCE_DIR/#\~/$HOME}"
   KEY_FILE="${COPILOT_BACKUP_KEY_FILE:-}"
   KEY_FILE="${KEY_FILE/#\~/$HOME}"
   WORK_ROOT="${COPILOT_BACKUP_WORK_DIR:-${TMPDIR:-/tmp}}"
   STATE_DIR="${COPILOT_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/vn-traffic-law-assistant}"
+  STATE_DIR="${STATE_DIR/#\~/$HOME}"
   OPS_LOCK="${COPILOT_OPS_LOCK:-$STATE_DIR/copilot-ops.lock}"
+  OPS_LOCK="${OPS_LOCK/#\~/$HOME}"
   REPORT_DIR="${COPILOT_BACKUP_REPORT_DIR:-$STATE_DIR/restore-rehearsals}"
   RPO_HOURS="${COPILOT_BACKUP_RPO_HOURS:-24}"
   RTO_HOURS="${COPILOT_BACKUP_RTO_HOURS:-4}"
@@ -143,7 +145,7 @@ u = sys.stdin.read().strip()
 p = urllib.parse.urlsplit(u)
 q = urllib.parse.parse_qs(p.query)
 vals = [
-    p.hostname or "",
+    (q.get("host") or [p.hostname or ""])[0],
     str(p.port or ""),
     urllib.parse.unquote(p.username or ""),
     urllib.parse.unquote(p.password or ""),
@@ -507,6 +509,7 @@ snapshot_age_hours = max(0.0, (now - created_epoch) / 3600.0) if created_epoch e
 
 rows = []
 verified = 0
+without_snapshot = 0
 mismatches = []
 for line in Path(rows_file).read_text(encoding="utf-8").splitlines():
     if not line.strip():
@@ -516,12 +519,15 @@ for line in Path(rows_file).read_text(encoding="utf-8").splitlines():
         parts.append("")
     approval_id, evidence_id, expected_sha, relpath = parts[:4]
     rows.append((approval_id, evidence_id, expected_sha, relpath))
+    if not expected_sha and not relpath:
+        without_snapshot += 1
+        continue
     reason = None
     actual_sha = None
     candidate = None
     if not expected_sha or len(expected_sha) != 64:
         reason = "sha256 không hợp lệ trong DB"
-    elif not relpath or os.path.isabs(relpath):
+    elif not relpath or Path(relpath).name != relpath or (evidence_root / relpath).is_symlink():
         reason = "storage_relpath không phải đường dẫn tương đối"
     else:
         candidate = (evidence_root / relpath).resolve()
@@ -555,7 +561,8 @@ for line in Path(rows_file).read_text(encoding="utf-8").splitlines():
 total = len(rows)
 canonical = "\n".join("\t".join(row) for row in sorted(rows, key=lambda r: (r[0], r[1], r[2])))
 aggregate_sha256 = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
-match_percent = 100.0 if total == 0 else round(100.0 * verified / total, 2)
+snapshots = total - without_snapshot
+match_percent = 100.0 if not snapshots else round(100.0 * verified / snapshots, 2)
 rto_ok = elapsed_seconds <= float(rto_hours) * 3600.0
 rpo_ok = snapshot_age_hours is not None and snapshot_age_hours <= float(rpo_hours)
 status = "pass" if not mismatches and rto_ok and rpo_ok else "fail"
@@ -568,6 +575,7 @@ report = {
     "approval_rows": int(approvals_count or 0),
     "approval_evidence_total": total,
     "approval_evidence_verified": verified,
+    "approval_evidence_without_snapshot": without_snapshot,
     "match_percent": match_percent,
     "approval_evidence_aggregate_sha256": aggregate_sha256,
     "mismatches": mismatches,

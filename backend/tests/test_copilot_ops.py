@@ -35,6 +35,30 @@ def _run_script(args: list[str], env: dict[str, str]) -> subprocess.CompletedPro
     )
 
 
+def test_daily_gc_uses_settings_and_shared_state_lock(tmp_path: Path, test_database_url: str,
+                                                     monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("COPILOT_STATE_DIR", str(tmp_path))
+    monkeypatch.setenv("COPILOT_EVIDENCE_DIR", str(tmp_path / "unused"))
+    assert copilot_gc.default_ops_lock_path() == tmp_path / "copilot-ops.lock"
+    relative = Settings(_env_file=None, copilot_evidence_dir=Path("./.dev-stack/copilot-evidence"))
+    assert relative.resolved_copilot_evidence_dir() == BACKUP_SCRIPT.parents[1] / ".dev-stack/copilot-evidence"
+    evidence = tmp_path / "evidence"
+    evidence.mkdir()
+    orphan = evidence / ("a" * 64 + ".txt")
+    orphan.write_bytes(b"old")
+    os.utime(orphan, (1, 1))
+    with psycopg.connect(test_database_url) as conn:
+        conn.execute(
+            "INSERT INTO copilot_cases (source_kind, schedule_key, status, closed_at) "
+            "VALUES ('schedule', 'expired', 'closed', now() - interval '91 days')"
+        )
+    settings = Settings(database_url=test_database_url, copilot_evidence_dir=evidence)
+    summary = asyncio.run(copilot_gc.run_daily_gc(settings=settings))
+    assert summary["status"] == "ok"
+    assert summary["scanned"]["expired_cases"] == 1
+    assert summary["deleted"]["orphan_files"] == 1 and not orphan.exists()
+
+
 def test_gc_skips_when_ops_lock_busy(tmp_path: Path) -> None:
     lock_path = tmp_path / "state" / "copilot-ops.lock"
     log_path = tmp_path / "state" / "gc-runs.jsonl"
@@ -136,11 +160,19 @@ def test_gc_reports_runner_error_without_leaking_dsn(
     assert json.loads(log_path.read_text(encoding="utf-8").splitlines()[0])["status"] == "error"
 
 
-def test_check_flags_overdue_backup(tmp_path: Path) -> None:
+def test_check_flags_overdue_backup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    sandbox = tmp_path / "deploy"
+    sandbox.mkdir()
+    script = sandbox / BACKUP_SCRIPT.name
+    shutil.copyfile(BACKUP_SCRIPT, script)
+    (tmp_path / "backend").symlink_to(BACKUP_SCRIPT.parents[1] / "backend")
+    (tmp_path / ".env").write_text("COPILOT_BACKUP_RPO_HOURS='12' # hours\n", encoding="utf-8")
+    monkeypatch.delenv("COPILOT_BACKUP_RPO_HOURS", raising=False)
+    monkeypatch.setitem(globals(), "BACKUP_SCRIPT", script)
     snapshot = tmp_path / "backups" / "20260101T000000Z"
     snapshot.mkdir(parents=True)
     (snapshot / "manifest.json").write_text(
-        json.dumps({"created_at_epoch": int(time.time()) - 25 * 3600}),
+        json.dumps({"created_at_epoch": int(time.time()) - 13 * 3600}),
         encoding="utf-8",
     )
     result = _run_script(
@@ -189,7 +221,7 @@ def test_backup_verify_and_restore_rehearse_in_sandbox(tmp_path: Path, test_data
             conn.execute("CREATE TABLE copilot_approvals (id integer PRIMARY KEY)")
             conn.execute(
                 "CREATE TABLE copilot_evidences ("
-                "id integer PRIMARY KEY, sha256 text NOT NULL, storage_relpath text NOT NULL)"
+                "id integer PRIMARY KEY, sha256 text, storage_relpath text)"
             )
             conn.execute(
                 "CREATE TABLE copilot_approval_evidences (approval_id integer NOT NULL, evidence_id integer NOT NULL)"
@@ -199,7 +231,8 @@ def test_backup_verify_and_restore_rehearse_in_sandbox(tmp_path: Path, test_data
                 "INSERT INTO copilot_evidences VALUES (1, %s, %s)",
                 (sha, f"{sha}.txt"),
             )
-            conn.execute("INSERT INTO copilot_approval_evidences VALUES (1, 1)")
+            conn.execute("INSERT INTO copilot_evidences VALUES (2, NULL, NULL)")
+            conn.execute("INSERT INTO copilot_approval_evidences VALUES (1, 1), (1, 2)")
             conn.commit()
 
         key_file = tmp_path / "recovery.key"
@@ -239,7 +272,8 @@ def test_backup_verify_and_restore_rehearse_in_sandbox(tmp_path: Path, test_data
         assert rehearsal.returncode == 0, rehearsal.stderr
         report = json.loads(report_path.read_text(encoding="utf-8"))
         assert report["status"] == "pass"
-        assert report["approval_evidence_total"] == 1
+        assert report["approval_evidence_total"] == 2
+        assert report["approval_evidence_without_snapshot"] == 1
         assert report["approval_evidence_verified"] == 1
         assert report["match_percent"] == 100.0
         assert report["mismatches"] == []

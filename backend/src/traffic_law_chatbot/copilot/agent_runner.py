@@ -129,7 +129,7 @@ class AgentEngineRunner:
                     ExaSearchAdapter(client, effective.exa_api_key.get_secret_value()),  # type: ignore[arg-type]
                 )
             if fetcher is None:
-                evidence_dir = self._evidence_dir or effective.copilot_evidence_dir
+                evidence_dir = self._evidence_dir or effective.resolved_copilot_evidence_dir()
                 fetcher = ControlledFetcher(client, evidence_dir=evidence_dir)  # type: ignore[arg-type]
 
             guard = CopilotBudgetGuard(

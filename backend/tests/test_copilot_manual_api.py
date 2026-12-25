@@ -477,7 +477,7 @@ def test_manual_evidence_records_provenance_and_never_auto_approves(
     assert detail["approvals"] == []
     assert _count(test_database_url, "copilot_approvals") == 0
 
-    monkeypatch.setenv("COPILOT_EVIDENCE_DIR", str(tmp_path / "evidence"))
+    monkeypatch.setattr(client.app.state.settings, "copilot_evidence_dir", tmp_path / "evidence")
     raw = b"van ban goc dang tai len"
     uploaded = _add_evidence(
         client,
