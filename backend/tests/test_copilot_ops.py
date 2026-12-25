@@ -19,7 +19,8 @@ from tests.support import FakeClock, drop_database, recreate_database, resolve_t
 from traffic_law_chatbot import copilot_gc
 from traffic_law_chatbot.config import Settings
 
-BACKUP_SCRIPT = Path(__file__).resolve().parents[2] / "deploy" / "backup-copilot-hdd.sh"
+REPO_ROOT = Path(__file__).resolve().parents[2]
+BACKUP_SCRIPT = REPO_ROOT / "deploy" / "backup-copilot-hdd.sh"
 
 
 def _run_script(args: list[str], env: dict[str, str]) -> subprocess.CompletedProcess[str]:
@@ -33,6 +34,17 @@ def _run_script(args: list[str], env: dict[str, str]) -> subprocess.CompletedPro
         timeout=90,
         check=False,
     )
+
+
+def _sandbox_script(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Chép script sang sandbox riêng để REPO_ROOT/cwd không chạm worktree thật."""
+    sandbox = tmp_path / "repo"
+    (sandbox / "deploy").mkdir(parents=True)
+    script = sandbox / "deploy" / BACKUP_SCRIPT.name
+    shutil.copyfile(BACKUP_SCRIPT, script)
+    (sandbox / "backend").symlink_to(REPO_ROOT / "backend")
+    monkeypatch.setitem(globals(), "BACKUP_SCRIPT", script)
+    return script
 
 
 def test_daily_gc_uses_settings_and_shared_state_lock(tmp_path: Path, test_database_url: str,
@@ -161,14 +173,9 @@ def test_gc_reports_runner_error_without_leaking_dsn(
 
 
 def test_check_flags_overdue_backup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    sandbox = tmp_path / "deploy"
-    sandbox.mkdir()
-    script = sandbox / BACKUP_SCRIPT.name
-    shutil.copyfile(BACKUP_SCRIPT, script)
-    (tmp_path / "backend").symlink_to(BACKUP_SCRIPT.parents[1] / "backend")
-    (tmp_path / ".env").write_text("COPILOT_BACKUP_RPO_HOURS='12' # hours\n", encoding="utf-8")
+    script = _sandbox_script(tmp_path, monkeypatch)
+    (script.parents[1] / ".env").write_text("COPILOT_BACKUP_RPO_HOURS='12' # hours\n", encoding="utf-8")
     monkeypatch.delenv("COPILOT_BACKUP_RPO_HOURS", raising=False)
-    monkeypatch.setitem(globals(), "BACKUP_SCRIPT", script)
     snapshot = tmp_path / "backups" / "20260101T000000Z"
     snapshot.mkdir(parents=True)
     (snapshot / "manifest.json").write_text(
@@ -181,6 +188,22 @@ def test_check_flags_overdue_backup(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     )
     assert result.returncode == 1
     assert "CẢNH BÁO LỠ LỊCH" in result.stdout
+
+
+def test_backup_root_tilde_expands_to_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    script = _sandbox_script(tmp_path, monkeypatch)
+    home = tmp_path / "home"
+    snapshot = home / "backups" / "20260101T000000Z"
+    snapshot.mkdir(parents=True)
+    (snapshot / "manifest.json").write_text(
+        json.dumps({"created_at_epoch": int(time.time())}),
+        encoding="utf-8",
+    )
+    result = _run_script(["check"], {"HOME": str(home), "COPILOT_BACKUP_ROOT": "~/backups"})
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "OK: snapshot mới nhất 20260101T000000Z" in result.stdout
+    assert not (script.parents[1] / "~").exists()
+    assert not (REPO_ROOT / "~").exists()
 
 
 def _require_backup_tooling(test_database_url: str) -> None:
@@ -202,13 +225,19 @@ def _require_backup_tooling(test_database_url: str) -> None:
         pytest.skip(f"pg_dump không tương thích server PostgreSQL {server_major}: {version.strip()}")
 
 
-def test_backup_verify_and_restore_rehearse_in_sandbox(tmp_path: Path, test_database_url: str) -> None:
+def test_backup_verify_and_restore_rehearse_in_sandbox(
+    tmp_path: Path, test_database_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     _require_backup_tooling(test_database_url)
+    script = _sandbox_script(tmp_path, monkeypatch)
+    sandbox_root = script.parents[1]
+    home = tmp_path / "home"
+    home.mkdir()
     _, admin_dsn, base_db = resolve_test_database()
     ops_db = f"{base_db}_copilot_ops"
     recreate_database(admin_dsn, ops_db)
     ops_db_url = with_dbname(test_database_url, ops_db)
-    evidence_dir = tmp_path / "evidence"
+    evidence_dir = home / "evidence"
     evidence_dir.mkdir()
     snapshot_text = "bằng chứng kiểm thử ticket 12\n"
     original_name = "seed-evidence.txt"
@@ -235,21 +264,24 @@ def test_backup_verify_and_restore_rehearse_in_sandbox(tmp_path: Path, test_data
             conn.execute("INSERT INTO copilot_approval_evidences VALUES (1, 1), (1, 2)")
             conn.commit()
 
-        key_file = tmp_path / "recovery.key"
+        key_file = home / "recovery.key"
         key_file.write_text("khoa-kiem-thu-ngoai-git-0123456789abcdef\n", encoding="utf-8")
         key_file.chmod(0o600)
-        backup_root = tmp_path / "hdd"
-        work_dir = tmp_path / "work"
-        state_dir = tmp_path / "state"
+        backup_root = home / "hdd"
+        work_dir = home / "work"
+        state_dir = home / "state"
+        report_dir = home / "reports"
         report_path = tmp_path / "report.json"
         env = {
+            "HOME": str(home),
             "DATABASE_URL": ops_db_url,
-            "COPILOT_BACKUP_ROOT": str(backup_root),
-            "COPILOT_BACKUP_KEY_FILE": str(key_file),
-            "COPILOT_EVIDENCE_DIR": str(evidence_dir),
-            "COPILOT_BACKUP_WORK_DIR": str(work_dir),
-            "COPILOT_STATE_DIR": str(state_dir),
-            "COPILOT_OPS_LOCK": str(state_dir / "copilot-ops.lock"),
+            "COPILOT_BACKUP_ROOT": "~/hdd",
+            "COPILOT_BACKUP_KEY_FILE": "~/recovery.key",
+            "COPILOT_EVIDENCE_DIR": "~/evidence",
+            "COPILOT_BACKUP_WORK_DIR": "~/work",
+            "COPILOT_STATE_DIR": "~/state",
+            "COPILOT_OPS_LOCK": "~/state/copilot-ops.lock",
+            "COPILOT_BACKUP_REPORT_DIR": "~/reports",
         }
 
         backup = _run_script(["backup"], env)
@@ -280,6 +312,15 @@ def test_backup_verify_and_restore_rehearse_in_sandbox(tmp_path: Path, test_data
         assert report["rto_ok"] is True
         assert report["rpo_ok"] is True
         assert not list(work_dir.glob("copilot-backup-*"))
+
+        assert backup_root.is_dir() and work_dir.is_dir() and state_dir.is_dir()
+        default_rehearsal = _run_script(["restore-rehearse", snapshot.name], env)
+        assert default_rehearsal.returncode == 0, default_rehearsal.stderr
+        reports = sorted(report_dir.glob(f"restore-{snapshot.name}-*.json"))
+        assert len(reports) == 1
+        assert json.loads(reports[0].read_text(encoding="utf-8"))["status"] == "pass"
+        assert not (sandbox_root / "~").exists()
+        assert not (REPO_ROOT / "~").exists()
 
         (snapshot / "evidence.tar.gpg").write_bytes(b"tampered")
         tampered = _run_script(["verify", snapshot.name], env)

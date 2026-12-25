@@ -26,6 +26,15 @@ TEMP_DB=""
 log() { printf '[copilot-backup] %s\n' "$*"; }
 die() { printf '[copilot-backup] lỗi: %s\n' "$*" >&2; exit 1; }
 
+# Mở rộng '~' hoặc '~/...' thành $HOME; giữ nguyên '~user' của người dùng khác.
+expand_tilde() {
+  case "$1" in
+    "~") printf '%s' "$HOME" ;;
+    "~/"*) printf '%s' "$HOME/${1#\~/}" ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
+
 usage() {
   cat <<'EOF'
 Cách dùng: deploy/backup-copilot-hdd.sh <backup|list|check|verify|restore-rehearse|restore> [tuỳ chọn]
@@ -103,24 +112,20 @@ PY
 }
 
 refresh_config() {
-  BACKUP_ROOT="${COPILOT_BACKUP_ROOT:-/mnt/hdd/copilot-backups}"
-  EVIDENCE_DIR="${COPILOT_EVIDENCE_DIR:-$REPO_ROOT/.dev-stack/copilot-evidence}"
-  EVIDENCE_DIR="${EVIDENCE_DIR/#\~/$HOME}"
-  KEY_FILE="${COPILOT_BACKUP_KEY_FILE:-}"
-  KEY_FILE="${KEY_FILE/#\~/$HOME}"
-  WORK_ROOT="${COPILOT_BACKUP_WORK_DIR:-${TMPDIR:-/tmp}}"
-  STATE_DIR="${COPILOT_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/vn-traffic-law-assistant}"
-  STATE_DIR="${STATE_DIR/#\~/$HOME}"
-  OPS_LOCK="${COPILOT_OPS_LOCK:-$STATE_DIR/copilot-ops.lock}"
-  OPS_LOCK="${OPS_LOCK/#\~/$HOME}"
-  REPORT_DIR="${COPILOT_BACKUP_REPORT_DIR:-$STATE_DIR/restore-rehearsals}"
+  BACKUP_ROOT="$(expand_tilde "${COPILOT_BACKUP_ROOT:-/mnt/hdd/copilot-backups}")"
+  EVIDENCE_DIR="$(expand_tilde "${COPILOT_EVIDENCE_DIR:-$REPO_ROOT/.dev-stack/copilot-evidence}")"
+  KEY_FILE="$(expand_tilde "${COPILOT_BACKUP_KEY_FILE:-}")"
+  WORK_ROOT="$(expand_tilde "${COPILOT_BACKUP_WORK_DIR:-${TMPDIR:-/tmp}}")"
+  STATE_DIR="$(expand_tilde "${COPILOT_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/vn-traffic-law-assistant}")"
+  OPS_LOCK="$(expand_tilde "${COPILOT_OPS_LOCK:-$STATE_DIR/copilot-ops.lock}")"
+  REPORT_DIR="$(expand_tilde "${COPILOT_BACKUP_REPORT_DIR:-$STATE_DIR/restore-rehearsals}")"
   RPO_HOURS="${COPILOT_BACKUP_RPO_HOURS:-24}"
   RTO_HOURS="${COPILOT_BACKUP_RTO_HOURS:-4}"
 }
 
 validate_key() {
   [[ -n "$KEY_FILE" ]] || die "thiếu COPILOT_BACKUP_KEY_FILE (khóa khôi phục ngoài Git)"
-  KEY_FILE="${KEY_FILE/#\~/$HOME}"
+  KEY_FILE="$(expand_tilde "$KEY_FILE")"
   [[ -f "$KEY_FILE" ]] || die "không tìm thấy tệp khóa $KEY_FILE"
   [[ -s "$KEY_FILE" ]] || die "tệp khóa rỗng"
   local perms
@@ -275,7 +280,6 @@ verify_snapshot() {
 cmd_backup() {
   load_env_defaults
   refresh_config
-  EVIDENCE_DIR="${EVIDENCE_DIR/#\~/$HOME}"
   require_tools backup
   validate_key
   [[ -d "$EVIDENCE_DIR" ]] || die "không tìm thấy COPILOT_EVIDENCE_DIR: $EVIDENCE_DIR"
@@ -626,7 +630,8 @@ cmd_restore() {
   fi
   parse_target_pg
   [[ -n "${TARGET_EVIDENCE_DIR:-}" ]] || die "thiếu TARGET_EVIDENCE_DIR cho lệnh restore"
-  local target_evidence="${TARGET_EVIDENCE_DIR/#\~/$HOME}"
+  local target_evidence
+  target_evidence="$(expand_tilde "$TARGET_EVIDENCE_DIR")"
   if [[ -e "$target_evidence" ]]; then
     [[ -d "$target_evidence" ]] || die "TARGET_EVIDENCE_DIR tồn tại nhưng không phải thư mục"
     if [[ -n "$(find "$target_evidence" -mindepth 1 -maxdepth 1 -print -quit)" ]]; then
