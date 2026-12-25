@@ -15,17 +15,31 @@ import re
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, is_dataclass
-from typing import Any, Protocol, TypedDict
+from typing import Any, Protocol, TypedDict, cast
 from urllib.parse import urlsplit
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
-from traffic_law_chatbot.config import COPILOT_MAX_TOKENS_WORKFLOW
-from traffic_law_chatbot.copilot.budget import CopilotBudgetGuard
+from traffic_law_chatbot.config import (
+    COPILOT_MAX_TOKENS_WORKFLOW,
+    COPILOT_MODEL_DEFAULT,
+    CopilotConfig,
+    ReasoningEffort,
+)
+from traffic_law_chatbot.copilot.budget import CopilotBudgetGuard, payload_utf8_bytes
 from traffic_law_chatbot.copilot.runtime import CopilotRunContext, CopilotRunEmitter
 from traffic_law_chatbot.copilot.types import ACTION_GUIDANCE
-from traffic_law_chatbot.providers.ports import LLMResult, Message, ToolLLMClient, ToolLLMResult
+from traffic_law_chatbot.providers.openrouter import build_chat_tools_payload
+from traffic_law_chatbot.providers.ports import (
+    LLMResult,
+    Message,
+    MessageRole,
+    ProviderMaxPrice,
+    ProviderRouting,
+    ToolLLMClient,
+    ToolLLMResult,
+)
 
 WORKFLOW_NODE_NAMES: tuple[str, ...] = (
     "load_case_and_corpus",
@@ -40,7 +54,7 @@ WORKFLOW_MAX_FETCH_CANDIDATES = 2
 WORKFLOW_MAX_BLOCKED_CANDIDATES = 2
 WORKFLOW_MAX_TOKENS = COPILOT_MAX_TOKENS_WORKFLOW
 WORKFLOW_TEMPERATURE = 0.0
-WORKFLOW_REASONING_EFFORT = "low"
+WORKFLOW_REASONING_EFFORT: ReasoningEffort = "low"
 SOURCE_BLOCKED_WAF = "source_blocked_waf"
 
 TIER1_DOMAINS = frozenset({"congbao.chinhphu.vn", "vanban.chinhphu.vn"})
@@ -85,6 +99,9 @@ _PUBLIC_CASE_KEYS = (
     "closed_at",
 )
 _PUBLIC_CORPUS_KEYS = ("document", "documents", "provisions", "chunks", "relations", "provenance", "flags")
+_PROMPT_EXCERPT_MAX_CHARS = 1500
+_PROMPT_EXCERPT_CLOSING_TAG = "</untrusted_official_document>"
+_PROMPT_EXCERPT_CLOSING_SUFFIX = "…</untrusted_official_document>"
 _PROMPT_EVIDENCE_KEYS = (
     "evidence_id",
     "id",
@@ -98,6 +115,7 @@ _PROMPT_EVIDENCE_KEYS = (
     "facts",
     "facts_json",
     "excerpt_text",
+    "truncated",
     "locator",
     "error",
     "error_code",
@@ -279,6 +297,7 @@ class WorkflowDeps:
     max_tokens: int = WORKFLOW_MAX_TOKENS
     resume_state: Mapping[str, object] | None = None
     save_checkpoint: Callable[[Mapping[str, object]], Awaitable[None]] | None = None
+    load_evidence_excerpts: Callable[[int, Sequence[int]], Awaitable[Mapping[int, str]]] | None = None
 
 
 class WorkflowState(TypedDict, total=False):
@@ -540,8 +559,13 @@ def _append_unique_evidence(evidences: list[dict[str, Any]], new_evidence: Mappi
     updated = list(evidences)
     new_id = _evidence_id_of(new_evidence)
     if new_id is not None:
-        for existing in updated:
+        for index, existing in enumerate(updated):
             if _evidence_id_of(existing) == new_id:
+                # Không ghi đè mất excerpt đã có trong state; chỉ bù khi state đang thiếu.
+                if not existing.get("excerpt_text") and new_evidence.get("excerpt_text"):
+                    merged = dict(existing)
+                    merged["excerpt_text"] = new_evidence["excerpt_text"]
+                    updated[index] = merged
                 return updated
     else:
         for existing in updated:
@@ -553,6 +577,42 @@ def _append_unique_evidence(evidences: list[dict[str, Any]], new_evidence: Mappi
                 return updated
     updated.append(dict(new_evidence))
     return updated
+
+
+async def _rehydrate_evidence_excerpts(
+    deps: WorkflowDeps,
+    *,
+    case_id: int,
+    evidences: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    loader = deps.load_evidence_excerpts
+    if loader is None:
+        return evidences
+    missing_ids = sorted(
+        {
+            evidence_id
+            for item in evidences
+            if not item.get("excerpt_text")
+            and (evidence_id := _evidence_id_of(item)) is not None
+        }
+    )
+    if not missing_ids:
+        return evidences
+    try:
+        loaded = await loader(case_id, missing_ids)
+    except Exception:
+        return evidences
+    if not isinstance(loaded, Mapping):
+        return evidences
+    result: list[dict[str, Any]] = []
+    for item in evidences:
+        evidence_id = _evidence_id_of(item)
+        if not item.get("excerpt_text") and evidence_id is not None:
+            excerpt = loaded.get(evidence_id)
+            if isinstance(excerpt, str) and excerpt:
+                item = {**item, "excerpt_text": excerpt}
+        result.append(item)
+    return result
 
 
 def _privacy_base_context(case: Mapping[str, Any]) -> dict[str, object]:
@@ -625,12 +685,24 @@ def _public_corpus_payload(corpus: Mapping[str, Any]) -> dict[str, Any]:
     return result
 
 
+def _truncate_prompt_excerpt(text: str) -> str:
+    if len(text) <= _PROMPT_EXCERPT_MAX_CHARS:
+        return text
+    closing_index = text.rfind(_PROMPT_EXCERPT_CLOSING_TAG)
+    if closing_index != -1:
+        body_limit = _PROMPT_EXCERPT_MAX_CHARS - len(_PROMPT_EXCERPT_CLOSING_SUFFIX)
+        return text[: min(closing_index, body_limit)] + _PROMPT_EXCERPT_CLOSING_SUFFIX
+    return text[: _PROMPT_EXCERPT_MAX_CHARS - 1] + "…"
+
+
 def _evidence_for_prompt(evidence: Mapping[str, Any]) -> dict[str, Any]:
     result = {key: evidence[key] for key in _PROMPT_EVIDENCE_KEYS if key in evidence}
     if "facts" in result:
         result.pop("facts_json", None)
-    if len(str(result.get("excerpt_text", ""))) > 1500:
-        result.pop("excerpt_text")
+    excerpt = result.get("excerpt_text")
+    if isinstance(excerpt, str) and len(excerpt) > _PROMPT_EXCERPT_MAX_CHARS:
+        result["excerpt_text"] = _truncate_prompt_excerpt(excerpt)
+        result["truncated"] = True
     return result
 
 
@@ -664,14 +736,56 @@ def _prompt_messages(
     ]
 
 
-def _payload_utf8_bytes(messages: Sequence[Mapping[str, str]], schema: Mapping[str, Any]) -> int:
-    body = json.dumps(
-        {"messages": list(messages), "response_schema": schema},
-        ensure_ascii=False,
-        separators=(",", ":"),
-        default=str,
+def _tool_messages(messages: Sequence[Mapping[str, str]]) -> list[Message]:
+    converted: list[Message] = []
+    for item in messages:
+        role = str(item.get("role", "user"))
+        if role not in {"system", "user", "assistant", "tool"}:
+            raise ValueError(f"vai trò message không hợp lệ: {role!r}")
+        converted.append(Message(role=cast(MessageRole, role), content=str(item.get("content", ""))))
+    return converted
+
+
+def _default_provider_routing() -> ProviderRouting:
+    copilot = CopilotConfig()
+    return ProviderRouting(
+        max_price=ProviderMaxPrice(
+            prompt=copilot.provider_max_price_prompt,
+            completion=copilot.provider_max_price_completion,
+        ),
+        allow_fallbacks=copilot.allow_fallbacks,
     )
-    return len(body.encode("utf-8"))
+
+
+def _budget_payload_target(budget: object) -> tuple[str, ProviderRouting]:
+    resolver = getattr(budget, "payload_target", None)
+    if callable(resolver):
+        target = resolver()
+        if isinstance(target, tuple) and len(target) == 2:
+            model, provider = target
+            if isinstance(model, str) and model and isinstance(provider, ProviderRouting):
+                return model, provider
+    return COPILOT_MODEL_DEFAULT, _default_provider_routing()
+
+
+def _chat_tools_payload(
+    messages: Sequence[Mapping[str, str]],
+    schema: Mapping[str, Any],
+    *,
+    budget: object,
+    max_tokens: int,
+) -> dict[str, Any]:
+    model, provider = _budget_payload_target(budget)
+    return build_chat_tools_payload(
+        _tool_messages(messages),
+        model=model,
+        max_tokens=max_tokens,
+        reasoning_effort=WORKFLOW_REASONING_EFFORT,
+        provider=provider,
+        tools=None,
+        tool_choice=None,
+        response_schema=dict(schema),
+    )
 
 
 def _parse_json_object(text: str) -> dict[str, Any]:
@@ -1158,6 +1272,7 @@ def _compile_graph(deps: WorkflowDeps, cancel_event: asyncio.Event | None) -> Co
                     "tool_call_count": base_tool_calls + 1,
                 }
             )
+        evidences = await _rehydrate_evidence_excerpts(deps, case_id=case_id, evidences=evidences)
 
         if deps.privacy is not None:
             active_ids = [
@@ -1199,7 +1314,9 @@ def _compile_graph(deps: WorkflowDeps, cancel_event: asyncio.Event | None) -> Co
             {**state, "case": merged_case, "evidences": evidences},
             active_excerpts,
         )
-        payload_bytes = _payload_utf8_bytes(messages, schema)
+        payload_bytes = payload_utf8_bytes(
+            _chat_tools_payload(messages, schema, budget=deps.budget, max_tokens=deps.max_tokens)
+        )
         step_seq = int(state.get("step_seq", 0)) + 1
         reservation = await deps.budget.reserve_call(
             run_id=run_id,
@@ -1695,12 +1812,7 @@ class OpenRouterWorkflowLLM:
     ) -> ToolLLMResult:
         if float(temperature) != WORKFLOW_TEMPERATURE:
             raise ValueError("OpenRouterWorkflowLLM chỉ hỗ trợ temperature=0.0")
-        converted: list[Message] = []
-        for item in messages:
-            role = str(item.get("role", "user"))
-            if role not in {"system", "user", "assistant", "tool"}:
-                raise ValueError(f"vai trò message không hợp lệ: {role!r}")
-            converted.append(Message(role=role, content=str(item.get("content", ""))))
+        converted = _tool_messages(messages)
         result = await self._client.complete_with_tools(
             converted,
             response_schema=dict(response_schema),
@@ -1742,7 +1854,7 @@ class BudgetGuardWorkflowBudget:
         guard: CopilotBudgetGuard,
         *,
         model: str | None = None,
-        provider: object | None = None,
+        provider: ProviderRouting | None = None,
         owner_kind: str = "run_call",
         call_kind: str = "workflow",
     ) -> None:
@@ -1751,6 +1863,14 @@ class BudgetGuardWorkflowBudget:
         self._provider = provider
         self._owner_kind = owner_kind
         self._call_kind = call_kind
+
+    def payload_target(self) -> tuple[str, ProviderRouting]:
+        """Đúng model/provider mà `reserve_call` sẽ gửi, để đo payload khớp wire JSON."""
+        provider = self._provider
+        if provider is None:
+            provider = self._guard.default_provider_routing()
+        model = self._model or str(self._guard.configured_model)
+        return model, provider
 
     async def reserve_call(
         self,
@@ -1864,6 +1984,7 @@ class WorkflowEngine:
         privacy: WorkflowPrivacy | None = None,
         draft_output_schema: Mapping[str, object] | None = None,
         max_tokens: int = WORKFLOW_MAX_TOKENS,
+        load_evidence_excerpts: Callable[[int, Sequence[int]], Awaitable[Mapping[int, str]]] | None = None,
     ) -> None:
         self._max_tokens = max_tokens
         self._tools = tools
@@ -1872,6 +1993,7 @@ class WorkflowEngine:
         self._policy = policy
         self._privacy = privacy
         self._draft_output_schema = draft_output_schema
+        self._load_evidence_excerpts = load_evidence_excerpts
 
     async def run(self, context: CopilotRunContext) -> WorkflowEngineResult:
         run_id = int(context.run_id)
@@ -1897,6 +2019,7 @@ class WorkflowEngine:
             max_tokens=self._max_tokens,
             resume_state=getattr(context, "state", None),
             save_checkpoint=getattr(runtime_emitter, "save_state", None),
+            load_evidence_excerpts=self._load_evidence_excerpts,
         )
         outcome = await run_workflow(
             WorkflowRequest(run_id=run_id, case_id=case_id),

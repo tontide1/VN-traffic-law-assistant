@@ -9,7 +9,7 @@ provider LLM và mạng (Search/Fetcher) được thay bằng fake ở ranh gi�
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from pathlib import Path
 
 import httpx
@@ -88,6 +88,28 @@ def build_blocked_source_recorder(pool: AsyncConnectionPool) -> BlockedSourceRec
     return record
 
 
+async def load_case_evidence_excerpts(
+    pool: AsyncConnectionPool,
+    *,
+    case_id: int,
+    evidence_ids: Sequence[int],
+) -> dict[int, str]:
+    """Đọc lại `excerpt_text` công khai, chỉ trong phạm vi hồ sơ và đúng danh sách id."""
+    ids = sorted({int(item) for item in evidence_ids if isinstance(item, int) and not isinstance(item, bool)})
+    if not ids:
+        return {}
+    async with pool.connection() as conn, conn.cursor() as cur:
+        await cur.execute(
+            """
+            SELECT id, excerpt_text FROM copilot_evidences
+            WHERE case_id = %s AND id = ANY(%s) AND excerpt_text IS NOT NULL
+            """,
+            (int(case_id), ids),
+        )
+        rows = await cur.fetchall()
+    return {int(row[0]): str(row[1]) for row in rows}
+
+
 class WorkflowEngineRunner:
     """`CopilotEngineRunner` thật cho `engine_mode="workflow"`."""
 
@@ -119,6 +141,16 @@ class WorkflowEngineRunner:
             )
         async with self._runtime.open(context) as (llm, guard, privacy, toolbox):
             routing = guard.default_provider_routing()
+
+            async def load_evidence_excerpts(
+                case_id: int, evidence_ids: Sequence[int]
+            ) -> Mapping[int, str]:
+                return await load_case_evidence_excerpts(
+                    self._pool,
+                    case_id=case_id,
+                    evidence_ids=evidence_ids,
+                )
+
             engine = WorkflowEngine(
                 tools=ToolboxWorkflowTools(
                     toolbox,
@@ -137,6 +169,7 @@ class WorkflowEngineRunner:
                 policy=evidence_policy,
                 max_tokens=self._pipeline.copilot.max_tokens_workflow,
                 privacy=privacy,
+                load_evidence_excerpts=load_evidence_excerpts,
             )
             outcome = await engine.run(context)
             return _engine_result(outcome)

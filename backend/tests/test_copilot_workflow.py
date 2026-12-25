@@ -12,8 +12,27 @@ import copy
 import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
+import httpx
+import psycopg
+import respx
+
+from tests.support import FakeClock, run_with_pool
+from traffic_law_chatbot.config import Settings, load_pipeline_config
+from traffic_law_chatbot.copilot.budget import CopilotBudgetGuard
+from traffic_law_chatbot.copilot.engine_policy import COPILOT_MODEL, EnginePolicyConfig
+from traffic_law_chatbot.copilot.fetcher import FetchResult
+from traffic_law_chatbot.copilot.runtime import CopilotRunManager
+from traffic_law_chatbot.copilot.search import (
+    OfficialSearchService,
+    SearchRequest,
+    SearchResponse,
+    SearchResult,
+)
 from traffic_law_chatbot.copilot.workflow_graph import (
     SOURCE_BLOCKED_WAF,
     WORKFLOW_MAX_FETCH_CANDIDATES,
@@ -33,7 +52,11 @@ from traffic_law_chatbot.copilot.workflow_graph import (
     build_structured_queries,
     run_workflow,
 )
-from traffic_law_chatbot.providers.ports import LLMResult, Usage
+from traffic_law_chatbot.copilot.workflow_runner import build_workflow_runner, load_case_evidence_excerpts
+from traffic_law_chatbot.db.copilot_evidence import add_evidence, list_evidences
+from traffic_law_chatbot.db.copilot_runs import create_run
+from traffic_law_chatbot.providers.openrouter import OpenRouterLLMClient
+from traffic_law_chatbot.providers.ports import LLMResult, ToolLLMResult, Usage
 
 DRAFT_SCHEMA: dict[str, object] = {
     "type": "object",
@@ -1319,3 +1342,418 @@ def test_openrouter_adapter_maps_messages_and_structured_output() -> None:
         assert "temperature" in str(exc)
     else:
         raise AssertionError("temperature khác 0 phải bị từ chối")
+
+
+DOC_ID = "168/2024/NĐ-CP"
+ARTICLE_REF = "Điều 6"
+CHECK_DATE = "2026-12-25"
+CONGBAO_URL = "https://congbao.chinhphu.vn/van-ban/168-2024-nd-cp"
+CHAT_COMPLETIONS_URL = "https://openrouter.ai/api/v1/chat/completions"
+CASE_SET_ID = "t06-approved-cases"
+CONFIG_ID = "t06-approved-config"
+REHYDRATE_MARKER = "NỘI_DUNG_NGUỒN_CÔNG_KHAI_CẦN_REHYDRATE"
+REHYDRATE_WRAPPED = f"<untrusted_official_document>{REHYDRATE_MARKER}</untrusted_official_document>"
+TERMINAL_RUN_STATUSES = {
+    "draft_ready",
+    "unverified",
+    "stopped",
+    "paused_restart",
+    "paused_budget",
+    "error",
+}
+
+
+def _insert_workflow_case(database_url: str, schedule_key: str) -> int:
+    with psycopg.connect(database_url) as conn:
+        row = conn.execute(
+            """
+            INSERT INTO copilot_cases (
+                source_kind, schedule_key, target_doc_id, target_scope_level,
+                target_provision_ref, check_as_of_date, status
+            )
+            VALUES ('schedule', %s, %s, 'article', %s, %s, 'open')
+            RETURNING id
+            """,
+            (schedule_key, DOC_ID, ARTICLE_REF, CHECK_DATE),
+        ).fetchone()
+    assert row is not None
+    return int(row[0])
+
+
+def _acceptance_report(tmp_path: Path) -> Path:
+    case_ids = [f"case-{index:02d}" for index in range(1, 31)]
+
+    def engine(passes: int) -> dict[str, Any]:
+        return {
+            "config_id": CONFIG_ID,
+            "cases": [
+                {
+                    "case_id": case_id,
+                    "passed": index < passes,
+                    "critical_errors": [],
+                    "cost_usd": 0.0001,
+                    "duration_ms": 10,
+                }
+                for index, case_id in enumerate(case_ids)
+            ],
+        }
+
+    payload = {
+        "schema_version": 1,
+        "mode": "live",
+        "status": "complete",
+        "model": COPILOT_MODEL,
+        "config_id": CONFIG_ID,
+        "case_set_id": CASE_SET_ID,
+        "engines": {"workflow": engine(30), "agent": engine(28)},
+    }
+    path = tmp_path / "acceptance-report.json"
+    path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    return path
+
+
+def _engine_policy_config(report: Path) -> EnginePolicyConfig:
+    return EnginePolicyConfig(
+        report_path=str(report),
+        approved_case_set_id=CASE_SET_ID,
+        approved_config_id=CONFIG_ID,
+        model=COPILOT_MODEL,
+    )
+
+
+class _SearchProviderStub:
+    name = "tavily"
+    configured = True
+
+    def __init__(self, urls: Sequence[str]) -> None:
+        self.urls = list(urls)
+
+    async def search(self, request: SearchRequest, *, timeout_seconds: float = 20.0) -> SearchResponse:
+        results: list[SearchResult] = []
+        for url in self.urls:
+            domain = urlsplit(url).hostname or ""
+            if domain in request.include_domains:
+                results.append(
+                    SearchResult(url=url, title="Văn bản chính thức", snippet="Trích đoạn", domain=domain)
+                )
+        return SearchResponse(provider=self.name, results=tuple(results[: request.max_results]))
+
+
+class _FetcherStub:
+    def __init__(self) -> None:
+        self.urls: list[str] = []
+
+    async def fetch(self, url: str) -> FetchResult:
+        self.urls.append(url)
+        return FetchResult(
+            status="ok",
+            url=url,
+            final_url=url,
+            source_tier=1,
+            http_status=200,
+            content_type="text/html",
+            accessed_at=datetime(2026, 12, 25, tzinfo=UTC),
+            text="Nội dung công khai của văn bản.",
+            wrapped_text=REHYDRATE_WRAPPED,
+            facts=(
+                {
+                    "target_doc_id": DOC_ID,
+                    "target_scope_level": "article",
+                    "target_provision_ref": ARTICLE_REF,
+                    "locator": ARTICLE_REF,
+                    "effect": "unchanged",
+                    "history_through": CHECK_DATE,
+                    "origin": "official_fetch",
+                },
+            ),
+            evidence_kind="full_text",
+        )
+
+
+class _BlockingToolLLM:
+    def __init__(self, payload: Mapping[str, object], *, block_first: bool = False) -> None:
+        self.payload = dict(payload)
+        self.block_first = block_first
+        self.calls: list[dict[str, Any]] = []
+        self.first_call_started = asyncio.Event()
+        self.release_first = asyncio.Event()
+
+    async def complete_with_tools(self, messages: Sequence[Any], **kwargs: Any) -> ToolLLMResult:
+        self.calls.append({"messages": list(messages), **kwargs})
+        if self.block_first and len(self.calls) == 1:
+            self.first_call_started.set()
+            await self.release_first.wait()
+        return ToolLLMResult(text=json.dumps(self.payload, ensure_ascii=False), cost_usd=0.001)
+
+
+def _unverified_draft() -> dict[str, object]:
+    return {
+        "verdict": "unverified",
+        "check_as_of_date": CHECK_DATE,
+        "claims": [],
+        "missing_items": ["Cần người duyệt xem xét."],
+        "proposed_action": "none",
+        "summary": "Chưa đủ căn cứ khẳng định.",
+    }
+
+
+async def _wait_terminal_run(manager: CopilotRunManager, run_id: int) -> Any:
+    for _ in range(500):
+        record = await manager.get_run(run_id)
+        if record is not None and record.status in TERMINAL_RUN_STATUSES:
+            return record
+        await asyncio.sleep(0.01)
+    raise AssertionError(f"run #{run_id} không kết thúc trong thời hạn")
+
+
+def test_prompt_evidence_truncates_long_excerpt_and_keeps_untrusted_boundary() -> None:
+    wrapped_body = "NỘI_DUNG_PHÁP_LUẬT " * 120
+    wrapped = (
+        '<untrusted_official_document url="https://congbao.chinhphu.vn/x">\n'
+        f"{wrapped_body}\n</untrusted_official_document>"
+    )
+    plain = "B" * 2000
+    assert len(wrapped) > 1500
+    tools = FakeTools(
+        evidences=[
+            {
+                "id": 501,
+                "evidence_kind": "full_text",
+                "source_origin": "fetcher",
+                "url": "https://congbao.chinhphu.vn/x",
+                "excerpt_text": wrapped,
+                "facts_json": [],
+            },
+            {
+                "id": 502,
+                "evidence_kind": "full_text",
+                "source_origin": "fetcher",
+                "url": "https://congbao.chinhphu.vn/y",
+                "excerpt_text": plain,
+                "facts_json": [],
+            },
+        ]
+    )
+    deps, _tools, llm, _budget, _policy, _emitter = _deps(tools=tools)
+
+    outcome = asyncio.run(run_workflow(WorkflowRequest(run_id=1, case_id=7), deps))
+
+    assert outcome.status == "draft_ready"
+    prompt = json.loads(llm.calls[0]["messages"][1]["content"])
+    by_id = {item.get("id"): item for item in prompt["evidences"]}
+    wrapped_evidence = by_id[501]
+    assert wrapped_evidence["truncated"] is True
+    assert len(wrapped_evidence["excerpt_text"]) == 1500
+    assert wrapped_evidence["excerpt_text"].endswith("…</untrusted_official_document>")
+    assert wrapped_evidence["excerpt_text"].startswith('<untrusted_official_document url=')
+    assert "NỘI_DUNG_PHÁP_LUẬT" in wrapped_evidence["excerpt_text"]
+    assert wrapped_body not in wrapped_evidence["excerpt_text"]
+    plain_evidence = by_id[502]
+    assert plain_evidence["truncated"] is True
+    assert len(plain_evidence["excerpt_text"]) == 1500
+    assert plain_evidence["excerpt_text"].endswith("…")
+    assert "</untrusted_official_document>" not in plain_evidence["excerpt_text"]
+
+
+def test_workflow_resume_rehydrates_public_evidence_excerpt_after_restart(
+    test_database_url: str, tmp_path: Path
+) -> None:
+    case_id = _insert_workflow_case(test_database_url, "workflow-rehydrate-main")
+    other_case_id = _insert_workflow_case(test_database_url, "workflow-rehydrate-other")
+    report = _acceptance_report(tmp_path)
+
+    async def scenario(pool: Any) -> None:
+        other_evidence = await add_evidence(
+            pool,
+            case_id=other_case_id,
+            source_origin="fetcher",
+            evidence_kind="full_text",
+            excerpt_text="<untrusted_official_document>OTHER_CASE_SECRET</untrusted_official_document>",
+        )
+        settings = Settings(
+            copilot_monthly_budget_usd=2.0,
+            copilot_evidence_dir=tmp_path / "evidence",
+        )
+        pipeline = load_pipeline_config()
+        clock = FakeClock()
+        first_llm = _BlockingToolLLM(_unverified_draft(), block_first=True)
+        first_runner = build_workflow_runner(
+            pool=pool,
+            settings=settings,
+            pipeline_config=pipeline,
+            clock=clock,
+            llm=first_llm,  # type: ignore[arg-type]
+            search_service=OfficialSearchService(_SearchProviderStub([CONGBAO_URL])),
+            fetcher=_FetcherStub(),  # type: ignore[arg-type]
+            evidence_dir=tmp_path / "evidence",
+        )
+        manager = CopilotRunManager(
+            pool=pool,
+            clock=clock,
+            runners={"workflow": first_runner},
+            engine_policy_config=_engine_policy_config(report),
+        )
+        try:
+            run = await manager.start_run(case_id=case_id, engine_mode="workflow")
+            await asyncio.wait_for(first_llm.first_call_started.wait(), timeout=10.0)
+            paused_record = await manager.get_run(run.id)
+            assert paused_record is not None
+            assert paused_record.state["step_seq"] == 4
+            paused_blob = json.dumps(paused_record.state, ensure_ascii=False)
+            assert "excerpt_text" not in paused_blob
+            assert REHYDRATE_MARKER not in paused_blob
+        finally:
+            await manager.shutdown()
+
+        resumed_llm = _BlockingToolLLM(_unverified_draft())
+        resumed_fetcher = _FetcherStub()
+        resumed_runner = build_workflow_runner(
+            pool=pool,
+            settings=settings,
+            pipeline_config=pipeline,
+            clock=clock,
+            llm=resumed_llm,  # type: ignore[arg-type]
+            search_service=OfficialSearchService(_SearchProviderStub([CONGBAO_URL])),
+            fetcher=resumed_fetcher,  # type: ignore[arg-type]
+            evidence_dir=tmp_path / "evidence",
+        )
+        restarted = CopilotRunManager(
+            pool=pool,
+            clock=clock,
+            runners={"workflow": resumed_runner},
+            engine_policy_config=_engine_policy_config(report),
+        )
+        try:
+            crashed = await restarted.get_run(run.id)
+            assert crashed is not None and crashed.status == "running"
+            await restarted.reconcile_startup()
+            paused = await restarted.get_run(run.id)
+            assert paused is not None and paused.status == "paused_restart"
+            assert "excerpt_text" not in json.dumps(paused.state, ensure_ascii=False)
+            resumed = await restarted.resume_run(run.id)
+            final = await _wait_terminal_run(restarted, resumed.id)
+        finally:
+            await restarted.shutdown()
+
+        assert final.status in {"draft_ready", "unverified"}
+        assert resumed_fetcher.urls == []
+        assert len(resumed_llm.calls) == 1
+        prompt_blob = "\n".join(message.content for message in resumed_llm.calls[0]["messages"])
+        assert REHYDRATE_MARKER in prompt_blob
+        assert REHYDRATE_WRAPPED in prompt_blob
+        assert "OTHER_CASE_SECRET" not in prompt_blob
+        assert "excerpt_text" not in json.dumps(final.state or {}, ensure_ascii=False)
+
+        evidences = await list_evidences(pool, case_id)
+        fetched_ids = [int(record.id) for record in evidences if record.excerpt_text == REHYDRATE_WRAPPED]
+        assert len(fetched_ids) == 1
+        loaded = await load_case_evidence_excerpts(
+            pool, case_id=case_id, evidence_ids=[fetched_ids[0], int(other_evidence.id)]
+        )
+        assert loaded == {fetched_ids[0]: REHYDRATE_WRAPPED}
+
+    run_with_pool(test_database_url, scenario)
+
+
+def test_workflow_payload_bytes_match_openrouter_wire_and_enforce_limit(test_database_url: str) -> None:
+    case_id = _insert_workflow_case(test_database_url, "workflow-payload-case")
+
+    async def scenario(pool: Any) -> None:
+        base_config = load_pipeline_config()
+        copilot_config = base_config.copilot.model_copy(
+            update={
+                "provider_max_price_prompt": 0.1234,
+                "provider_max_price_completion": 0.5678,
+                "allow_fallbacks": False,
+            }
+        )
+        config = base_config.model_copy(update={"copilot": copilot_config})
+        settings = Settings(
+            _env_file=None,
+            openrouter_api_key="test-key",
+            openrouter_base_url="https://openrouter.ai/api",
+            copilot_model=COPILOT_MODEL,
+            copilot_monthly_budget_usd=2.00,
+        )
+        run_id = await create_run(pool, case_id=case_id, engine_mode="workflow")
+        draft_json = json.dumps(_unverified_draft(), ensure_ascii=False)
+
+        async def run_once(pipeline_config: Any, *, expect_http: bool) -> tuple[WorkflowOutcome, int, bytes | None]:
+            guard = CopilotBudgetGuard(
+                pool, pipeline_config=pipeline_config, settings=settings, clock=FakeClock()
+            )
+            routing = guard.default_provider_routing()
+            emitter = RecordingEmitter()
+            captured: list[bytes] = []
+
+            def respond(request: httpx.Request) -> httpx.Response:
+                captured.append(request.content)
+                return httpx.Response(
+                    200,
+                    json={
+                        "choices": [
+                            {
+                                "message": {
+                                    "role": "assistant",
+                                    "content": draft_json,
+                                    "tool_calls": [],
+                                },
+                                "finish_reason": "stop",
+                            }
+                        ],
+                        "usage": {"prompt_tokens": 100, "completion_tokens": 20, "cost": 0.001},
+                    },
+                )
+
+            async with httpx.AsyncClient() as http_client:
+                client = OpenRouterLLMClient(http_client, settings)
+                with respx.mock(assert_all_called=expect_http) as router:
+                    router.post(CHAT_COMPLETIONS_URL).mock(side_effect=respond)
+                    deps = WorkflowDeps(
+                        tools=FakeTools(fetch_results=_complete_fetch_results()),
+                        llm=OpenRouterWorkflowLLM(client, provider=routing, model=guard.configured_model),
+                        budget=BudgetGuardWorkflowBudget(
+                            guard, model=guard.configured_model, provider=routing
+                        ),
+                        policy=FakePolicy(),
+                        emitter=emitter,
+                        draft_output_schema=DRAFT_SCHEMA,
+                    )
+                    outcome = await run_workflow(WorkflowRequest(run_id=run_id, case_id=case_id), deps)
+            measured = int(emitter.steps[-1]["summary"]["payload_utf8_bytes"])
+            return outcome, measured, (captured[0] if captured else None)
+
+        outcome, measured, wire = await run_once(config, expect_http=True)
+        assert outcome.status == "unverified"
+        assert wire is not None
+        assert measured == len(wire)
+        wire_body = json.loads(wire)
+        assert wire_body["model"] == COPILOT_MODEL
+        assert wire_body["provider"] == {
+            "sort": "price",
+            "max_price": {"prompt": 0.1234, "completion": 0.5678},
+            "allow_fallbacks": False,
+        }
+        assert wire_body["response_format"]["json_schema"]["schema"] == DRAFT_SCHEMA
+        assert "tools" not in wire_body
+        assert measured >= 1024
+
+        def with_payload_limit(limit: int) -> Any:
+            copilot = config.copilot.model_copy(update={"max_payload_utf8_bytes": limit})
+            return config.model_copy(update={"copilot": copilot})
+
+        allowed_outcome, allowed_measured, allowed_wire = await run_once(
+            with_payload_limit(measured), expect_http=True
+        )
+        assert allowed_outcome.status == "unverified"
+        assert allowed_measured == measured
+        assert allowed_wire is not None and len(allowed_wire) == measured
+
+        blocked_outcome, blocked_measured, blocked_wire = await run_once(
+            with_payload_limit(measured - 1), expect_http=False
+        )
+        assert blocked_outcome.status == "paused_budget"
+        assert blocked_measured == measured
+        assert blocked_wire is None
+
+    run_with_pool(test_database_url, scenario)

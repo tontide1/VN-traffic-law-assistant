@@ -181,6 +181,41 @@ def _parse_json_object(text: str) -> dict[str, Any] | None:
     return parsed if isinstance(parsed, dict) else None
 
 
+def build_chat_tools_payload(
+    messages: Sequence[Message],
+    *,
+    model: str,
+    max_tokens: int = 2000,
+    temperature: int | float = 0,
+    reasoning_effort: ReasoningEffort = "low",
+    provider: ProviderRouting | None = None,
+    tools: Sequence[dict[str, Any]] | None = None,
+    tool_choice: str | dict[str, Any] | None = "auto",
+    response_schema: dict[str, object] | None = None,
+) -> dict[str, Any]:
+    """Dựng đúng body JSON mà `complete_with_tools()` gửi OpenRouter để đo byte khớp wire."""
+    if max_tokens <= 0:
+        raise ProviderError("max_tokens_khong_hop_le")
+    payload: dict[str, Any] = {
+        "model": model,
+        "messages": [_tool_message(message) for message in messages],
+        "temperature": temperature,
+        "max_tokens": max_tokens,
+        "reasoning": {"enabled": False} if reasoning_effort == "none" else {"effort": reasoning_effort},
+        "provider": _provider_payload(provider),
+    }
+    if tools is not None:
+        payload["tools"] = _strip_strict(list(tools))
+        if tool_choice is not None:
+            payload["tool_choice"] = tool_choice
+    if response_schema is not None:
+        payload["response_format"] = {
+            "type": "json_schema",
+            "json_schema": {"name": "response", "schema": response_schema},
+        }
+    return payload
+
+
 class OpenRouterLLMClient:
     """Chat Completions với `temperature=0` và ánh xạ `reasoning` tường minh."""
 
@@ -267,26 +302,16 @@ class OpenRouterLLMClient:
         timeout_seconds: float | None = None,
     ) -> ToolLLMResult:
         """Chat Completions cho Copilot: native tool calling + `provider.max_price`."""
-        if max_tokens <= 0:
-            raise ProviderError("max_tokens_khong_hop_le")
-        routing = _provider_payload(provider)
-        payload: dict[str, Any] = {
-            "model": model or self._settings.copilot_model,
-            "messages": [_tool_message(message) for message in messages],
-            "temperature": 0,
-            "max_tokens": max_tokens,
-            "reasoning": {"enabled": False} if reasoning_effort == "none" else {"effort": reasoning_effort},
-            "provider": routing,
-        }
-        if tools is not None:
-            payload["tools"] = _strip_strict(list(tools))
-            if tool_choice is not None:
-                payload["tool_choice"] = tool_choice
-        if response_schema is not None:
-            payload["response_format"] = {
-                "type": "json_schema",
-                "json_schema": {"name": "response", "schema": response_schema},
-            }
+        payload = build_chat_tools_payload(
+            messages,
+            model=model or self._settings.copilot_model,
+            max_tokens=max_tokens,
+            reasoning_effort=reasoning_effort,
+            provider=provider,
+            tools=tools,
+            tool_choice=tool_choice,
+            response_schema=response_schema,
+        )
 
         started = time.monotonic()
         data, choice, message = await self._post_chat(payload, timeout_seconds)
