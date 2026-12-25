@@ -11,7 +11,7 @@ from __future__ import annotations
 import inspect
 import json
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict, is_dataclass
+from dataclasses import asdict, fields, is_dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Literal, Protocol, runtime_checkable
@@ -476,10 +476,8 @@ class _DbCorpusLookupReader:
         flags = {
             "loaded": bool(document.get("loaded")),
             "indexed": bool(document.get("indexed")),
-            "visual_only": bool(document.get("loaded") and not document.get("indexed")),
+            "visual_only": any(chunk.get("kind") == "qcvn_visual" for chunk in chunks),
         }
-        if chunks and all(chunk.get("kind") == "qcvn_visual" for chunk in chunks):
-            flags["visual_only"] = True
         return {
             "document": document,
             "provision": provision,
@@ -594,6 +592,8 @@ class _DbEvidenceWriter:
             if isinstance(evidence.get("content_type"), str)
             else None,
             evidence_dir=self._directory,
+            content=evidence.get("content") if isinstance(evidence.get("content"), bytes) else None,
+            extension=Path(str(evidence["storage_relpath"])).suffix.lstrip(".") or None,
             sha256=evidence.get("sha256") if isinstance(evidence.get("sha256"), str) else None,
             byte_length=_optional_int(evidence.get("byte_length")),
             storage_relpath=evidence.get("storage_relpath")
@@ -1002,6 +1002,7 @@ class CopilotToolbox:
             "content_type": fetch_result.content_type,
             "sha256": fetch_result.sha256,
             "byte_length": fetch_result.byte_length,
+            "content": fetch_result.content,
             "storage_relpath": fetch_result.storage_relpath,
             "excerpt_text": excerpt_text,
         }
@@ -1046,8 +1047,10 @@ class CopilotToolbox:
                     error_code="fetch_failed",
                     detail="Phản hồi tải tài liệu không hợp lệ.",
                 )
-        payload = _jsonable(fetch_result)
-        payload.pop("ok", None)
+        payload = {
+            field.name: _jsonable(getattr(fetch_result, field.name))
+            for field in fields(fetch_result) if field.name not in {"text", "content", "wrapped_text"}
+        }
         retryable_block = fetch_result.status != "ok" and fetch_result.error_code in {
             "source_blocked_waf",
             "pdf_no_text_layer",
@@ -1057,7 +1060,12 @@ class CopilotToolbox:
         excerpt: str | None = None
         if fetch_result.status == "ok" or retryable_block:
             if fetch_result.status == "ok":
-                excerpt = fetch_result.wrapped_text[:EVIDENCE_EXCERPT_MAX_CHARS]
+                excerpt = fetch_result.wrapped_text
+                if len(excerpt) > EVIDENCE_EXCERPT_MAX_CHARS:
+                    closing = "…</untrusted_official_document>"
+                    excerpt = excerpt[:EVIDENCE_EXCERPT_MAX_CHARS - len(closing)] + closing
+                    payload["truncated"] = True
+                payload["wrapped_text"] = excerpt
             else:
                 code = fetch_result.error_code or "source_blocked"
                 excerpt = f"{code}: {fetch_result.detail}" if fetch_result.detail else code
@@ -1076,7 +1084,7 @@ class CopilotToolbox:
             payload["evidence_error"] = evidence_error
         payload["evidence_id"] = evidence_id
         payload["source_origin"] = "fetcher"
-        if excerpt is not None:
+        if excerpt is not None and not fetch_result.ok:
             payload["excerpt_text"] = excerpt
         if fetch_result.status == "blocked" and fetch_result.error_code:
             payload["blocked_reason"] = fetch_result.error_code

@@ -11,6 +11,7 @@ import pytest
 import respx
 from pydantic import ValidationError
 
+from tests.support import run_with_pool
 from traffic_law_chatbot.copilot.fetcher import (
     MAX_HTML_BYTES,
     ControlledFetcher,
@@ -27,6 +28,7 @@ from traffic_law_chatbot.copilot.search import (
     TavilySearchAdapter,
     build_public_query,
 )
+from traffic_law_chatbot.copilot.tools import CopilotToolbox, DbDraftPolicy
 
 TAVILY_URL = "https://api.tavily.com/search"
 EXA_URL = "https://api.exa.ai/search"
@@ -163,7 +165,32 @@ def test_fetcher_blocks_tier3_vbpl_with_zero_requests(tmp_path) -> None:
     assert not list(tmp_path.iterdir())
 
 
-def test_fetcher_saves_snapshot_wraps_untrusted_text_and_extracts_locatable_facts(tmp_path) -> None:
+def _persist(pool_url, fetcher, result):
+    async def scenario(pool):
+        async with pool.connection() as conn:
+            case_id, = await (await conn.execute(
+                "INSERT INTO copilot_cases (source_kind, schedule_key) VALUES ('schedule', 'fetch') RETURNING id"
+            )).fetchone()
+
+        class Replay:
+            evidence_dir = fetcher.evidence_dir
+
+            async def fetch(self, url):
+                assert url == result.url
+                return result
+
+        tools = CopilotToolbox(case_id=case_id, pool=pool, search_service=object(),
+                               fetcher=Replay(), policy=DbDraftPolicy(pool))
+        outcome = await tools.call("fetch_official_doc", {"url": result.url})
+        assert outcome.result["evidence_id"] is not None
+        assert "content" not in outcome.result and "text" not in outcome.result
+        context = await tools.call("inspect_case_context", {})
+        assert context.ok
+
+    run_with_pool(pool_url, scenario)
+
+
+def test_fetcher_saves_snapshot_wraps_untrusted_text_and_extracts_locatable_facts(tmp_path, test_database_url) -> None:
     body = (
         "<html><body><h1>Nghị định 168/2024/NĐ-CP</h1>"
         "<p>Nghị định 100/2019/NĐ-CP bị bãi bỏ từ ngày 01/01/2025.</p>"
@@ -195,6 +222,8 @@ def test_fetcher_saves_snapshot_wraps_untrusted_text_and_extracts_locatable_fact
     assert result.evidence_kind == "official_gazette"
     digest = hashlib.sha256(body).hexdigest()
     assert result.sha256 == digest
+    assert not list(tmp_path.iterdir())
+    _persist(test_database_url, fetcher, result)
     snapshot = tmp_path / f"{digest}.html"
     assert snapshot.read_bytes() == body
     assert result.wrapped_text.startswith('<untrusted_official_document url="https://congbao.chinhphu.vn/van-ban/168"')
@@ -273,7 +302,25 @@ class _CountingStream(httpx.AsyncByteStream):
             yield self._chunk
 
 
-def test_fetcher_streams_and_caps_html_at_2mb(tmp_path) -> None:
+@pytest.mark.parametrize(("effect", "kind"), [("bị bãi bỏ", "repealing_act"), ("được sửa đổi", "amending_act")])
+def test_classifies_locatable_changes(tmp_path, effect, kind) -> None:
+    async def scenario():
+        async def resolver(host):
+            return (PUBLIC_IP,)
+
+        body = f"Nghị định 100/2019/NĐ-CP {effect} từ ngày 01/01/2025."
+        transport = httpx.MockTransport(lambda request: httpx.Response(200, text=body,
+                                        headers={"content-type": "text/html; charset=utf-8"}))
+        async with httpx.AsyncClient(transport=transport) as client:
+            result = await ControlledFetcher(client, evidence_dir=tmp_path, resolver=resolver).fetch(
+                "https://vanban.chinhphu.vn/change"
+            )
+            assert result.evidence_kind == kind and result.facts
+
+    asyncio.run(scenario())
+
+
+def test_fetcher_streams_and_caps_html_at_2mb(tmp_path, test_database_url) -> None:
     chunk = b"a" * 65536
 
     async def resolver(host: str) -> Sequence[str]:
@@ -303,12 +350,13 @@ def test_fetcher_streams_and_caps_html_at_2mb(tmp_path) -> None:
     assert result.truncated is True
     assert result.byte_length == MAX_HTML_BYTES
     assert stream.yielded <= (MAX_HTML_BYTES // len(chunk)) + 2
+    _persist(test_database_url, fetcher, result)
     assert len(list(tmp_path.iterdir())) == 1
     saved = next(tmp_path.iterdir())
     assert saved.stat().st_size == MAX_HTML_BYTES
 
 
-def test_fetcher_pdf_without_text_layer_saves_snapshot_and_blocks(tmp_path) -> None:
+def test_fetcher_pdf_without_text_layer_saves_snapshot_and_blocks(tmp_path, test_database_url) -> None:
     raw_pdf = b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF"
 
     async def resolver(host: str) -> Sequence[str]:
@@ -339,6 +387,7 @@ def test_fetcher_pdf_without_text_layer_saves_snapshot_and_blocks(tmp_path) -> N
     digest = hashlib.sha256(raw_pdf).hexdigest()
     assert result.sha256 == digest
     assert result.storage_relpath == f"{digest}.pdf"
+    _persist(test_database_url, fetcher, result)
     assert (tmp_path / result.storage_relpath).read_bytes() == raw_pdf
 
 

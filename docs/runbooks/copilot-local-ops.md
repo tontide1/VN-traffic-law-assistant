@@ -32,6 +32,8 @@ Biến môi trường dùng chung (có thể đặt trong `.env` ở gốc repo;
 
 Script backup không in giá trị `.env`, không bật `set -x`, không truyền DSN/mật khẩu qua argv; thư mục tạm và DB tạm được dọn bằng trap khi thành công hoặc lỗi.
 
+Giới hạn mạng: ControlledFetcher kiểm tra IP công cộng cho từng host và redirect, nhưng HTTP client phân giải lại khi kết nối. Chỉ chạy với DNS tin cậy và chính sách egress chặn mạng nội bộ/metadata ở tầng mạng; kiểm tra ứng dụng không thay thế cách ly mạng và chưa ghim IP.
+
 ## 3. Quản lý khóa khôi phục ngoài Git
 
 Tạo khóa một lần trên PC (ví dụ):

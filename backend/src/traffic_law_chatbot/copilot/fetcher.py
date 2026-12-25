@@ -17,14 +17,12 @@ import asyncio
 import hashlib
 import html
 import ipaddress
-import os
 import re
 import socket
-import tempfile
 import time
 import zlib
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from html.parser import HTMLParser
 from pathlib import Path
@@ -122,6 +120,7 @@ class FetchResult:
     byte_length: int | None = None
     storage_relpath: str | None = None
     evidence_kind: str = "full_text"
+    content: bytes | None = field(default=None, repr=False)
     text: str = ""
     wrapped_text: str = ""
     truncated: bool = False
@@ -512,38 +511,6 @@ def extract_locatable_facts(text: str) -> tuple[dict[str, object], ...]:
     return tuple(facts)
 
 
-class _SnapshotStore:
-    def __init__(self, directory: Path) -> None:
-        self._directory = directory
-
-    @property
-    def directory(self) -> Path:
-        return self._directory
-
-    async def save(self, raw: bytes, extension: str) -> tuple[str, str]:
-        digest = hashlib.sha256(raw).hexdigest()
-        name = f"{digest}.{extension}"
-        await asyncio.to_thread(self._write_if_absent, self._directory / name, raw)
-        return digest, name
-
-    @staticmethod
-    def _write_if_absent(path: Path, raw: bytes) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        if path.exists() and path.is_file():
-            return
-        fd, temp_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
-        temp_path = Path(temp_name)
-        try:
-            with os.fdopen(fd, "wb") as handle:
-                handle.write(raw)
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.replace(temp_path, path)
-        except BaseException:
-            temp_path.unlink(missing_ok=True)
-            raise
-
-
 def _base_media_type(content_type: str | None, url: str) -> str:
     if content_type:
         base = content_type.split(";", 1)[0].strip().lower()
@@ -634,14 +601,14 @@ class ControlledFetcher:
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
         self._http = http_client
-        self._store = _SnapshotStore(Path(evidence_dir))
+        self._directory = Path(evidence_dir)
         self._clock = clock or SystemClock()
         self._resolver = resolver or _default_resolver
         self._rate_limiter = _HostRateLimiter(monotonic=monotonic, sleep=sleep)
 
     @property
     def evidence_dir(self) -> Path:
-        return self._store.directory
+        return self._directory
 
     def _now(self) -> datetime:
         now = self._clock.now()
@@ -675,6 +642,7 @@ class ControlledFetcher:
         sha256: str | None = None,
         byte_length: int | None = None,
         storage_relpath: str | None = None,
+        content: bytes | None = None,
         evidence_kind: str = "full_text",
         text: str = "",
         wrapped_text: str = "",
@@ -694,6 +662,7 @@ class ControlledFetcher:
             sha256=sha256,
             byte_length=byte_length,
             storage_relpath=storage_relpath,
+            content=content,
             evidence_kind=evidence_kind,
             text=text,
             wrapped_text=wrapped_text,
@@ -904,8 +873,8 @@ class ControlledFetcher:
                 )
 
             extension = _extension_for_media(media)
-            digest, relpath = await self._store.save(raw, extension)
-            evidence_kind = _classify_evidence_kind(current.host, text)
+            digest = hashlib.sha256(raw).hexdigest()
+            relpath = f"{digest}.{extension}"
             if media == _PDF_MEDIA and not text.strip():
                 return self._result(
                     "blocked",
@@ -916,7 +885,7 @@ class ControlledFetcher:
                     content_type=media,
                     sha256=digest,
                     byte_length=len(raw),
-                    storage_relpath=relpath,
+                    storage_relpath=relpath, content=raw,
                     evidence_kind="blocked_or_unreadable",
                     truncated=truncated,
                     error_code="pdf_no_text_layer",
@@ -937,8 +906,8 @@ class ControlledFetcher:
                 accessed_at=self._now(),
                 sha256=digest,
                 byte_length=len(raw),
-                storage_relpath=relpath,
-                evidence_kind=evidence_kind,
+                storage_relpath=relpath, content=raw,
+                evidence_kind=_classify_evidence_kind(current.host, text, facts),
                 text=text,
                 wrapped_text=wrapped,
                 truncated=truncated,
@@ -967,10 +936,15 @@ class ControlledFetcher:
         )
 
 
-def _classify_evidence_kind(host: str, text: str) -> str:
+def _classify_evidence_kind(host: str, text: str, facts: Sequence[dict[str, object]]) -> str:
     if host in {"congbao.chinhphu.vn"}:
         return "official_gazette"
     probe = text[:2000].lower()
     if "văn bản hợp nhất" in probe or "vbhn" in probe:
         return "consolidated_act"
+    effects = {fact["effect"] for fact in facts}
+    if effects == {"amended"}:
+        return "amending_act"
+    if effects == {"repealed"}:
+        return "repealing_act"
     return "full_text"

@@ -1509,6 +1509,8 @@ def _unwrap_tool_outcome(outcome: object) -> tuple[dict[str, Any], str | None, b
 
 def _project_fetch_payload(payload: Mapping[str, Any]) -> dict[str, Any]:
     projected = {key: payload[key] for key in _FETCH_PAYLOAD_KEYS if key in payload}
+    if payload.get("status") == "ok" and payload.get("wrapped_text"):
+        projected["excerpt_text"] = payload["wrapped_text"]
     nested = payload.get("evidence")
     if isinstance(nested, Mapping):
         projected["evidence"] = dict(nested)

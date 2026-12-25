@@ -24,7 +24,6 @@ from traffic_law_chatbot.copilot.tools import (
     FetchOfficialDocArgs,
     SearchOfficialArgs,
     SubmitDraftArgs,
-    _sanitize_draft_for_policy,
     openai_tool_definitions,
 )
 
@@ -297,6 +296,7 @@ def test_fetch_official_doc_stores_deterministic_evidence_and_returns_wrapped_te
     assert outcome.result["evidence_id"] == 1
     assert outcome.result["sha256"] == "a" * 64
     assert outcome.result["storage_relpath"] == f"{'a' * 64}.html"
+    assert "text" not in outcome.result and "content" not in outcome.result
     assert outcome.result["wrapped_text"].startswith("<untrusted_official_document")
     assert outcome.result["remaining"]["fetch_calls"] == 4
     created = evidence.created[0]["evidence"]
@@ -511,38 +511,29 @@ def test_default_corpus_reader_reads_real_corpus_tables(seeded_database: str) ->
     assert outcome.result["relations"] == []
 
 
-def test_db_draft_policy_strips_model_facts_and_fails_closed_without_trusted_source() -> None:
-    sanitized = _sanitize_draft_for_policy(
-        {
-            "verdict": "verified_changed",
-            "check_as_of_date": "2025-01-01",
-            "claims": [
-                {
-                    "statement": "Nhận định",
-                    "evidence_ids": [1],
-                    "locator": "chars:0-20",
-                    "facts": [{"effect": "repealed"}],
-                    "verified": True,
-                }
-            ],
-            "missing_items": [],
-            "facts": [{"target_doc_id": "100/2019/NĐ-CP", "effect": "repealed"}],
-            "conflict_resolutions": [],
+def test_db_draft_policy_strips_model_facts_and_fails_closed_without_trusted_source(test_database_url: str) -> None:
+    async def scenario(pool):
+        async with pool.connection() as conn:
+            case_id, = await (await conn.execute(
+                "INSERT INTO copilot_cases (source_kind, schedule_key, target_doc_id, check_as_of_date) "
+                "VALUES ('schedule', 'policy', '100/2019/NĐ-CP', '2025-01-01') RETURNING id"
+            )).fetchone()
+        result = await DbDraftPolicy(pool).evaluate_draft(case_id=case_id, draft={
+            "verdict": "verified_changed", "check_as_of_date": "2025-01-01",
+            "claims": [{"statement": "Nhận định", "evidence_ids": [1], "locator": "chars:0-20",
+                        "facts": [{"effect": "repealed"}], "verified": True}],
+            "missing_items": [], "facts": [{"target_doc_id": "100/2019/NĐ-CP", "effect": "repealed"}],
             "policy_violations": ["forged"],
+        })
+        assert result.verdict == "unverified"
+        assert "missing_change_evidence" in result.policy_violations
+        assert "forged" not in result.policy_violations
+        assert result.draft.claims[0].model_dump() == {
+            "statement": "Nhận định", "evidence_ids": [1], "locator": "chars:0-20",
         }
-    )
-    assert sanitized == {
-        "verdict": "verified_changed",
-        "check_as_of_date": "2025-01-01",
-        "claims": [
-            {
-                "statement": "Nhận định",
-                "evidence_ids": [1],
-                "locator": "chars:0-20",
-            }
-        ],
-        "missing_items": [],
-    }
+        assert "facts" not in result.draft.model_dump()
+
+    run_with_pool(test_database_url, scenario)
     with pytest.raises(ValueError):
         DbDraftPolicy(None)
     toolbox = _toolbox(policy=DbDraftPolicy(object()))
