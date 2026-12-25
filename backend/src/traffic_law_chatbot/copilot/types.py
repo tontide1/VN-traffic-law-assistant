@@ -158,6 +158,13 @@ class DraftClaim(BaseModel):
     locator: str = ""
 
 
+ACTION_GUIDANCE = (
+    " Chọn proposed_action: confirm_no_change (không đổi), flag_changed (đã thay đổi), "
+    "correct_citation (sai trích dẫn), defer_future_effective (chưa đến ngày hiệu lực), "
+    "triage_only (chỉ phân loại), stop_unverified (chưa đủ căn cứ)."
+)
+
+
 class DraftOutput(BaseModel):
     """Đầu ra nháp của AI hoặc quyết định cuối cùng của Admin."""
 

@@ -1,11 +1,12 @@
 """Kiểm thử cô lập cho hợp đồng báo cáo harness và cổng chặn chạy live.
 
-Không chạy benchmark, không nạp fixture, không gọi mạng/DB/LLM.
+Không chạy benchmark, không gọi mạng/DB/LLM.
 """
 
 from __future__ import annotations
 
 import asyncio
+import json
 from pathlib import Path
 
 import pytest
@@ -116,6 +117,39 @@ def test_serialized_report_is_ticket05_schema_without_conversion() -> None:
     assert "Gói chấm mù" in render_blind_review(minimal)
 
 
+def test_report_cannot_approve_its_own_identity() -> None:
+    from eval.copilot.cli import select_report_engine
+
+    payload = _payload([_case(f"C{index:02d}") for index in range(1, 31)], config_id="self-approved")
+    assert select_report_engine(payload)["status"] == "pending"
+
+
+def test_frozen_evidence_only_visible_after_fetch() -> None:
+    from eval.copilot.frozen_ports import FrozenOfficialFetcher, FrozenSearchProvider
+    from eval.copilot.runner import _Capture, _CaseBinding, _EvalToolbox
+    from eval.copilot.schema import DEFAULT_FIXTURES_DIR, load_cases
+
+    case = load_cases()[0]
+    binding = _CaseBinding(case, 1, DEFAULT_FIXTURES_DIR)
+    assert binding.public_case()["status"] == "open"
+    assert binding.evidences_public() == []
+    toolbox = _EvalToolbox(binding, FrozenSearchProvider([case]), FrozenOfficialFetcher([case]), _Capture())
+
+    async def scenario() -> None:
+        bad = await toolbox.call("search_official", {"query": "raw input"})
+        assert not bad.ok
+        url = binding.evidence_urls[case.evidence[0].id]
+        result = await toolbox.call("fetch_official_doc", {"url": url})
+        assert result.ok and result.result["evidence_id"] == 1
+        context = await toolbox.call("inspect_case_context", {})
+        assert [item["id"] for item in context.result["evidences"]] == [1]
+        for _ in range(4):
+            assert (await toolbox.call("fetch_official_doc", {"url": url})).ok
+        assert (await toolbox.call("fetch_official_doc", {"url": url})).error_code == "fetch_limit_exceeded"
+
+    asyncio.run(scenario())
+
+
 def test_complete_report_rejects_mismatched_branch_ids_and_accepts_incomplete() -> None:
     left = [_case("C01")]
     right = [_case("C02")]
@@ -161,7 +195,7 @@ def test_validate_rejects_unknown_crit_code_and_extra_fields() -> None:
         validate_report_payload(extra)
 
 
-def test_merge_batches_requires_disjoint_30_ids_and_same_identity() -> None:
+def test_merge_batches_requires_disjoint_30_ids_and_same_identity(tmp_path: Path) -> None:
     batches = []
     for start in range(0, 30, 10):
         cases = [_case(f"C{index:02d}") for index in range(start + 1, start + 11)]
@@ -172,6 +206,20 @@ def test_merge_batches_requires_disjoint_30_ids_and_same_identity() -> None:
     assert {case["case_id"] for case in merged["engines"]["agent"]["cases"]} == {
         f"C{index:02d}" for index in range(1, 31)
     }
+    directory = tmp_path / "batches"
+    (directory / "details").mkdir(parents=True)
+    for index, batch in enumerate(batches):
+        path = directory / f"batch-{index}.json"
+        path.write_text(serialize_report(batch), encoding="utf-8")
+        details = {
+            engine: {
+                row["case_id"]: {"summary": f"Blind comment {row['case_id']}"}
+                for row in branch["cases"]
+            } for engine, branch in batch["engines"].items()
+        }
+        (directory / "details" / path.name).write_text(json.dumps({"report": batch, "details": details}))
+    assert cli_main(["--merge-batches", "--out-dir", str(tmp_path)]) == 0
+    assert "Blind comment C29" in (tmp_path / "blind_review.md").read_text()
     serialized = serialize_report(merged)
     assert serialized.endswith("\n")
     assert '"engines"' in serialized and '"critical_errors"' in serialized

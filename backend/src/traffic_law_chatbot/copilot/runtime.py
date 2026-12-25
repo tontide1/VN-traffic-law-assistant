@@ -752,27 +752,8 @@ class CopilotRunManager:
                 continue
             steps = await copilot_runs.list_steps(self._pool, run_id)
             last_step_seq = max((step.step_seq for step in steps), default=0)
-            await self._append_event(
-                run_id,
-                "paused",
-                {
-                    "status": "paused_restart",
-                    "reason": "paused_restart",
-                    "last_call_uncertain": bool(run.last_call_uncertain),
-                    "last_step_seq": last_step_seq,
-                },
-            )
-            await self._append_event(
-                run_id,
-                "done",
-                {
-                    "status": "paused_restart",
-                    "step_count": int(run.step_count or 0),
-                    "tool_call_count": int(run.tool_call_count or 0),
-                    "cost_usd": float(_money(run.cost_usd or 0)),
-                    "cost_unknown": bool(run.cost_unknown),
-                },
-            )
+            await self._append_event(run_id, "paused", copilot_runs.restart_payload(run, last_step_seq))
+            await self._append_event(run_id, "done", copilot_runs.done_payload(run))
         return len(summary.paused_run_ids)
 
     # ------------------------------------------------------------------ SSE subscriptions / replay

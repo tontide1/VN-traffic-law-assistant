@@ -15,13 +15,10 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from eval.copilot.schema import DEFAULT_FIXTURES_DIR, EvalCase
+from traffic_law_chatbot.copilot.fetcher import OFFICIAL_FETCH_DOMAINS, TIER3_DOMAINS
 
-OFFICIAL_DOMAINS: frozenset[str] = frozenset(
-    {"congbao.chinhphu.vn", "vanban.chinhphu.vn", "vanban.bocongan.gov.vn", "vbpl.vn"}
-)
-NETWORK_ALLOWED_DOMAINS: frozenset[str] = frozenset(
-    {"congbao.chinhphu.vn", "vanban.chinhphu.vn", "vanban.bocongan.gov.vn"}
-)
+OFFICIAL_DOMAINS = OFFICIAL_FETCH_DOMAINS
+NETWORK_ALLOWED_DOMAINS = OFFICIAL_DOMAINS - TIER3_DOMAINS
 
 
 class FrozenFixtureError(RuntimeError):

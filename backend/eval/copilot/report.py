@@ -29,10 +29,6 @@ _MODE_VALUES = frozenset({"mock", "live"})
 _COMPLETION_VALUES = frozenset({"complete", "incomplete_budget"})
 _TOTAL_CASES = 30
 
-_ENGINE_ALIASES: dict[str, str] = {
-    "workflow": "workflow",
-    "agent": "agent",
-}
 _GROUP_ALIASES: dict[str, str] = {
     "periodic_review": "periodic_review",
     "feedback": "feedback",
@@ -105,9 +101,9 @@ def _normalize_engine(value: object) -> str:
     if not isinstance(value, str):
         raise ReportValidationError("`engine` phải là chuỗi")
     key = value.strip().casefold()
-    if key not in _ENGINE_ALIASES:
+    if key not in ENGINES:
         raise ReportValidationError(f"`engine` không hợp lệ: {value!r}")
-    return _ENGINE_ALIASES[key]
+    return key
 
 
 def _non_negative_number(value: object, field: str, *, case_id: str = "") -> float:
@@ -205,7 +201,8 @@ def build_report_payload(
 
     `cases_total` chỉ giữ tương thích chữ ký gọi nội bộ; schema Ticket 05 không có trường này.
     """
-    del cases_total
+    if cases_total not in (None, _TOTAL_CASES):
+        raise ReportValidationError("Mẫu số đối chứng phải là 30")
     if not isinstance(branches, Mapping) or set(branches) != set(ENGINES):
         raise ReportValidationError(
             f"phải có đủ hai nhánh {ENGINES}, nhận: {sorted(branches) if isinstance(branches, Mapping) else branches!r}"
@@ -738,18 +735,9 @@ def _detail_for(
 ) -> Mapping[str, Any] | None:
     if not isinstance(details, Mapping):
         return None
-    engine_first = any(key in details and isinstance(details[key], Mapping) for key in ENGINES)
-    if engine_first:
-        engine_map = details.get(engine)
-        if isinstance(engine_map, Mapping):
-            candidate = engine_map.get(case_id)
-            return candidate if isinstance(candidate, Mapping) else None
-        return None
-    case_map = details.get(case_id)
-    if isinstance(case_map, Mapping):
-        candidate = case_map.get(engine)
-        return candidate if isinstance(candidate, Mapping) else None
-    return None
+    group = details.get(engine)
+    candidate = group.get(case_id) if isinstance(group, Mapping) else None
+    return candidate if isinstance(candidate, Mapping) else None
 
 
 def render_blind_review(

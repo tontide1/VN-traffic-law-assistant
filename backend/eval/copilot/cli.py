@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -49,23 +50,17 @@ def select_report_engine(payload: Mapping[str, Any]) -> dict[str, Any]:
         validate_report_payload(payload)
     except ReportValidationError as exc:
         return _pending_selection(f"Báo cáo không hợp lệ: {exc}")
-    try:
-        from traffic_law_chatbot.copilot.engine_policy import (
-            EnginePolicyConfig,
-            evaluate_engine_report,
-        )
-    except Exception as exc:  # pragma: no cover - integration fallback
-        return _pending_selection(f"Chưa nạp được engine_policy: {type(exc).__name__}")
-    try:
-        config = EnginePolicyConfig(
-            report_path="",
-            approved_case_set_id=str(payload["case_set_id"]),
-            approved_config_id=str(payload["config_id"]),
-            model=str(payload["model"]),
-        )
-        selected = evaluate_engine_report(payload, config=config)
-    except Exception as exc:
-        return _pending_selection(f"engine_policy từ chối báo cáo: {type(exc).__name__}")
+    from traffic_law_chatbot.config import Settings, load_pipeline_config
+    from traffic_law_chatbot.copilot.engine_policy import EnginePolicyConfig, evaluate_engine_report
+
+    copilot = load_pipeline_config().copilot
+    config = EnginePolicyConfig(
+        report_path=copilot.acceptance_report_path,
+        approved_case_set_id=copilot.approved_case_set_id,
+        approved_config_id=copilot.approved_config_id,
+        model=Settings().copilot_model,
+    )
+    selected = evaluate_engine_report(payload, config=config)
     return _policy_result_dict(selected)
 
 
@@ -111,9 +106,25 @@ def _merge_cli(out_dir: Path, *, seed: int | str | None) -> int:
         print(f"Lỗi: không tìm thấy tệp batch nào trong {out_dir}", file=sys.stderr)
         return 2
     payloads: list[Mapping[str, Any]] = []
+    details: dict[str, dict[str, object]] = {"workflow": {}, "agent": {}}
     for path in files:
         try:
-            payloads.append(load_report_file(path))
+            batch = load_report_file(path)
+            payloads.append(batch)
+            sidecar = path.parent / "details" / path.name
+            if sidecar.exists():
+                package = json.loads(sidecar.read_text(encoding="utf-8"))
+                if not isinstance(package, dict) or package.get("report") != batch:
+                    raise ReportValidationError("Chi tiết không khớp báo cáo batch")
+                if not isinstance(package.get("details"), dict):
+                    raise ReportValidationError("Thiếu chi tiết batch")
+                for engine in details:
+                    rows = package["details"].get(engine)
+                    if not isinstance(rows, dict) or set(rows) != {
+                        case["case_id"] for case in batch["engines"][engine]["cases"]
+                    }:
+                        raise ReportValidationError("Sai danh sách ca trong chi tiết batch")
+                    details[engine].update(rows)
         except (ReportValidationError, OSError, ValueError) as exc:
             print(f"Lỗi: batch không hợp lệ {path}: {exc}", file=sys.stderr)
             return 2
@@ -133,7 +144,7 @@ def _merge_cli(out_dir: Path, *, seed: int | str | None) -> int:
         encoding="utf-8",
     )
     blind_md.write_text(
-        render_blind_review(merged, seed=seed if seed is not None else 0),
+        render_blind_review(merged, details=details, seed=seed if seed is not None else 0),
         encoding="utf-8",
     )
     print(f"Đã gộp {len(payloads)} batch: {report_json}")

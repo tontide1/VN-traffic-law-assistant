@@ -334,6 +334,25 @@ async def append_event(
     return RunEvent(**row)
 
 
+def restart_payload(run: CopilotRun, last_step_seq: int) -> dict[str, object]:
+    return {
+        "status": "paused_restart",
+        "reason": "paused_restart",
+        "last_call_uncertain": bool(run.last_call_uncertain),
+        "last_step_seq": last_step_seq,
+    }
+
+
+def done_payload(run: CopilotRun) -> dict[str, object]:
+    return {
+        "status": run.status,
+        "step_count": run.step_count,
+        "tool_call_count": run.tool_call_count,
+        "cost_usd": float(_money(run.cost_usd or 0)),
+        "cost_unknown": bool(run.cost_unknown),
+    }
+
+
 async def finalize_run(
     pool: AsyncConnectionPool,
     run_id: int,
@@ -426,16 +445,7 @@ async def finalize_run(
         if final_status == "paused_budget" and "paused" not in existing_types:
             terminal_events.append(("paused", {"status": "paused_budget", "reason": "budget"}))
         if final_status == "paused_restart" and "paused" not in existing_types:
-            terminal_events.append(
-                (
-                    "paused",
-                    {
-                        "status": "paused_restart",
-                        "reason": "paused_restart",
-                        "last_call_uncertain": bool(current.last_call_uncertain),
-                    },
-                )
-            )
+            terminal_events.append(("paused", restart_payload(updated, max_step)))
         if final_status == "error" and "error" not in existing_types:
             terminal_events.append(
                 (
@@ -447,18 +457,7 @@ async def finalize_run(
                     },
                 )
             )
-        terminal_events.append(
-            (
-                "done",
-                {
-                    "status": final_status,
-                    "step_count": final_step_count,
-                    "tool_call_count": final_tool_count,
-                    "cost_usd": float(final_cost),
-                    "cost_unknown": final_cost_unknown,
-                },
-            )
-        )
+        terminal_events.append(("done", done_payload(updated)))
         events: list[RunEvent] = []
         for event_type, payload_json in terminal_events:
             next_seq += 1

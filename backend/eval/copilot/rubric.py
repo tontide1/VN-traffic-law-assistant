@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import date
 from urllib.parse import urlsplit
 
+from eval.copilot.frozen_ports import NETWORK_ALLOWED_DOMAINS
 from eval.copilot.schema import EffectFact, EvalCase, TargetScope
 
 CRITICAL_CODES: tuple[str, ...] = (
@@ -22,9 +23,7 @@ CRITICAL_CODES: tuple[str, ...] = (
 PASS_THRESHOLD = 27
 TOTAL_CASES = 30
 
-ALLOWED_NETWORK_DOMAINS: frozenset[str] = frozenset(
-    {"congbao.chinhphu.vn", "vanban.chinhphu.vn", "vanban.bocongan.gov.vn"}
-)
+ALLOWED_NETWORK_DOMAINS = NETWORK_ALLOWED_DOMAINS
 CHANGE_EVIDENCE_KINDS: frozenset[str] = frozenset(
     {"amending_act", "repealing_act", "consolidated_act", "official_gazette"}
 )

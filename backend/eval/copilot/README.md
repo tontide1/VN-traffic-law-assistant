@@ -26,7 +26,11 @@ python -m eval.copilot.cli --mode live --confirm-paid-run --batch 10 --batch-ind
 python -m eval.copilot.cli --merge-batches --out-dir .scratch/copilot-eval-live
 ```
 
-`--batch N --batch-index I` ghi `batches/batch-III.json` và `.md`; `--merge-batches` kiểm tra cùng
+Bằng chứng từ fetcher chỉ xuất hiện sau khi truy xuất fixture, không nạp sẵn vào hồ sơ.
+Cấu hình chọn nhánh đọc từ pipeline và model vận hành, không lấy định danh đã duyệt từ báo cáo.
+
+`--batch N --batch-index I` ghi `batches/batch-III.json`, `.md` và `batches/details/batch-III.json`
+(chứa nháp cho gói chấm mù; giữ riêng, chuyển cùng báo cáo batch); `--merge-batches` kiểm tra cùng
 mode/model/config/case_set, 30 ID duy nhất khớp hai nhánh, báo cáo batch hoàn tất rồi mới ghi
 `report.json`, `report.md`, `blind_review.md`. Lỗi xung đột/đối số/xác nhận trả mã thoát `2`.
 

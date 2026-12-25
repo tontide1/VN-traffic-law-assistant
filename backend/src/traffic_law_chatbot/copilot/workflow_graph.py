@@ -24,6 +24,7 @@ from langgraph.graph.state import CompiledStateGraph
 from traffic_law_chatbot.config import COPILOT_MAX_TOKENS_WORKFLOW
 from traffic_law_chatbot.copilot.budget import CopilotBudgetGuard
 from traffic_law_chatbot.copilot.runtime import CopilotRunContext, CopilotRunEmitter
+from traffic_law_chatbot.copilot.types import ACTION_GUIDANCE
 from traffic_law_chatbot.providers.ports import LLMResult, Message, ToolLLMClient, ToolLLMResult
 
 WORKFLOW_NODE_NAMES: tuple[str, ...] = (
@@ -117,7 +118,7 @@ _SYSTEM_PROMPT = (
     "Không bịa số hiệu, ngày hiệu lực hay căn cứ; thiếu lịch sử hiệu lực thì dùng verdict "
     "'unverified' và liệt kê missing_items. Trả về đúng JSON theo lược đồ DraftOutput, "
     "mỗi claim phải gắn evidence_ids tồn tại và locator tương ứng."
-)
+) + ACTION_GUIDANCE
 
 
 @dataclass(frozen=True, slots=True)
