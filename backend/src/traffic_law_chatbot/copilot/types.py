@@ -159,9 +159,14 @@ class DraftClaim(BaseModel):
 
 
 ACTION_GUIDANCE = (
-    " Chọn proposed_action: confirm_no_change (không đổi), flag_changed (đã thay đổi), "
-    "correct_citation (sai trích dẫn), defer_future_effective (chưa đến ngày hiệu lực), "
-    "triage_only (chỉ phân loại), stop_unverified (chưa đủ căn cứ)."
+    " Chọn proposed_action: "
+    "confirm_no_change (văn bản/điều khoản không đổi và không cần đính chính trích dẫn), "
+    "flag_changed (đã bị sửa đổi, bổ sung, thay thế hoặc bãi bỏ có hiệu lực tới check_as_of_date), "
+    "correct_citation (hồ sơ feedback_kind='citation' mà văn bản gốc không đổi [verified_no_change] "
+    "và có bằng chứng toàn văn full_text để đính chính số hiệu, điều khoản hoặc nội dung trích dẫn), "
+    "defer_future_effective (thay đổi có ngày hiệu lực sau check_as_of_date), "
+    "triage_only (bắt buộc khi feedback_kind='rating', đi kèm verdict='triage_only'), "
+    "stop_unverified (chưa đủ căn cứ, nguồn bị chặn hoặc mâu thuẫn chưa giải quyết, đi kèm verdict='unverified')."
 )
 
 

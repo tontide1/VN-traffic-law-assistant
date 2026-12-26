@@ -621,7 +621,7 @@ def test_rating_feedback_ends_triage_only() -> None:
 
     deps, tools, _llm, _budget, _policy, _emitter = _deps(
         tools=tools,
-        llm=FakeLLM(response={"verdict": "verified_changed", "claims": []}),
+        llm=FakeLLM(response={"verdict": "verified_changed", "proposed_action": "stop_unverified", "claims": []}),
         policy=evidence_policy,
     )
 
@@ -630,6 +630,7 @@ def test_rating_feedback_ends_triage_only() -> None:
     assert outcome.status == "draft_ready"
     assert outcome.verdict == "triage_only"
     assert tools.submit_calls[0]["draft"]["verdict"] == "triage_only"
+    assert tools.submit_calls[0]["draft"]["proposed_action"] == "triage_only"
     assert "rating_khong_du_can_cu_hieu_luc" in outcome.missing_items
 
 
@@ -907,6 +908,17 @@ def test_build_structured_queries_is_public_bounded_and_deterministic() -> None:
 def test_build_structured_queries_returns_empty_without_public_fields() -> None:
     assert build_structured_queries({"question": RAW_CASE["question"]}, {}) == []
     assert build_structured_queries({"target_scope_level": "document"}, {}) == []
+
+
+def test_build_structured_queries_falls_back_to_target_doc_id_without_date_suffix() -> None:
+    queries = build_structured_queries(
+        {"target_doc_id": "49/VBHN-VPQH@2026-03-17", "target_scope_level": "document"},
+        {},
+    )
+    assert len(queries) == WORKFLOW_MAX_QUERIES
+    assert queries[0]["doc_number"] == "49/VBHN-VPQH"
+    assert queries[0]["intent_topic"] == "hieu_luc"
+    assert queries[1]["intent_topic"] == "sua_doi_bo_sung"
 
 
 def test_fetch_facts_and_error_code_are_preserved_for_policy() -> None:
