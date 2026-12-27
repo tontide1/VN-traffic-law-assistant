@@ -15,6 +15,22 @@ Không ghi bí mật, khoá API, nội dung `.env`.
 
 ---
 
+## Phiên 2026-12-28 — Cải thiện Copilot (`v1`→`v4`), mở rộng 100 ca và chốt nghiệm thu cả Workflow + Agent
+
+- **Đã làm**:
+  - Chẩn đoán nguyên nhân trượt của vòng benchmark live `v1` (Workflow 14/30, Agent 11/30, 0 CRIT) và sửa theo chuỗi commit `29fc91b` → `e14d545` → `8d4b349`: siết prompt sao chép nguyên văn `facts[].locator`, không đưa bằng chứng `facts=[]` vào `claims`, làm rõ `ACTION_GUIDANCE` (`correct_citation` vs `confirm_no_change`, `triage_only`), ép `proposed_action="triage_only"` cho `rating`, cắt hậu tố `@YYYY-MM-DD` cho mọi nguồn `doc_number` trong `build_structured_queries`, và trong `EvidencePolicy.evaluate_draft` đồng bộ hạ `proposed_action` về `defer_future_effective` (khi chỉ vi phạm hiệu lực tương lai) hoặc `stop_unverified` (mọi vi phạm khác).
+  - Phối hợp agent `pi` (`herdr-orch`, pane `wP:pQ`) mở rộng bộ đánh giá lên **100 ca** (`copilot-eval-100-v1`, commit `9bd1645`): giữ nguyên từng byte 30 ca AC10 gốc + 70 ca mới (`C100-P11..P35`, `C100-F11..F35`, `C100-H11..H30`) kèm fixture đóng băng, sau đó chỉnh 25 fixture nguồn sống `C100-*` từ `vbpl.vn` về Tầng 1 `vanban.chinhphu.vn` theo ADR-0015 (`8d4b349`).
+  - Cập nhật `engine_policy.py` hỗ trợ cổng 100 ca (`≥ 90/100`, `0 CRIT`) song song cổng 30 ca (`≥ 27/30`, `0 CRIT`), chốt cấu hình nghiệm thu chính thức trong `backend/config/pipeline.toml` (`copilot-eval-100-v1` + `copilot-dual-engine-v4` → `backend/config/copilot-acceptance-report.json`), và lưu toàn bộ báo cáo + phân tích đánh giá `v1` → `v4` vào `docs/benchmarks/copilot-dual-engine-benchmark.md` + `docs/benchmarks/copilot/` (`c55965d`).
+  - Rà soát và đồng bộ tài liệu (`CONTEXT.md`, `backend/eval/copilot/README.md`, `HANDOFF.md`).
+- **Kiểm chứng (2026-12-27..28)**:
+  - Benchmark live `v4` (100 ca × 2 nhánh, `deepseek/deepseek-v4.1-flash-1214`): **Workflow 95/100 (95,0%)** (`C08` 27/30, `C100` 68/70, `periodic 35/35`, `CRIT=0`, `$0,008744`, p95 `4,89s`); **Agent 96/100 (96,0%)** (`C08` 30/30, `C100` 66/70, `CRIT=0`, `$0,035912`, p95 `12,83s`).
+  - `evaluate_engine_policy` với `pipeline.toml` thật → `status='accepted'`, `allowed_engines=['workflow', 'agent']`, `default_engine='agent'`.
+  - `cd backend && uv run ruff check` sạch; `tests/test_copilot*.py` + `tests/test_docs_adr.py` trên PostgreSQL/pgvector thật → **275 passed, 1 warning** (tổng bộ backend hiện có **934 test**; full suite `REQUIRE_CORPUS_V3=1` gần nhất tại `012c38d` đạt **932 passed** trước khi thêm 2 test mới ở `8d4b349`/`c55965d`).
+- **Việc còn dở**:
+  - Push chuỗi commit mới trên `master` lên `origin/master` (chưa push theo quy ước).
+  - Các cổng vận hành thực địa: `alembic upgrade head` (`0013`–`0016`) trên DB triển khai thật, diễn tập `backup` / `restore-rehearse` trên `/mnt/hdd` + bản sao ngoài PC, cài cron/systemd backup/GC, kiểm chặn `/admin` từ hostname công khai, cập nhật image staging MCP + kiểm ingress Chat–Admin, và mục `[ ]` duy nhất `ROADMAP.md:191`.
+- **Trạng thái git**: `master` sau commit `c55965d` + commit đồng bộ tài liệu phiên này, đi trước `origin/master`, working tree sạch sau commit.
+
 ## Phiên 2026-12-26 — Đồng bộ tài liệu sau merge PR #23 và kiểm chứng lại số test
 
 - **Đã làm**: cập nhật `CONTEXT.md` theo trạng thái sau merge PR #23 (`84e5d54`): 15 ADR (thêm ADR-0015 Copilot), migrations `0001–0016`, phân hệ `copilot/` + `api/admin_copilot*.py` + `copilot_gc.py`, test frontend/backend mới, cổng AC10 còn mở (`engine_policy=pending` vì `backend/config/pipeline.toml:69-71` rỗng), thêm trỏ tới `docs/runbooks/copilot-local-ops.md`. Ghi mục bàn giao này; không sửa mục cũ.

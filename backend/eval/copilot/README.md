@@ -20,8 +20,8 @@ Dùng thư mục riêng, không trộn batch cũ.
 Bộ này giữ 30 dòng AC10, thêm 25 ca định kỳ, 25 phản hồi và 20 ca khó (tổng 35/35/30).
 Các snapshot mới mô phỏng nguồn từ định danh, điều khoản và bảng trong corpus v3;
 lịch sử, xung đột và dữ liệu cá nhân là giả lập, chưa duyệt. Mock kiểm đường chạy,
-không đo chất lượng model. Bộ 100 **không** dùng để chọn nhánh; ngưỡng 27/30 và
-`evaluate_branch().qualified` chỉ dành cho AC10.
+không đo chất lượng model. `engine_policy.py` hỗ trợ nghiệm thu cả bộ 30 ca (`≥ 27/30`)
+và bộ 100 ca `copilot-eval-100-v1` (`≥ 90/100`), đều yêu cầu `0` lỗi nghiêm trọng (`CRIT_*`).
 
 ## Chế độ
 
@@ -50,7 +50,7 @@ Cấu hình chọn nhánh đọc từ pipeline và model vận hành, không l�
 
 `--batch N --batch-index I` ghi `batches/batch-III.json`, `.md` và `batches/details/batch-III.json`
 (chứa nháp cho gói chấm mù; giữ riêng, chuyển cùng báo cáo batch); `--merge-batches` kiểm tra cùng
-mode/model/config/case_set, 30 ID duy nhất khớp hai nhánh, báo cáo batch hoàn tất rồi mới ghi
+mode/model/config/case_set, 30 hoặc 100 ID duy nhất khớp hai nhánh theo bộ ca, báo cáo batch hoàn tất rồi mới ghi
 `report.json`, `report.md`, `blind_review.md`. Lỗi xung đột/đối số/xác nhận trả mã thoát `2`.
 
 ## Hợp đồng dữ liệu
