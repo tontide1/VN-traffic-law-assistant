@@ -228,6 +228,50 @@ def test_engine_policy_selection_rules(tmp_path: Path) -> None:
     assert both_fail.allowed_engines == () and both_fail.default_engine is None
 
 
+def test_engine_policy_supports_100_case_acceptance_gate(tmp_path: Path) -> None:
+    cfg = EnginePolicyConfig(
+        report_path=str(tmp_path / "r100.json"),
+        approved_case_set_id="copilot-eval-100-v1",
+        approved_config_id=CONFIG_ID,
+        model=COPILOT_MODEL,
+    )
+    ids_100 = [f"case-{i:03d}" for i in range(1, 101)]
+    accepted = evaluate_engine_report(
+        _report_payload(
+            case_set_id="copilot-eval-100-v1",
+            case_ids=ids_100,
+            workflow_passes=95,
+            agent_passes=96,
+        ),
+        config=cfg,
+    )
+    assert accepted.status == "accepted"
+    assert accepted.allowed_engines == ("workflow", "agent")
+    assert accepted.default_engine == "agent"
+
+    short_99 = evaluate_engine_report(
+        _report_payload(
+            case_set_id="copilot-eval-100-v1",
+            case_ids=ids_100[:-1],
+            workflow_passes=95,
+            agent_passes=96,
+        ),
+        config=cfg,
+    )
+    assert short_99.status == "pending"
+
+    below_gate = evaluate_engine_report(
+        _report_payload(
+            case_set_id="copilot-eval-100-v1",
+            case_ids=ids_100,
+            workflow_passes=89,
+            agent_passes=88,
+        ),
+        config=cfg,
+    )
+    assert below_gate.status == "manual_only"
+
+
 # ---------------------------------------------------------------------------
 # Fake engine + helpers cho runtime/API
 # ---------------------------------------------------------------------------

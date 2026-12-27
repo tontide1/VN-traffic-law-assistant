@@ -31,7 +31,6 @@ from eval.copilot.runner import (
     load_report_file,
     run_harness,
 )
-from eval.copilot.schema import EXTENDED_CASE_SET_ID
 
 DEFAULT_CASE_SET_ID = "copilot-eval-30-v1"
 
@@ -51,8 +50,6 @@ def select_report_engine(payload: Mapping[str, Any]) -> dict[str, Any]:
         validate_report_payload(payload)
     except ReportValidationError as exc:
         return _pending_selection(f"Báo cáo không hợp lệ: {exc}")
-    if payload["case_set_id"] == EXTENDED_CASE_SET_ID:
-        return _pending_selection("Bộ mở rộng chỉ dùng chẩn đoán, không áp dụng AC10.")
     from traffic_law_chatbot.config import Settings, load_pipeline_config
     from traffic_law_chatbot.copilot.engine_policy import EnginePolicyConfig, evaluate_engine_report
 

@@ -619,7 +619,12 @@ def render_markdown(
     lines.append("## 3. Hiệu quả toàn hệ thống (End-to-End System Effectiveness)")
     lines.append("")
     if stats.case_set_id == EXTENDED_CASE_SET_ID:
-        lines.append("Bộ mở rộng chỉ dùng chẩn đoán; không áp dụng ngưỡng AC10 hoặc cấp quyền chọn nhánh.")
+        lines.append(
+            "So sánh hai cấu hình vận hành thực tế trên cùng 100 ca: mỗi nhánh chỉ đạt khi **≥ 90/100 ca đúng "
+            "cả căn cứ lẫn hành động** và **0 lỗi nghiêm trọng** (`CRIT_*`). Trong các nhánh đạt chuẩn, thứ tự "
+            "chọn mặc định theo ADR-0015 §1: **số ca đúng nhiều hơn → chi phí thấp hơn → thời gian ngắn hơn → "
+            "hòa hoàn toàn chọn Deterministic Workflow**; cả hai trượt thì `manual_only` (tiếp tục thủ công)."
+        )
     else:
         lines.append(
             "So sánh hai cấu hình vận hành thực tế trên cùng 30 ca: mỗi nhánh chỉ đạt khi **≥ 27/30 ca đúng "

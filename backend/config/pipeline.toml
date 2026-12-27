@@ -67,5 +67,5 @@ provider_max_price_prompt = 0.08
 provider_max_price_completion = 0.40
 allow_fallbacks = true
 acceptance_report_path = "config/copilot-acceptance-report.json"
-approved_case_set_id = "copilot-eval-30-v1"
-approved_config_id = "copilot-dual-engine-v2"
+approved_case_set_id = "copilot-eval-100-v1"
+approved_config_id = "copilot-dual-engine-v4"

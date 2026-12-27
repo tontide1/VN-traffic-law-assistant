@@ -18,6 +18,10 @@ from typing import Any, Literal
 COPILOT_MODEL = "deepseek/deepseek-v4.1-flash-1214"
 REQUIRED_CASE_COUNT = 30
 REQUIRED_PASS_COUNT = 27
+APPROVED_CASE_SET_GATES: Mapping[str, tuple[int, int]] = {
+    "copilot-eval-30-v1": (30, 27),
+    "copilot-eval-100-v1": (100, 90),
+}
 REPORT_SCHEMA_VERSION = 1
 MAX_REPORT_BYTES = 20 * 1024 * 1024
 
@@ -66,6 +70,7 @@ class _CaseResult:
 class _EngineResult:
     engine: EngineMode
     cases: tuple[_CaseResult, ...]
+    required_pass_count: int = REQUIRED_PASS_COUNT
 
     @property
     def correct_count(self) -> int:
@@ -85,7 +90,7 @@ class _EngineResult:
 
     @property
     def eligible(self) -> bool:
-        return self.correct_count >= REQUIRED_PASS_COUNT and self.critical_count == 0
+        return self.correct_count >= self.required_pass_count and self.critical_count == 0
 
 
 def _pending(detail: str) -> EnginePolicy:
@@ -140,7 +145,13 @@ def _parse_case(raw: object, *, engine: str) -> _CaseResult | None:
     )
 
 
-def _parse_engine(raw: object, *, engine: EngineMode) -> _EngineResult | None:
+def _parse_engine(
+    raw: object,
+    *,
+    engine: EngineMode,
+    required_case_count: int = REQUIRED_CASE_COUNT,
+    required_pass_count: int = REQUIRED_PASS_COUNT,
+) -> _EngineResult | None:
     if not isinstance(raw, Mapping):
         return None
     cases_raw = raw.get("cases")
@@ -154,9 +165,13 @@ def _parse_engine(raw: object, *, engine: EngineMode) -> _EngineResult | None:
             return None
         seen.add(case.case_id)
         cases.append(case)
-    if len(cases) != REQUIRED_CASE_COUNT:
+    if len(cases) != required_case_count:
         return None
-    return _EngineResult(engine=engine, cases=tuple(cases))
+    return _EngineResult(
+        engine=engine,
+        cases=tuple(cases),
+        required_pass_count=required_pass_count,
+    )
 
 
 def _choose_default(eligible: Sequence[_EngineResult]) -> EngineMode:
@@ -202,6 +217,9 @@ def evaluate_engine_report(
     if _non_empty_str(payload.get("case_set_id")) != approved_case_set:
         return _pending("Báo cáo nghiệm thu sai định danh bộ ca đã duyệt")
 
+    required_case_count, required_pass_count = APPROVED_CASE_SET_GATES.get(
+        approved_case_set, (REQUIRED_CASE_COUNT, REQUIRED_PASS_COUNT)
+    )
     engines_raw = payload.get("engines")
     if not isinstance(engines_raw, Mapping):
         return _pending("Báo cáo nghiệm thu thiếu phần kết quả từng nhánh")
@@ -213,13 +231,20 @@ def evaluate_engine_report(
             return _pending(f"Báo cáo nghiệm thu thiếu nhánh {engine}")
         if _non_empty_str(raw_engine.get("config_id")) != approved_config:
             return _pending(f"Nhánh {engine} sai định danh cấu hình đã duyệt")
-        parsed_engine = _parse_engine(raw_engine, engine=engine)
+        parsed_engine = _parse_engine(
+            raw_engine,
+            engine=engine,
+            required_case_count=required_case_count,
+            required_pass_count=required_pass_count,
+        )
         if parsed_engine is None:
-            return _pending(f"Kết quả từng ca của nhánh {engine} không hợp lệ hoặc không đủ 30 ca")
+            return _pending(
+                f"Kết quả từng ca của nhánh {engine} không hợp lệ hoặc không đủ {required_case_count} ca"
+            )
         case_ids_by_engine[engine] = frozenset(case.case_id for case in parsed_engine.cases)
         parsed.append(parsed_engine)
     if case_ids_by_engine["workflow"] != case_ids_by_engine["agent"]:
-        return _pending("Hai nhánh không chạy trên cùng bộ 30 ca")
+        return _pending(f"Hai nhánh không chạy trên cùng bộ {required_case_count} ca")
 
     eligible = [item for item in parsed if item.eligible]
     if not eligible:
@@ -235,7 +260,7 @@ def evaluate_engine_report(
         status="accepted",
         allowed_engines=allowed,
         default_engine=default,
-        detail="Đã nghiệm thu theo báo cáo live đủ 30 ca",
+        detail=f"Đã nghiệm thu theo báo cáo live đủ {required_case_count} ca",
     )
 
 
