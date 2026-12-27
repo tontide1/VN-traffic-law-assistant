@@ -920,6 +920,14 @@ def test_build_structured_queries_falls_back_to_target_doc_id_without_date_suffi
     assert queries[0]["intent_topic"] == "hieu_luc"
     assert queries[1]["intent_topic"] == "sua_doi_bo_sung"
 
+    # Cả khi corpus.document.number mang hậu tố @YYYY-MM-DD vẫn phải cắt sạch để hợp lệ SearchQuery.
+    corpus_queries = build_structured_queries(
+        {"target_doc_id": "14/VBHN-BCA@2025-04-26", "target_scope_level": "document"},
+        {"document": {"doc_id": "14/VBHN-BCA@2025-04-26", "number": "14/VBHN-BCA@2025-04-26"}},
+    )
+    assert len(corpus_queries) == WORKFLOW_MAX_QUERIES
+    assert corpus_queries[0]["doc_number"] == "14/VBHN-BCA"
+
 
 def test_fetch_facts_and_error_code_are_preserved_for_policy() -> None:
     fetch_results = {

@@ -190,6 +190,7 @@ def test_verified_changed_rejects_future_effective_and_non_change_kinds() -> Non
     assert draft_result.verdict == "unverified"
     assert draft_result.draft is not None
     assert draft_result.draft.verdict == "unverified"
+    assert draft_result.draft.proposed_action == "stop_unverified"
     assert "effective_date_after_check" in draft_result.draft.policy_violations
     assert draft_result.draft.missing_items
 

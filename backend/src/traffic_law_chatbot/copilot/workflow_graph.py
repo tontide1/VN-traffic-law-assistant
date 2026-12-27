@@ -442,10 +442,11 @@ def _clean_public_text(value: object) -> str | None:
     return cleaned
 
 
-def _doc_number_from_target_id(value: object) -> str | None:
+def _clean_doc_number(value: object) -> str | None:
     cleaned = _clean_public_text(value)
     if cleaned is None:
         return None
+    # Hậu tố @YYYY-MM-DD dùng để định danh VBHN trong corpus, không hợp lệ trong SearchQuery.doc_number.
     base = cleaned.split("@", 1)[0].strip()
     return base or None
 
@@ -456,9 +457,13 @@ def build_structured_queries(
 ) -> list[dict[str, Any]]:
     """Dựng tối đa 2 truy vấn công khai có cấu trúc; không nhận chuỗi tự do/PII từ hồ sơ."""
     document = _primary_document(corpus or {}, case.get("target_doc_id"))
-    doc_number = _clean_public_text(
-        document.get("number") or case.get("target_doc_number") or case.get("doc_number") or document.get("so_hieu")
-    ) or _doc_number_from_target_id(case.get("target_doc_id"))
+    doc_number = _clean_doc_number(
+        document.get("number")
+        or case.get("target_doc_number")
+        or case.get("doc_number")
+        or document.get("so_hieu")
+        or case.get("target_doc_id")
+    )
     raw_type = document.get("type") or case.get("target_doc_type") or case.get("doc_type")
     doc_type = (
         _DOC_TYPE_ALIASES.get(raw_type.strip().lower())

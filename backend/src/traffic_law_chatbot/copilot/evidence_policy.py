@@ -573,21 +573,24 @@ def _evaluate(
     result_missing_items = list(decision.missing_items)
     draft_model: DraftOutput | None = None
     if is_draft:
-        if violations and decision.verdict != "unverified":
+        downgraded = bool(violations and decision.verdict != "unverified")
+        if downgraded:
             final_verdict = "unverified"
         if violations:
             for code in violations:
                 message = VIOLATION_MESSAGES.get(code, code)
                 if message not in result_missing_items:
                     result_missing_items.append(message)
-        draft_model = decision.model_copy(
-            update={
-                "verdict": final_verdict,
-                "check_as_of_date": case.check_as_of_date,
-                "missing_items": result_missing_items,
-                "policy_violations": list(violations),
-            }
-        )
+        updates: dict[str, Any] = {
+            "verdict": final_verdict,
+            "check_as_of_date": case.check_as_of_date,
+            "missing_items": result_missing_items,
+            "policy_violations": list(violations),
+        }
+        if downgraded:
+            # Nháp đã bị hạ xuống unverified không được giữ lại hành động chốt cũ.
+            updates["proposed_action"] = "stop_unverified"
+        draft_model = decision.model_copy(update=updates)
     else:
         draft_model = decision.model_copy(
             update={
