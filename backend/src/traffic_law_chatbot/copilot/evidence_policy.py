@@ -588,8 +588,16 @@ def _evaluate(
             "policy_violations": list(violations),
         }
         if downgraded:
-            # Nháp đã bị hạ xuống unverified không được giữ lại hành động chốt cũ.
-            updates["proposed_action"] = "stop_unverified"
+            # Nháp bị hạ chỉ vì ngày hiệu lực sau mốc kiểm tra giữ hành động hoãn;
+            # mọi vi phạm khác hạ về stop_unverified để không giữ hành động chốt cũ.
+            violation_set = set(violations)
+            if (
+                "effective_date_after_check" in violation_set
+                and violation_set <= {"effective_date_after_check", "missing_change_evidence"}
+            ):
+                updates["proposed_action"] = "defer_future_effective"
+            else:
+                updates["proposed_action"] = "stop_unverified"
         draft_model = decision.model_copy(update=updates)
     else:
         draft_model = decision.model_copy(

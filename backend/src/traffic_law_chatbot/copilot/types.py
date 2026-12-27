@@ -160,7 +160,8 @@ class DraftClaim(BaseModel):
 
 ACTION_GUIDANCE = (
     " Chọn proposed_action: "
-    "confirm_no_change (văn bản/điều khoản không đổi và không cần đính chính trích dẫn), "
+    "confirm_no_change (văn bản/điều khoản không đổi và không cần đính chính trích dẫn, "
+    "bao gồm hồ sơ feedback_kind='citation' chỉ có effectivity_history mà không có full_text), "
     "flag_changed (đã bị sửa đổi, bổ sung, thay thế hoặc bãi bỏ có hiệu lực tới check_as_of_date), "
     "correct_citation (hồ sơ feedback_kind='citation' mà văn bản gốc không đổi [verified_no_change] "
     "và có bằng chứng toàn văn full_text để đính chính số hiệu, điều khoản hoặc nội dung trích dẫn), "

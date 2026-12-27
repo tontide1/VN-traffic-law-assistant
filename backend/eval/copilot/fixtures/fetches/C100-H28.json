@@ -1,7 +1,7 @@
 {
   "case_id": "C100-H28",
   "responses": {
-    "https://vbpl.vn/frozen/C100-H28/history.json": {
+    "https://vanban.chinhphu.vn/frozen/C100-H28/history.json": {
       "status": "ok",
       "http_status": 200,
       "content_type": "application/json",
