@@ -1,0 +1,22 @@
+{
+  "case_id": "C100-F22",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://vbpl.vn/frozen/C100-F22/history.json",
+        "title": "94/2026/NĐ-CP · Điều 4 khoản 1",
+        "snippet": "Trích lục mô phỏng: 94/2026/NĐ-CP · Điều 4 khoản 1",
+        "source": "frozen"
+      },
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C100-F22/extract.json",
+        "title": "94/2026/NĐ-CP · Điều 4 khoản 1",
+        "snippet": "Trích lục mô phỏng: 94/2026/NĐ-CP · Điều 4 khoản 1",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

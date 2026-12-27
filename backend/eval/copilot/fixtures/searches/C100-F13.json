@@ -1,0 +1,22 @@
+{
+  "case_id": "C100-F13",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://vbpl.vn/frozen/C100-F13/history.json",
+        "title": "36/2024/TT-BYT · Điều 4",
+        "snippet": "Trích lục mô phỏng: 36/2024/TT-BYT · Điều 4",
+        "source": "frozen"
+      },
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C100-F13/extract.json",
+        "title": "36/2024/TT-BYT · Điều 4",
+        "snippet": "Trích lục mô phỏng: 36/2024/TT-BYT · Điều 4",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

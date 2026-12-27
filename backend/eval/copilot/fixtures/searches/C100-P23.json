@@ -1,0 +1,16 @@
+{
+  "case_id": "C100-P23",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C100-P23/act-11.json",
+        "title": "105/2026/TT-BCA — 65/2024/TT-BCA",
+        "snippet": "Trích lục mô phỏng: 105/2026/TT-BCA — 65/2024/TT-BCA",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

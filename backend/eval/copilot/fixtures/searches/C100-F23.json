@@ -1,0 +1,22 @@
+{
+  "case_id": "C100-F23",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://vbpl.vn/frozen/C100-F23/history.json",
+        "title": "51/2024/TT-BGTVT · QCVN 41:2024/BGTVT — Biển P.130",
+        "snippet": "Trích lục mô phỏng: 51/2024/TT-BGTVT · QCVN 41:2024/BGTVT — Biển P.130",
+        "source": "frozen"
+      },
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C100-F23/extract.json",
+        "title": "51/2024/TT-BGTVT · QCVN 41:2024/BGTVT — Biển P.130",
+        "snippet": "Trích lục mô phỏng: 51/2024/TT-BGTVT · QCVN 41:2024/BGTVT — Biển P.130",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

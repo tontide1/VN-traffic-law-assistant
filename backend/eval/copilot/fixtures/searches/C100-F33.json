@@ -1,0 +1,16 @@
+{
+  "case_id": "C100-F33",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C100-F33/extract.json",
+        "title": "12/2025/TT-BCA · Điều 6",
+        "snippet": "Trích lục mô phỏng: 12/2025/TT-BCA · Điều 6",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

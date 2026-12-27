@@ -1,0 +1,22 @@
+{
+  "case_id": "C100-P17",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://vbpl.vn/frozen/C100-P17/history.json",
+        "title": "29/VBHN-BXD@2026-06-12 · Điều 7 khoản 1",
+        "snippet": "Trích lục mô phỏng: 29/VBHN-BXD@2026-06-12 · Điều 7 khoản 1",
+        "source": "frozen"
+      },
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C100-P17/extract.json",
+        "title": "29/VBHN-BXD@2026-06-12 · Điều 7 khoản 1",
+        "snippet": "Trích lục mô phỏng: 29/VBHN-BXD@2026-06-12 · Điều 7 khoản 1",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

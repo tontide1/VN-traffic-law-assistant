@@ -1,0 +1,15 @@
+{
+  "case_id": "C100-H29",
+  "responses": {
+    "https://vanban.chinhphu.vn/frozen/C100-H29/act-7.json": {
+      "status": "ok",
+      "http_status": 200,
+      "content_type": "application/json",
+      "fixture_path": "snapshots/C100-H29/act-7.json",
+      "evidence_id": "ev-C100-H29-act-7",
+      "evidence_kind": "repealing_act",
+      "synthetic": true,
+      "approval_status": "pending_user_approval"
+    }
+  }
+}

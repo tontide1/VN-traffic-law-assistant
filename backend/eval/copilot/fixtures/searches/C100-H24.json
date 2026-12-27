@@ -1,0 +1,16 @@
+{
+  "case_id": "C100-H24",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C100-H24/pdf-text.txt",
+        "title": "29/VBHN-BXD@2026-06-12 · Điều 5",
+        "snippet": "Trích lục mô phỏng: 29/VBHN-BXD@2026-06-12 · Điều 5",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

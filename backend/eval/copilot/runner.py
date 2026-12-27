@@ -1,4 +1,4 @@
-"""Harness đối chứng 30 ca: chạy thẳng workflow_graph/agent_graph trên fixture đóng băng.
+"""Harness đối chứng: chạy thẳng workflow_graph/agent_graph trên fixture đóng băng.
 
 Chế độ `mock` dùng client tất định, không gọi mạng ($0). Chế độ `live` chỉ chạy khi có
 xác nhận tường minh, đi qua `CopilotBudgetGuard` thật; chạm trần thì dừng ngay và ghi
@@ -40,7 +40,6 @@ from traffic_law_chatbot.db.copilot_cases import CaseRecord
 
 DEFAULT_CONFIG_ID = "copilot-dual-engine-v1"
 DEFAULT_MODEL = COPILOT_MODEL_DEFAULT
-TOTAL_CASES = 30
 
 
 class PaidRunNotConfirmed(PermissionError):
@@ -1485,12 +1484,12 @@ async def run_harness(
     if request.mode == "live" and not confirm_paid_run:
         raise PaidRunNotConfirmed("Chạy --mode live cần xác nhận tường minh --confirm-paid-run")
 
-    from eval.copilot.schema import DEFAULT_FIXTURES_DIR, load_cases
+    from eval.copilot.schema import DEFAULT_FIXTURES_DIR, case_count, load_cases
 
     fixtures_dir = Path(request.fixtures_dir) if request.fixtures_dir is not None else Path(DEFAULT_FIXTURES_DIR)
     cases = list(load_cases(request.cases_path, fixtures_dir=fixtures_dir))
-    if len(cases) != TOTAL_CASES:
-        raise HarnessError(f"bộ ca phải có đúng {TOTAL_CASES} ca, nhận {len(cases)}")
+    if len(cases) != case_count(request.case_set_id):
+        raise HarnessError(f"bộ {request.case_set_id} không khớp với {len(cases)} ca")
     selected = _select_batch_cases(cases, request.batch_size, request.batch_index)
     out_dir = Path(request.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)

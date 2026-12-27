@@ -1,0 +1,22 @@
+{
+  "case_id": "C100-H11",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://vbpl.vn/frozen/C100-H11/blocked.json",
+        "title": "79/2024/TT-BCA · Điều 20 khoản 2",
+        "snippet": "Trích lục mô phỏng: 79/2024/TT-BCA · Điều 20 khoản 2",
+        "source": "frozen"
+      },
+      {
+        "url": "https://congbao.chinhphu.vn/frozen/C100-H11/act-42.json",
+        "title": "62/2026/TT-BCA — 79/2024/TT-BCA",
+        "snippet": "Trích lục mô phỏng: 62/2026/TT-BCA — 79/2024/TT-BCA",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

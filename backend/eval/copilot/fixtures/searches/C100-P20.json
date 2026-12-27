@@ -1,0 +1,16 @@
+{
+  "case_id": "C100-P20",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C100-P20/catalog.json",
+        "title": "241/2026/NĐ-CP · toàn văn bản",
+        "snippet": "Trích lục mô phỏng: 241/2026/NĐ-CP · toàn văn bản",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

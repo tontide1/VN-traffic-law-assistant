@@ -1,0 +1,16 @@
+{
+  "case_id": "C100-F32",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C100-F32/extract.json",
+        "title": "51/2024/TT-BGTVT · QCVN 41:2024/BGTVT — Bảng 4",
+        "snippet": "Trích lục mô phỏng: 51/2024/TT-BGTVT · QCVN 41:2024/BGTVT — Bảng 4",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

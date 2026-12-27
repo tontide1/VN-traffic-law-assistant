@@ -1,0 +1,22 @@
+{
+  "case_id": "C100-H13",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://vbpl.vn/frozen/C100-H13/history.json",
+        "title": "47/2024/TT-BGTVT · Điều 24 khoản 4",
+        "snippet": "Trích lục mô phỏng: 47/2024/TT-BGTVT · Điều 24 khoản 4",
+        "source": "frozen"
+      },
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C100-H13/act-16.json",
+        "title": "24/2026/TT-BXD — 47/2024/TT-BGTVT",
+        "snippet": "Trích lục mô phỏng: 24/2026/TT-BXD — 47/2024/TT-BGTVT",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

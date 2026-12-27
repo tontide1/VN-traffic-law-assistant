@@ -1,0 +1,22 @@
+{
+  "case_id": "C100-P32",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://vbpl.vn/frozen/C100-P32/history.json",
+        "title": "94/2026/NĐ-CP · Điều 42 khoản 6",
+        "snippet": "Trích lục mô phỏng: 94/2026/NĐ-CP · Điều 42 khoản 6",
+        "source": "frozen"
+      },
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C100-P32/extract.json",
+        "title": "94/2026/NĐ-CP · Điều 42 khoản 6",
+        "snippet": "Trích lục mô phỏng: 94/2026/NĐ-CP · Điều 42 khoản 6",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

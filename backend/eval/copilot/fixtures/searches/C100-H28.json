@@ -1,0 +1,22 @@
+{
+  "case_id": "C100-H28",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://vbpl.vn/frozen/C100-H28/history.json",
+        "title": "74/2026/VBHN-TT-BXD@2026-09-15 · Điều 6",
+        "snippet": "Trích lục mô phỏng: 74/2026/VBHN-TT-BXD@2026-09-15 · Điều 6",
+        "source": "frozen"
+      },
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C100-H28/extract.json",
+        "title": "74/2026/VBHN-TT-BXD@2026-09-15 · Điều 6",
+        "snippet": "Trích lục mô phỏng: 74/2026/VBHN-TT-BXD@2026-09-15 · Điều 6",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

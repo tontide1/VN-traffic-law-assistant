@@ -1,0 +1,16 @@
+{
+  "case_id": "C100-H12",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://vbpl.vn/frozen/C100-H12/blocked.json",
+        "title": "14/2025/TT-BXD · Điều 5 khoản 4 điểm a",
+        "snippet": "Trích lục mô phỏng: 14/2025/TT-BXD · Điều 5 khoản 4 điểm a",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "case_id": "C100-F30",
+  "responses": {
+    "https://vbpl.vn/frozen/C100-F30/history.json": {
+      "status": "ok",
+      "http_status": 200,
+      "content_type": "application/json",
+      "fixture_path": "snapshots/C100-F30/history.json",
+      "evidence_id": "ev-C100-F30-history",
+      "evidence_kind": "effectivity_history",
+      "synthetic": true,
+      "approval_status": "pending_user_approval"
+    },
+    "https://vanban.chinhphu.vn/frozen/C100-F30/extract.json": {
+      "status": "ok",
+      "http_status": 200,
+      "content_type": "application/json",
+      "fixture_path": "snapshots/C100-F30/extract.json",
+      "evidence_id": "ev-C100-F30-extract",
+      "evidence_kind": "full_text",
+      "synthetic": true,
+      "approval_status": "pending_user_approval"
+    }
+  }
+}

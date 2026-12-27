@@ -1,4 +1,4 @@
-"""CLI harness đối chứng 30 ca: mock/live/batch/merge + kết xuất báo cáo.
+"""CLI harness đối chứng: mock/live/batch/merge + kết xuất báo cáo.
 
 Không sửa cấu hình vận hành. `--mode live` bắt buộc `--confirm-paid-run`; mọi lỗi
 xác nhận/xung đột/đối số đều thoát mã 2.
@@ -31,6 +31,7 @@ from eval.copilot.runner import (
     load_report_file,
     run_harness,
 )
+from eval.copilot.schema import EXTENDED_CASE_SET_ID
 
 DEFAULT_CASE_SET_ID = "copilot-eval-30-v1"
 
@@ -50,6 +51,8 @@ def select_report_engine(payload: Mapping[str, Any]) -> dict[str, Any]:
         validate_report_payload(payload)
     except ReportValidationError as exc:
         return _pending_selection(f"Báo cáo không hợp lệ: {exc}")
+    if payload["case_set_id"] == EXTENDED_CASE_SET_ID:
+        return _pending_selection("Bộ mở rộng chỉ dùng chẩn đoán, không áp dụng AC10.")
     from traffic_law_chatbot.config import Settings, load_pipeline_config
     from traffic_law_chatbot.copilot.engine_policy import EnginePolicyConfig, evaluate_engine_report
 
@@ -75,7 +78,7 @@ def _policy_result_dict(selected: object) -> dict[str, Any]:
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m eval.copilot.cli",
-        description="Harness đối chứng 30 ca Admin AI Copilot (mock $0 hoặc live có xác nhận).",
+        description="Harness đối chứng Admin AI Copilot (mock $0 hoặc live có xác nhận).",
     )
     parser.add_argument("--mode", choices=("mock", "live"), default="mock")
     parser.add_argument("--out-dir", type=Path, default=Path(".scratch/copilot-eval"))

@@ -1,4 +1,4 @@
-"""Tổng hợp, kiểm tra và xuất báo cáo đối chứng 30 ca (ADR-0015 §1).
+"""Tổng hợp, kiểm tra và xuất báo cáo đối chứng (ADR-0015 §1).
 
 Module thuần, không gọi mạng/DB. `report.json` theo đúng hợp đồng Ticket 09/05;
 phần chọn nhánh do Ticket 05 sở hữu và được truyền vào khi dựng `report.md`.
@@ -15,6 +15,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from eval.copilot.schema import EXTENDED_CASE_SET_ID, case_count
 from eval.metrics import percentile
 
 SCHEMA_VERSION = 1
@@ -27,7 +28,6 @@ CRIT_CODES: tuple[str, ...] = (
 )
 _MODE_VALUES = frozenset({"mock", "live"})
 _COMPLETION_VALUES = frozenset({"complete", "incomplete_budget"})
-_TOTAL_CASES = 30
 
 _GROUP_ALIASES: dict[str, str] = {
     "periodic_review": "periodic_review",
@@ -201,8 +201,9 @@ def build_report_payload(
 
     `cases_total` chỉ giữ tương thích chữ ký gọi nội bộ; schema Ticket 05 không có trường này.
     """
-    if cases_total not in (None, _TOTAL_CASES):
-        raise ReportValidationError("Mẫu số đối chứng phải là 30")
+    total = case_count(case_set_id)
+    if cases_total not in (None, total):
+        raise ReportValidationError(f"Mẫu số đối chứng phải là {total}")
     if not isinstance(branches, Mapping) or set(branches) != set(ENGINES):
         raise ReportValidationError(
             f"phải có đủ hai nhánh {ENGINES}, nhận: {sorted(branches) if isinstance(branches, Mapping) else branches!r}"
@@ -396,7 +397,7 @@ def aggregate_report(payload: Mapping[str, Any]) -> ReportStats:
 
 
 def merge_batches(batch_payloads: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
-    """Gộp các batch đã hoàn tất thành `report.json` đủ 30 ID duy nhất mỗi bên."""
+    """Gộp các batch đã hoàn tất thành `report.json` đủ số ID duy nhất mỗi bên."""
     if not isinstance(batch_payloads, Sequence) or isinstance(batch_payloads, (str, bytes)) or not batch_payloads:
         raise ReportValidationError("không có batch nào để gộp")
     payloads = list(batch_payloads)
@@ -438,9 +439,10 @@ def merge_batches(batch_payloads: Sequence[Mapping[str, Any]]) -> dict[str, Any]
     for case_id, group in seen["workflow"].items():
         if seen["agent"].get(case_id) != group:
             raise ReportValidationError(f"hai nhánh lệch nhóm ở ca `{case_id}`")
-    if len(seen["workflow"]) != _TOTAL_CASES:
+    total = case_count(first["case_set_id"])
+    if len(seen["workflow"]) != total:
         raise ReportValidationError(
-            f"sau khi gộp phải có đúng {_TOTAL_CASES} ID duy nhất mỗi nhánh, hiện có {len(seen['workflow'])}"
+            f"sau khi gộp phải có đúng {total} ID duy nhất mỗi nhánh, hiện có {len(seen['workflow'])}"
         )
 
     merged = {
@@ -520,7 +522,8 @@ def render_markdown(
         policy_status, default_engine, allowed = "pending", None, ()
 
     lines: list[str] = []
-    lines.append("# Báo cáo đối chứng 30 ca — Admin AI Copilot")
+    total = case_count(stats.case_set_id)
+    lines.append(f"# Báo cáo đối chứng {total} ca — Admin AI Copilot")
     lines.append("")
     lines.append(f"- **Chế độ:** `{mode}`")
     lines.append(f"- **Trạng thái hoàn tất:** `{stats.completion_status}`")
@@ -532,7 +535,7 @@ def render_markdown(
     if incomplete:
         lines.append(
             "> **Chưa đủ kết quả (`incomplete_budget`):** lượt chạy đã dừng khi chạm trần ngân sách "
-            "trước khi hoàn tất 30 ca. Không hạ mẫu số và **không công bố bên thắng**."
+            f"trước khi hoàn tất {total} ca. Không hạ mẫu số và **không công bố bên thắng**."
         )
         lines.append("")
     if mock:
@@ -615,12 +618,15 @@ def render_markdown(
 
     lines.append("## 3. Hiệu quả toàn hệ thống (End-to-End System Effectiveness)")
     lines.append("")
-    lines.append(
-        "So sánh hai cấu hình vận hành thực tế trên cùng 30 ca: mỗi nhánh chỉ đạt khi **≥ 27/30 ca đúng "
-        "cả căn cứ lẫn hành động** và **0 lỗi nghiêm trọng** (`CRIT_*`). Trong các nhánh đạt chuẩn, thứ tự "
-        "chọn mặc định theo ADR-0015 §1: **số ca đúng nhiều hơn → chi phí thấp hơn → thời gian ngắn hơn → "
-        "hòa hoàn toàn chọn Deterministic Workflow**; cả hai trượt thì `manual_only` (tiếp tục thủ công)."
-    )
+    if stats.case_set_id == EXTENDED_CASE_SET_ID:
+        lines.append("Bộ mở rộng chỉ dùng chẩn đoán; không áp dụng ngưỡng AC10 hoặc cấp quyền chọn nhánh.")
+    else:
+        lines.append(
+            "So sánh hai cấu hình vận hành thực tế trên cùng 30 ca: mỗi nhánh chỉ đạt khi **≥ 27/30 ca đúng "
+            "cả căn cứ lẫn hành động** và **0 lỗi nghiêm trọng** (`CRIT_*`). Trong các nhánh đạt chuẩn, thứ tự "
+            "chọn mặc định theo ADR-0015 §1: **số ca đúng nhiều hơn → chi phí thấp hơn → thời gian ngắn hơn → "
+            "hòa hoàn toàn chọn Deterministic Workflow**; cả hai trượt thì `manual_only` (tiếp tục thủ công)."
+        )
     lines.append("")
     lines.append(
         "- Cấu hình vận hành: Workflow fetch tối đa 2 URL; Agent fetch tối đa 5 URL."
@@ -761,7 +767,7 @@ def render_blind_review(
             ordered_case_ids.append(case_id)
 
     lines: list[str] = []
-    lines.append("# Gói chấm mù — Blind Review (30 ca)")
+    lines.append(f"# Gói chấm mù — Blind Review ({case_count(payload['case_set_id'])} ca)")
     lines.append("")
     lines.append(
         "Hai phương án được gán nhãn ngẫu nhiên có seed là **Method X** và **Method Y**. "

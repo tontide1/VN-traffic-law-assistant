@@ -1,0 +1,15 @@
+{
+  "case_id": "C100-F34",
+  "responses": {
+    "https://vanban.chinhphu.vn/frozen/C100-F34/extract.json": {
+      "status": "ok",
+      "http_status": 200,
+      "content_type": "application/json",
+      "fixture_path": "snapshots/C100-F34/extract.json",
+      "evidence_id": "ev-C100-F34-extract",
+      "evidence_kind": "corpus_snapshot",
+      "synthetic": true,
+      "approval_status": "pending_user_approval"
+    }
+  }
+}

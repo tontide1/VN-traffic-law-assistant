@@ -1,0 +1,22 @@
+{
+  "case_id": "C100-H26",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C100-H26/cross-reference.json",
+        "title": "168/2024/NĐ-CP · Điều 52",
+        "snippet": "Trích lục mô phỏng: 168/2024/NĐ-CP · Điều 52",
+        "source": "frozen"
+      },
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C100-H26/act-7.json",
+        "title": "336/2025/NĐ-CP — 100/2019/NĐ-CP",
+        "snippet": "Trích lục mô phỏng: 336/2025/NĐ-CP — 100/2019/NĐ-CP",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

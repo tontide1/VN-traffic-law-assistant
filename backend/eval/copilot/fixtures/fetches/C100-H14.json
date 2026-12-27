@@ -1,0 +1,25 @@
+{
+  "case_id": "C100-H14",
+  "responses": {
+    "https://vanban.chinhphu.vn/frozen/C100-H14/act-6.json": {
+      "status": "ok",
+      "http_status": 200,
+      "content_type": "application/json",
+      "fixture_path": "snapshots/C100-H14/act-6.json",
+      "evidence_id": "ev-C100-H14-act-6",
+      "evidence_kind": "amending_act",
+      "synthetic": true,
+      "approval_status": "pending_user_approval"
+    },
+    "https://congbao.chinhphu.vn/frozen/C100-H14/stay.json": {
+      "status": "ok",
+      "http_status": 200,
+      "content_type": "application/json",
+      "fixture_path": "snapshots/C100-H14/stay.json",
+      "evidence_id": "ev-C100-H14-stay",
+      "evidence_kind": "official_gazette",
+      "synthetic": true,
+      "approval_status": "pending_user_approval"
+    }
+  }
+}

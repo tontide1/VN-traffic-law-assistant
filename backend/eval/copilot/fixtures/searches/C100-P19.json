@@ -1,0 +1,16 @@
+{
+  "case_id": "C100-P19",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C100-P19/catalog.json",
+        "title": "18/VBHN-BCA@2025-04-26 · toàn văn bản",
+        "snippet": "Trích lục mô phỏng: 18/VBHN-BCA@2025-04-26 · toàn văn bản",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

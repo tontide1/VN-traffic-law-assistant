@@ -1,0 +1,16 @@
+{
+  "case_id": "C100-F34",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C100-F34/extract.json",
+        "title": "47/2024/TT-BGTVT · Điều 8",
+        "snippet": "Trích lục mô phỏng: 47/2024/TT-BGTVT · Điều 8",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

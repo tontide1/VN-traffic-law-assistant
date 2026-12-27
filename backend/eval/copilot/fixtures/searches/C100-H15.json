@@ -1,0 +1,22 @@
+{
+  "case_id": "C100-H15",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C100-H15/act-10.json",
+        "title": "37/2026/TT-BCA — 79/2024/TT-BCA",
+        "snippet": "Trích lục mô phỏng: 37/2026/TT-BCA — 79/2024/TT-BCA",
+        "source": "frozen"
+      },
+      {
+        "url": "https://congbao.chinhphu.vn/frozen/C100-H15/stay.json",
+        "title": "79/2024/TT-BCA · Điều 16 khoản 2 điểm c",
+        "snippet": "Trích lục mô phỏng: 79/2024/TT-BCA · Điều 16 khoản 2 điểm c",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

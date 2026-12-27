@@ -1,0 +1,16 @@
+{
+  "case_id": "C100-P26",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C100-P26/act-16.json",
+        "title": "24/2026/TT-BXD — 47/2024/TT-BGTVT",
+        "snippet": "Trích lục mô phỏng: 24/2026/TT-BXD — 47/2024/TT-BGTVT",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

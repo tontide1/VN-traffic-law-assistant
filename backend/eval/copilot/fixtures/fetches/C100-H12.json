@@ -1,0 +1,15 @@
+{
+  "case_id": "C100-H12",
+  "responses": {
+    "https://vbpl.vn/frozen/C100-H12/blocked.json": {
+      "status": "source_blocked_waf",
+      "http_status": 403,
+      "content_type": "application/json",
+      "fixture_path": "snapshots/C100-H12/blocked.json",
+      "evidence_id": "ev-C100-H12-blocked",
+      "evidence_kind": "blocked_or_unreadable",
+      "synthetic": true,
+      "approval_status": "pending_user_approval"
+    }
+  }
+}

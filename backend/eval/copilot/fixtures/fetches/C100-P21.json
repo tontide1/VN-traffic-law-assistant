@@ -1,0 +1,15 @@
+{
+  "case_id": "C100-P21",
+  "responses": {
+    "https://vanban.chinhphu.vn/frozen/C100-P21/act-3.json": {
+      "status": "ok",
+      "http_status": 200,
+      "content_type": "application/json",
+      "fixture_path": "snapshots/C100-P21/act-3.json",
+      "evidence_id": "ev-C100-P21-act-3",
+      "evidence_kind": "amending_act",
+      "synthetic": true,
+      "approval_status": "pending_user_approval"
+    }
+  }
+}

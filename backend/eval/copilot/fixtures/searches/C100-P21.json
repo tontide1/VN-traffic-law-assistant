@@ -1,0 +1,16 @@
+{
+  "case_id": "C100-P21",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C100-P21/act-3.json",
+        "title": "236/2026/NĐ-CP — 151/2024/NĐ-CP",
+        "snippet": "Trích lục mô phỏng: 236/2026/NĐ-CP — 151/2024/NĐ-CP",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

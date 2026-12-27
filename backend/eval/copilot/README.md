@@ -4,6 +4,25 @@ Bộ chạy đối chứng hai nhánh `workflow` và `agent` trên đúng bộ 3
 (`eval/copilot/cases.jsonl` + `eval/copilot/fixtures/`). Harness chỉ gọi graph production với
 LLM/Search/Fetcher được tiêm; **không** sửa cấu hình vận hành, không tự chạy trong pytest/CI.
 
+## Bộ mở rộng 100 ca (ngoại tuyến)
+
+Từ `backend/`, chạy bằng Bash:
+
+```bash
+cases=(--cases-path eval/copilot/cases_100.jsonl --case-set-id copilot-eval-100-v1)
+uv run python -m eval.copilot.cli --mode mock "${cases[@]}" --out-dir .scratch/copilot-eval-100-mock
+```
+
+Hoặc chạy bốn lần với `--batch 25 --batch-index N` (N từ 0 đến 3) rồi dùng
+`uv run python -m eval.copilot.cli --merge-batches --out-dir .scratch/copilot-eval-100-mock`.
+Dùng thư mục riêng, không trộn batch cũ.
+
+Bộ này giữ 30 dòng AC10, thêm 25 ca định kỳ, 25 phản hồi và 20 ca khó (tổng 35/35/30).
+Các snapshot mới mô phỏng nguồn từ định danh, điều khoản và bảng trong corpus v3;
+lịch sử, xung đột và dữ liệu cá nhân là giả lập, chưa duyệt. Mock kiểm đường chạy,
+không đo chất lượng model. Bộ 100 **không** dùng để chọn nhánh; ngưỡng 27/30 và
+`evaluate_branch().qualified` chỉ dành cho AC10.
+
 ## Chế độ
 
 - `--mode mock`: chạy ngoại tuyến, LLM mock tất định, chi phí `$0`, không gọi OpenRouter/Search/Fetcher

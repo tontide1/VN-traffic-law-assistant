@@ -1,0 +1,16 @@
+{
+  "case_id": "C100-H19",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C100-H19/unsigned.json",
+        "title": "Văn bản hợp nhất — chưa rõ số và ngày",
+        "snippet": "Trích lục mô phỏng: Văn bản hợp nhất — chưa rõ số và ngày",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

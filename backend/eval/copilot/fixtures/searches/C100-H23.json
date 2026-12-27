@@ -1,0 +1,16 @@
+{
+  "case_id": "C100-H23",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C100-H23/page.html",
+        "title": "94/2026/NĐ-CP · Điều 5",
+        "snippet": "Trích lục mô phỏng: 94/2026/NĐ-CP · Điều 5",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

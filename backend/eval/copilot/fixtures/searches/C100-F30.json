@@ -1,0 +1,22 @@
+{
+  "case_id": "C100-F30",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://vbpl.vn/frozen/C100-F30/history.json",
+        "title": "336/2025/NĐ-CP · Điều 26",
+        "snippet": "Trích lục mô phỏng: 336/2025/NĐ-CP · Điều 26",
+        "source": "frozen"
+      },
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C100-F30/extract.json",
+        "title": "336/2025/NĐ-CP · Điều 26",
+        "snippet": "Trích lục mô phỏng: 336/2025/NĐ-CP · Điều 26",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

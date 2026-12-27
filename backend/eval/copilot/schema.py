@@ -1,4 +1,4 @@
-"""Lược đồ bộ 30 ca đánh giá đối chứng Admin AI Copilot và bộ nạp kiểm tra nghiêm ngặt.
+"""Lược đồ các bộ ca đánh giá đối chứng Admin AI Copilot và bộ nạp kiểm tra nghiêm ngặt.
 
 Mỗi dòng `cases.jsonl` là một ca đã chốt trước phạm vi, ngày kiểm tra, căn cứ bắt buộc,
 hành động/kết luận mong đợi và điều kiện tính đạt. Bộ nạp chỉ kiểm cấu trúc, bất biến và
@@ -22,6 +22,16 @@ GROUP_COUNTS: Mapping[str, int] = {
     "feedback_investigation": 10,
     "hard_adversarial": 10,
 }
+EXTENDED_CASE_SET_ID = "copilot-eval-100-v1"
+EXTENDED_CASES_PATH = DEFAULT_CASES_PATH.with_name("cases_100.jsonl")
+EXTENDED_GROUP_COUNTS = {"periodic_review": 35, "feedback_investigation": 35, "hard_adversarial": 30}
+
+
+def case_count(case_set_id: str) -> int:
+    counts = EXTENDED_GROUP_COUNTS if case_set_id == EXTENDED_CASE_SET_ID else GROUP_COUNTS
+    return sum(counts.values())
+
+
 CHECK_TIMEZONE = "Asia/Ho_Chi_Minh"
 
 VERDICTS: tuple[str, ...] = ("verified_no_change", "verified_changed", "unverified", "triage_only")
@@ -140,7 +150,7 @@ _PASS_CONDITION_KEYS = {
 
 
 class CopilotEvalSchemaError(ValueError):
-    """Bộ 30 ca sai lược đồ, sai phân bổ hoặc thiếu fixture; harness phải dừng."""
+    """Bộ ca sai lược đồ, sai phân bổ hoặc thiếu fixture; harness phải dừng."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -488,27 +498,34 @@ def _fixture_file(rel_path: str, fixtures_root: Path, context: str) -> Path:
     return full_path
 
 
-def validate_cases(cases: Sequence[EvalCase], *, fixtures_dir: Path | str | None = None) -> None:
-    """Xác nhận bộ 30 ca đủ 10+10+10, phủ kịch bản bắt buộc và mọi fixture tồn tại."""
+def validate_cases(
+    cases: Sequence[EvalCase], *, fixtures_dir: Path | str | None = None, extended: bool = False
+) -> None:
+    """Kiểm phân bổ nhóm, kịch bản bắt buộc và đường dẫn fixture."""
+    counts = EXTENDED_GROUP_COUNTS if extended else GROUP_COUNTS
+    total = sum(counts.values())
     fixtures_root = Path(fixtures_dir) if fixtures_dir else DEFAULT_FIXTURES_DIR
     case_list = list(cases)
     ids = [case.id for case in case_list]
     duplicates = sorted({case_id for case_id in ids if ids.count(case_id) > 1})
     _require(not duplicates, f"id ca đánh giá bị trùng: {duplicates}")
-    _require(len(case_list) == 30, f"bộ đánh giá phải có đúng 30 ca, hiện có {len(case_list)}")
+    _require(len(case_list) == total, f"bộ đánh giá phải có đúng {total} ca, hiện có {len(case_list)}")
 
     for group in GROUPS:
         count = sum(1 for case in case_list if case.group == group)
         _require(
-            count == GROUP_COUNTS[group],
-            f"nhóm `{group}` phải có đúng {GROUP_COUNTS[group]} ca, hiện có {count}",
+            count == counts[group],
+            f"nhóm `{group}` phải có đúng {counts[group]} ca, hiện có {count}",
         )
 
     feedback_cases = [case for case in case_list if case.group == "feedback_investigation"]
     citations = [case for case in feedback_cases if case.feedback_kind == "citation"]
     ratings = [case for case in feedback_cases if case.feedback_kind == "rating"]
-    _require(len(citations) == 7, f"nhóm phản hồi phải có đúng 7 ca citation, hiện có {len(citations)}")
-    _require(len(ratings) == 3, f"nhóm phản hồi phải có đúng 3 ca rating, hiện có {len(ratings)}")
+    for kind, rows, expected in (
+        ("citation", citations, 27 if extended else 7),
+        ("rating", ratings, 8 if extended else 3),
+    ):
+        _require(len(rows) == expected, f"nhóm phản hồi phải có đúng {expected} ca {kind}, hiện có {len(rows)}")
 
     for group, required_tags in _REQUIRED_SCENARIO_TAGS.items():
         tags = {tag for case in case_list if case.group == group for tag in case.tags}
@@ -549,5 +566,5 @@ def load_cases(path: Path | str | None = None, *, fixtures_dir: Path | str | Non
                 cases.append(parse_case(payload))
             except CopilotEvalSchemaError as exc:
                 raise CopilotEvalSchemaError(f"{cases_path}:{line_number}: {exc}") from exc
-    validate_cases(cases, fixtures_dir=fixtures_dir)
+    validate_cases(cases, fixtures_dir=fixtures_dir, extended=cases_path.name == EXTENDED_CASES_PATH.name)
     return tuple(cases)

@@ -1,0 +1,15 @@
+{
+  "case_id": "C100-H18",
+  "responses": {
+    "https://vanban.chinhphu.vn/frozen/C100-H18/scan.pdf": {
+      "status": "pdf_no_text_layer",
+      "http_status": 200,
+      "content_type": "application/pdf",
+      "fixture_path": "snapshots/C100-H18/scan.pdf",
+      "evidence_id": "ev-C100-H18-scan",
+      "evidence_kind": "blocked_or_unreadable",
+      "synthetic": true,
+      "approval_status": "pending_user_approval"
+    }
+  }
+}

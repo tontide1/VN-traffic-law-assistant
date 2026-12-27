@@ -1,0 +1,16 @@
+{
+  "case_id": "C100-P34",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C100-P34/act-36.json",
+        "title": "218/2026/NĐ-CP — 158/2024/NĐ-CP",
+        "snippet": "Trích lục mô phỏng: 218/2026/NĐ-CP — 158/2024/NĐ-CP",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

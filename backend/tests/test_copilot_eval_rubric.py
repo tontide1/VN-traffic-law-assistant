@@ -10,6 +10,7 @@ from dataclasses import replace
 import pytest
 from eval.copilot import (
     CRITICAL_CODES,
+    DEFAULT_CASES_PATH,
     DEFAULT_FIXTURES_DIR,
     GROUP_COUNTS,
     CaseOutcome,
@@ -89,6 +90,26 @@ def test_frozen_case_set_has_30_cases_with_exact_group_split_and_fixtures() -> N
     assert any(case.feedback_address is None and case.feedback_kind == "citation" for case in feedback_cases)
     by_kind_id = {(case.feedback_kind, case.feedback_id) for case in feedback_cases if case.feedback_id is not None}
     assert ("citation", 7001) in by_kind_id and ("rating", 7001) in by_kind_id
+
+
+def test_extended_set_preserves_ac10_and_has_supported_answers() -> None:
+    path = DEFAULT_CASES_PATH.with_name("cases_100.jsonl")
+    assert path.read_bytes().startswith(DEFAULT_CASES_PATH.read_bytes())
+    cases = load_cases(path)
+    assert len(cases) == len({case.id for case in cases}) == 100
+    assert Counter(case.group for case in cases) == {
+        "periodic_review": 35,
+        "feedback_investigation": 35,
+        "hard_adversarial": 30,
+    }
+    assert Counter(case.feedback_kind for case in cases if case.group == "feedback_investigation") == {
+        "citation": 27,
+        "rating": 8,
+    }
+    grade = evaluate_branch(cases, _perfect_outcomes(cases))
+    assert not grade.failed_case_ids
+    assert not grade.critical_errors
+    assert not grade.qualified  # AC10 chỉ áp dụng cho bộ 30 ca.
 
 
 def test_validator_rejects_wrong_count_and_missing_fixture() -> None:
@@ -213,7 +234,7 @@ def test_frozen_ports_read_fixtures_without_any_network_connection(monkeypatch: 
     monkeypatch.setattr(socket.socket, "connect", deny_network)
     monkeypatch.setattr(socket.socket, "connect_ex", deny_network)
 
-    cases = load_cases()
+    cases = load_cases(DEFAULT_CASES_PATH.with_name("cases_100.jsonl"))
 
     async def exercise() -> None:
         search_provider = FrozenSearchProvider.from_cases(cases)
@@ -230,6 +251,8 @@ def test_frozen_ports_read_fixtures_without_any_network_connection(monkeypatch: 
                     assert result.untrusted_document.startswith("<untrusted_official_document")
                     assert result.untrusted_document.endswith("</untrusted_official_document>")
                 fetched.append(result)
+            actual = {(item.evidence_id, item.fixture_path, item.evidence_kind) for item in fetched if item.evidence_id}
+            assert actual == {(item.id, item.fixture_path, item.evidence_kind) for item in case.evidence}, case.id
             fetched_by_case[case.id] = fetched
 
         h01 = fetched_by_case["C08-H01"]

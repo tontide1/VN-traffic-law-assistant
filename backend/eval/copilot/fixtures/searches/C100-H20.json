@@ -1,0 +1,22 @@
+{
+  "case_id": "C100-H20",
+  "responses": [],
+  "default": {
+    "results": [
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C100-H20/record-2024-09-11.json",
+        "title": "41/VBHN-BCA · 2024-09-11",
+        "snippet": "Trích lục mô phỏng: 41/VBHN-BCA · 2024-09-11",
+        "source": "frozen"
+      },
+      {
+        "url": "https://vanban.chinhphu.vn/frozen/C100-H20/record-2025-09-11.json",
+        "title": "41/VBHN-BCA · 2025-09-11",
+        "snippet": "Trích lục mô phỏng: 41/VBHN-BCA · 2025-09-11",
+        "source": "frozen"
+      }
+    ],
+    "degraded": false,
+    "error_code": null
+  }
+}

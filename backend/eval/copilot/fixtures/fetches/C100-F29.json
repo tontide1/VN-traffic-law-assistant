@@ -1,0 +1,15 @@
+{
+  "case_id": "C100-F29",
+  "responses": {
+    "https://vanban.chinhphu.vn/frozen/C100-F29/catalog.json": {
+      "status": "ok",
+      "http_status": 200,
+      "content_type": "application/json",
+      "fixture_path": "snapshots/C100-F29/catalog.json",
+      "evidence_id": "ev-C100-F29-catalog",
+      "evidence_kind": "metadata_property",
+      "synthetic": true,
+      "approval_status": "pending_user_approval"
+    }
+  }
+}
