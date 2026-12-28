@@ -6,6 +6,7 @@ import type { Account } from "../lib/account";
 
 afterEach(() => {
   cleanup();
+  Reflect.deleteProperty(navigator, "clipboard");
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -313,5 +314,224 @@ describe("cài đặt MCP trong Cài đặt tài khoản", () => {
     expect(connectionReads).toBe(2);
     expect(screen.queryByText("Claude")).toBeNull();
     expect(sent.filter((c) => c.method === "POST" && c.url === "/api/auth/password")).toHaveLength(1);
+  });
+
+  const connection = (grant_id: string, client_name = "Claude") => ({
+    grant_id,
+    client_name,
+    created_at: "2026-12-01T10:00:00Z",
+    expires_at: "2026-12-31T10:00:00Z",
+    last_used_at: null,
+  });
+
+  const stubOrigin = (origin = "https://staging.vntrafficlawbot.app") => {
+    vi.stubGlobal("location", { origin });
+  };
+
+  const stubClipboard = (writeText: (text: string) => Promise<void>) => {
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  };
+
+  it("hiển thị lối tắt Claude và đủ ba bước ChatGPT trước tùy chọn xếp lại", async () => {
+    stubOrigin();
+    stubSettingsRoutes({
+      "GET /oauth/account/preferences": () => jsonResponse({ mcp_rerank_enabled: false, rerank_available: true }),
+      "GET /oauth/account/connections": () => jsonResponse({ connections: [] }),
+    });
+    openSettings();
+
+    const claude = await screen.findByRole("button", { name: "Thêm vào Claude" });
+    const url = screen.getByLabelText("Địa chỉ MCP") as HTMLInputElement;
+    expect(url.value).toBe("https://staging.vntrafficlawbot.app/mcp");
+    expect(screen.getByText(/Tên và địa chỉ đã được điền sẵn/)).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Kết nối ChatGPT" })).toBeTruthy();
+    const steps = screen.getByRole("list").querySelectorAll("li");
+    expect(steps).toHaveLength(3);
+    expect(steps[0].textContent).toContain("Settings → Apps");
+    expect(steps[0].textContent).toContain("Developer mode");
+    expect(steps[1].textContent).toContain("Create");
+    expect(steps[1].textContent).toContain("Luật giao thông Việt Nam");
+    expect(steps[1].textContent).toContain("OAuth");
+    expect(steps[2].textContent).toContain("quét công cụ");
+    expect(screen.getByText(/Nếu không thấy tùy chọn tạo ứng dụng/)).toBeTruthy();
+
+    const toggle = screen.getByRole("switch");
+    expect(claude.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("mở Claude trong tab mới với tên và URL được mã hóa đúng một lần", async () => {
+    stubOrigin();
+    stubSettingsRoutes({
+      "GET /oauth/account/preferences": () => jsonResponse({ mcp_rerank_enabled: false, rerank_available: true }),
+      "GET /oauth/account/connections": () => jsonResponse({ connections: [] }),
+    });
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    openSettings();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Thêm vào Claude" }));
+    expect(open).toHaveBeenCalledTimes(1);
+    const [href, target, features] = open.mock.calls[0];
+    expect(target).toBe("_blank");
+    expect(String(features)).toContain("noopener");
+    const parsed = new URL(String(href));
+    expect(`${parsed.origin}${parsed.pathname}`).toBe("https://claude.ai/customize/connectors");
+    expect(parsed.searchParams.get("modal")).toBe("add-custom-connector");
+    expect(parsed.searchParams.get("connectorName")).toBe("Luật giao thông Việt Nam");
+    expect(parsed.searchParams.get("connectorUrl")).toBe("https://staging.vntrafficlawbot.app/mcp");
+    expect(String(href)).toContain(
+      `connectorName=${encodeURIComponent("Luật giao thông Việt Nam")}`,
+    );
+    expect(String(href)).toContain(
+      `connectorUrl=${encodeURIComponent("https://staging.vntrafficlawbot.app/mcp")}`,
+    );
+  });
+
+  // Hợp đồng: quay lại từ Claude mới tải lại danh sách, đúng một lần cho mỗi lần mở kể cả khi hủy;
+  // không suy ra quyền từ cú bấm và không gọi trùng khi cả focus lẫn visibilitychange cùng bắn.
+  it("quay lại từ Claude tải lại quyền đúng một lần và chỉ tin dữ liệu máy chủ", async () => {
+    stubOrigin();
+    let connections = [connection("grant-old", "Ứng dụng cũ")];
+    let reads = 0;
+    stubSettingsRoutes({
+      "GET /oauth/account/preferences": () => jsonResponse({ mcp_rerank_enabled: false, rerank_available: true }),
+      "GET /oauth/account/connections": () => {
+        reads += 1;
+        return jsonResponse({ connections });
+      },
+    });
+    vi.spyOn(window, "open").mockReturnValue(null);
+    openSettings();
+
+    await screen.findByText("Ứng dụng cũ");
+    expect(reads).toBe(1);
+
+    connections = [];
+    fireEvent.click(screen.getByRole("button", { name: "Thêm vào Claude" }));
+    expect(screen.getByText("Ứng dụng cũ")).toBeTruthy();
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await waitFor(() => expect(reads).toBe(2));
+    await waitFor(() => expect(screen.getByText("Chưa có kết nối nào.")).toBeTruthy());
+    expect(screen.queryByRole("button", { name: "Thu hồi" })).toBeNull();
+
+    connections = [connection("grant-claude")];
+    fireEvent.click(screen.getByRole("button", { name: "Thêm vào Claude" }));
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    await waitFor(() => expect(reads).toBe(3));
+    expect(await screen.findByText("Claude")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Thu hồi" })).toBeTruthy();
+
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(reads).toBe(3);
+  });
+
+  it("tải lại quyền lỗi thì báo lỗi thay vì kết luận chưa có quyền", async () => {
+    stubOrigin();
+    let reads = 0;
+    stubSettingsRoutes({
+      "GET /oauth/account/preferences": () => jsonResponse({ mcp_rerank_enabled: false, rerank_available: true }),
+      "GET /oauth/account/connections": () => {
+        reads += 1;
+        return reads === 1
+          ? jsonResponse({ connections: [] })
+          : jsonResponse({ detail: "Không tải được quyền OAuth" }, 500);
+      },
+    });
+    vi.spyOn(window, "open").mockReturnValue(null);
+    openSettings();
+
+    await screen.findByText("Chưa có kết nối nào.");
+    fireEvent.click(screen.getByRole("button", { name: "Thêm vào Claude" }));
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+
+    expect(await screen.findByText("Không tải được quyền OAuth")).toBeTruthy();
+    expect(screen.queryByText("Chưa có kết nối nào.")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Thu hồi" })).toBeNull();
+  });
+
+  it("phản hồi tải cũ không làm hiện lại quyền vừa thu hồi", async () => {
+    stubOrigin();
+    let reads = 0;
+    let resolveStale!: (res: Response) => void;
+    stubSettingsRoutes({
+      "GET /oauth/account/preferences": () => jsonResponse({ mcp_rerank_enabled: false, rerank_available: true }),
+      "GET /oauth/account/connections": () => {
+        reads += 1;
+        if (reads === 1) return jsonResponse({ connections: [connection("grant-1")] });
+        return new Promise<Response>((resolve) => {
+          resolveStale = resolve;
+        });
+      },
+      "DELETE /oauth/account/connections/grant-1": () => new Response(null, { status: 204 }),
+    });
+    vi.spyOn(window, "open").mockReturnValue(null);
+    openSettings();
+
+    await screen.findByText("Claude");
+    fireEvent.click(screen.getByRole("button", { name: "Thêm vào Claude" }));
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    await waitFor(() => expect(reads).toBe(2));
+
+    fireEvent.click(screen.getByRole("button", { name: "Thu hồi" }));
+    await waitFor(() => expect(screen.getByText("Chưa có kết nối nào.")).toBeTruthy());
+    expect(screen.queryByText("Claude")).toBeNull();
+
+    await act(async () => {
+      resolveStale(jsonResponse({ connections: [connection("grant-1")] }));
+    });
+    expect(screen.getByText("Chưa có kết nối nào.")).toBeTruthy();
+    expect(screen.queryByText("Claude")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Thu hồi" })).toBeNull();
+  });
+
+  it("sao chép đúng URL, báo thành công và vẫn chọn tay được khi trình duyệt chặn", async () => {
+    stubOrigin();
+    stubSettingsRoutes({
+      "GET /oauth/account/preferences": () => jsonResponse({ mcp_rerank_enabled: false, rerank_available: true }),
+      "GET /oauth/account/connections": () => jsonResponse({ connections: [] }),
+    });
+    const writeText = vi.fn(async (_text: string) => {});
+    stubClipboard(writeText);
+    openSettings();
+
+    const input = (await screen.findByLabelText("Địa chỉ MCP")) as HTMLInputElement;
+    expect(input.value).toBe("https://staging.vntrafficlawbot.app/mcp");
+    expect(input.readOnly).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Sao chép URL" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("https://staging.vntrafficlawbot.app/mcp"));
+    expect(await screen.findByText("Đã sao chép URL.")).toBeTruthy();
+
+    writeText.mockRejectedValueOnce(new Error("blocked"));
+    fireEvent.click(screen.getByRole("button", { name: "Sao chép URL" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Không sao chép tự động được");
+    expect(input.value).toBe("https://staging.vntrafficlawbot.app/mcp");
+    expect(input.readOnly).toBe(true);
+    expect(input.disabled).toBe(false);
+  });
+
+  it("OAuth tắt (404) thì ẩn cả lối tắt Claude/ChatGPT", async () => {
+    stubOrigin();
+    const sent = stubSettingsRoutes({
+      "GET /oauth/account/preferences": () => jsonResponse({ mcp_rerank_enabled: false, rerank_available: true }),
+      "GET /oauth/account/connections": () => jsonResponse({ detail: "not found" }, 404),
+    });
+    openSettings();
+
+    await screen.findByRole("switch");
+    await waitFor(() => expect(sent.some((c) => c.url === "/oauth/account/connections")).toBe(true));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Thêm vào Claude" })).toBeNull());
+    expect(screen.queryByText("Kết nối ChatGPT")).toBeNull();
+    expect(screen.queryByText("Kết nối OAuth MCP")).toBeNull();
   });
 });

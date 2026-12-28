@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { formatDate } from "../lib/format";
 import { ApiError } from "../lib/sse";
 import {
@@ -11,17 +11,31 @@ import {
   type OAuthConnection,
 } from "../lib/mcpOAuth";
 
+const CLAUDE_CONNECTOR_NAME = "Luật giao thông Việt Nam";
+
+const mcpUrl = () => new URL("/mcp", window.location.origin).toString();
+
+const claudeConnectorUrl = (url: string) =>
+  "https://claude.ai/customize/connectors?modal=add-custom-connector" +
+  `&connectorName=${encodeURIComponent(CLAUDE_CONNECTOR_NAME)}` +
+  `&connectorUrl=${encodeURIComponent(url)}`;
+
 export function McpSettings({ connectionsRefreshKey = 0 }: { connectionsRefreshKey?: number }) {
   const [prefs, setPrefs] = useState<McpPreferences | null>(null);
   const [prefsLoaded, setPrefsLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [connections, setConnections] = useState<OAuthConnection[] | null>(null);
+  const [connectionsChecked, setConnectionsChecked] = useState(false);
   const [connectionsOff, setConnectionsOff] = useState(false);
   const [connectionsError, setConnectionsError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [revoking, setRevoking] = useState<string | null>(null);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [copyStatus, setCopyStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const revokingRef = useRef(false);
+  const connectionsSeqRef = useRef(0);
+  const revokedIdsRef = useRef(new Set<string>());
+  const claudeReturnPendingRef = useRef(false);
 
   useEffect(() => {
     let live = true;
@@ -41,27 +55,53 @@ export function McpSettings({ connectionsRefreshKey = 0 }: { connectionsRefreshK
     };
   }, []);
 
+  const loadConnections = useCallback(async () => {
+    const seq = ++connectionsSeqRef.current;
+    setConnectionsError(null);
+    try {
+      const list = await fetchOAuthConnections();
+      if (seq !== connectionsSeqRef.current) return;
+      setConnections(list.filter((c) => !revokedIdsRef.current.has(c.grant_id)));
+      setConnectionsOff(false);
+      setConnectionsChecked(true);
+    } catch (err) {
+      if (seq !== connectionsSeqRef.current) return;
+      setConnections(null);
+      if (err instanceof ApiError && err.status === 404) setConnectionsOff(true);
+      else setConnectionsError(apiErrorMessage(err, "Không tải được danh sách kết nối."));
+      setConnectionsChecked(true);
+    }
+  }, []);
+
   useEffect(() => {
     if (!prefsLoaded) return;
-    let live = true;
-    setConnections(null);
-    setConnectionsError(null);
-    (async () => {
-      try {
-        const list = await fetchOAuthConnections();
-        if (!live) return;
-        setConnections(list);
-        setConnectionsOff(false);
-      } catch (err) {
-        if (!live) return;
-        if (err instanceof ApiError && err.status === 404) setConnectionsOff(true);
-        else setConnectionsError(apiErrorMessage(err, "Không tải được danh sách kết nối."));
-      }
-    })();
-    return () => {
-      live = false;
+    void loadConnections();
+  }, [prefsLoaded, connectionsRefreshKey, loadConnections]);
+
+  useEffect(
+    () => () => {
+      // Vô hiệu phản hồi đang chờ khi gỡ component để không ghi state cũ.
+      connectionsSeqRef.current += 1;
+    },
+    [],
+  );
+
+  useEffect(() => {
+    const reloadIfReturned = () => {
+      if (!claudeReturnPendingRef.current || document.visibilityState === "hidden") return;
+      claudeReturnPendingRef.current = false;
+      void loadConnections();
     };
-  }, [prefsLoaded, connectionsRefreshKey]);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") reloadIfReturned();
+    };
+    window.addEventListener("focus", reloadIfReturned);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("focus", reloadIfReturned);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [loadConnections]);
 
   const toggleRerank = async (next: boolean) => {
     if (saving || !prefs) return;
@@ -85,6 +125,9 @@ export function McpSettings({ connectionsRefreshKey = 0 }: { connectionsRefreshK
     setNote(null);
     try {
       await revokeOAuthConnection(grantId);
+      // Bỏ mọi lượt tải danh sách đang chờ để phản hồi cũ không làm sống lại quyền vừa thu hồi.
+      revokedIdsRef.current.add(grantId);
+      connectionsSeqRef.current += 1;
       setConnections((list) => (list ? list.filter((c) => c.grant_id !== grantId) : list));
       setNote({ ok: true, text: "Đã thu hồi kết nối OAuth MCP." });
     } catch (err) {
@@ -95,12 +138,93 @@ export function McpSettings({ connectionsRefreshKey = 0 }: { connectionsRefreshK
     }
   };
 
+  const openClaude = () => {
+    claudeReturnPendingRef.current = true;
+    window.open(claudeConnectorUrl(mcpUrl()), "_blank", "noopener,noreferrer");
+  };
+
+  const copyMcpUrl = async () => {
+    try {
+      if (!navigator.clipboard) throw new Error("clipboard_unavailable");
+      await navigator.clipboard.writeText(mcpUrl());
+      setCopyStatus({ ok: true, text: "Đã sao chép URL." });
+    } catch {
+      setCopyStatus({
+        ok: false,
+        text: "Không sao chép tự động được. Hãy chọn và sao chép địa chỉ bằng tay.",
+      });
+    }
+  };
+
   if (!prefs && !loadError) return null;
+
+  const endpoint = mcpUrl();
 
   return (
     <section aria-label="Cài đặt MCP" className="flex flex-col gap-3 border-t border-line pt-4">
       <h3 className="font-bold text-ink">Kết nối MCP</h3>
       {loadError && <p role="alert" className="text-[13px] text-err">{loadError}</p>}
+
+      {prefs && connectionsChecked && !connectionsOff && (
+        <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface-2/50 p-3">
+          <div className="flex flex-col gap-1.5">
+            <button
+              type="button"
+              onClick={openClaude}
+              className="self-start h-9 px-3.5 rounded-lg bg-brand-700 text-white text-[13px] font-semibold disabled:opacity-60"
+            >
+              Thêm vào Claude
+            </button>
+            <p className="text-[12px] text-ink-mute leading-snug">
+              Tên và địa chỉ đã được điền sẵn. Xác nhận thêm trên Claude rồi cấp quyền tra cứu khi được hỏi.
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <h4 className="font-semibold text-ink">Kết nối ChatGPT</h4>
+            <ol className="list-decimal pl-4 flex flex-col gap-1 text-[13px] text-ink-soft">
+              <li>
+                Trên ChatGPT bản web, vào <b className="font-semibold text-ink">Settings → Apps</b>. Bật{" "}
+                <b className="font-semibold text-ink">Developer mode</b> trong{" "}
+                <b className="font-semibold text-ink">Advanced settings</b> nếu được yêu cầu.
+              </li>
+              <li>
+                Chọn <b className="font-semibold text-ink">Create</b> để thêm ứng dụng, đặt tên{" "}
+                <b className="font-semibold text-ink">Luật giao thông Việt Nam</b>, dán địa chỉ bên dưới và chọn{" "}
+                <b className="font-semibold text-ink">OAuth</b>.
+              </li>
+              <li>
+                Làm theo yêu cầu quét công cụ và cấp quyền, hoàn tất tạo ứng dụng rồi chọn ứng dụng trong cuộc trò
+                chuyện mới.
+              </li>
+            </ol>
+            <input
+              type="text"
+              readOnly
+              value={endpoint}
+              aria-label="Địa chỉ MCP"
+              onFocus={(e) => e.currentTarget.select()}
+              className="h-9 w-full min-w-0 rounded-lg border border-line bg-surface px-2.5 code text-ink outline-none focus:border-brand-400"
+            />
+            <button
+              type="button"
+              onClick={() => void copyMcpUrl()}
+              className="self-start h-8 px-3 rounded-lg border-[1.5px] border-line-3 hover:border-brand-400 text-[13px] font-semibold text-ink transition-colors"
+            >
+              Sao chép URL
+            </button>
+            {copyStatus && (
+              <p role={copyStatus.ok ? "status" : "alert"} className={`text-[13px] ${copyStatus.ok ? "text-ok" : "text-err"}`}>
+                {copyStatus.text}
+              </p>
+            )}
+            <p className="text-[12px] text-ink-mute leading-snug">
+              Nếu không thấy tùy chọn tạo ứng dụng, hãy kiểm tra tài khoản của bạn có hỗ trợ thêm ứng dụng MCP tùy
+              chỉnh hay không.
+            </p>
+          </div>
+        </div>
+      )}
 
       {prefs && (
         <div className="flex items-center justify-between gap-3">
