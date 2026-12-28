@@ -1,6 +1,6 @@
 # Ghi nhận bộ số liệu benchmark độc lập
 
-> **Cập nhật 2026-12-28 ([ADR-0016](../adr/0016-generator-token-and-timeout-budget.md))**: các số liệu dưới đây đo trên cấu hình trước khi nới ngân sách Generator (`timeout_seconds=8.0`, `max_tokens=1400`); cấu hình hiện hành đặt `timeout_seconds=20.0`, `GENERATOR_MAX_TOKENS=4096`, `turn.deadline_seconds=45.0` và chưa có benchmark độc lập mới.
+> **Cập nhật 2026-12-28 ([ADR-0017](../adr/0017-disable-generator-reasoning.md))**: các số liệu dưới đây đo trên cấu hình trước khi đổi ngân sách Generator và trước khi tắt reasoning (`reasoning_effort="low"`, `timeout_seconds=8.0`, `max_tokens=1400`); cấu hình hiện hành đặt `reasoning_effort="none"`, `timeout_seconds=20.0`, `GENERATOR_MAX_TOKENS=4096`, `turn.deadline_seconds=45.0` và chưa có benchmark độc lập mới.
 
 > **Phạm vi và lưu ý**: Tài liệu này ghi nhận kết quả benchmark độc lập do người dùng cung cấp (chạy theo cấu hình thực tế của repo). Các tên cấu hình/nhãn bị nhầm ở bản nháp gốc (Qdrant, GPU VRAM, `ADR-0024`, tên giám khảo) đã được chuẩn hoá về tên thành phần thực tế của repo bên dưới. Chưa có artefact đầu ra từ `backend/eval/` trong repo nên tài liệu này chưa tự động đóng P7 / M4 trên `ROADMAP.md`.
 

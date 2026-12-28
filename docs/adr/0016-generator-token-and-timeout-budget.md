@@ -1,8 +1,8 @@
 # Nới ngân sách token và thời gian của Generator cho `reasoning_effort="low"`
 
-Status: active
+Status: superseded
 Supersedes: ADR-0012
-Superseded-by: -
+Superseded-by: ADR-0017
 
 Giữ nguyên `generator.reasoning_effort = "low"` (10/10 tuân thủ định dạng ở Spike S-02, xem lịch sử [ADR-0005](0005-jev-decision-model-and-analyzer-split.md) và [ADR-0012](0012-p7-independent-benchmark-acceptance.md)), nhưng nới ngân sách token và thời gian của Generator vì reasoning token dùng chung ngân sách `max_tokens`: đặt `GENERATOR_MAX_TOKENS = 4096`, `generator.timeout_seconds = 20.0`, trần thử lại (Retry) `19.6s` và `turn.deadline_seconds = 45.0` (các khoản dự phòng tương ứng trong `pipeline/graph.py`: `GENERAL_RESERVE_SECONDS = 20.8`, `GENERATOR_RESERVE_SECONDS = 20.4`, `RETRY_RESERVE_SECONDS = 0.8`). Các tham số này thay thế các giá trị `1400`/`8.0`/`25.0` đã ghi trong ADR-0012 và bảng cấu hình khởi điểm của [ADR-0009](0009-backend-v1-foundations.md); ADR-0009 vẫn giữ nguyên hiệu lực cho phần nền tảng backend.
 

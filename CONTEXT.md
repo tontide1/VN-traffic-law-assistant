@@ -2,10 +2,10 @@
 
 Tài liệu tham chiếu vận hành cho AI agent: trạng thái repo, bản đồ monorepo, lưu ý dữ liệu `corpus_v2`/`corpus_v3`, hợp đồng HTTP/SSE mà `frontend/` đang tiêu thụ, và lệnh chạy chuẩn. Cập nhật lần cuối: 2026-12-28.
 
-- Thiết kế hai làn, bất biến hệ thống và danh sách 16 ADR (0001–0016): xem [ARCHITECTURE.md](ARCHITECTURE.md) và [docs/adr/](docs/adr/).
+- Thiết kế hai làn, bất biến hệ thống và danh sách 17 ADR (0001–0017): xem [ARCHITECTURE.md](ARCHITECTURE.md) và [docs/adr/](docs/adr/).
 - Từ điển thuật ngữ miền: xem [GLOSSARY.md](GLOSSARY.md).
 - Lộ trình và checklist triển khai: xem [ROADMAP.md](ROADMAP.md).
-- Nghiệm thu benchmark P7/M4: xem [docs/benchmarks/independent-benchmark.md](docs/benchmarks/independent-benchmark.md) và [ADR-0012](docs/adr/0012-p7-independent-benchmark-acceptance.md); cấu hình Generator hiện hành theo [ADR-0016](docs/adr/0016-generator-token-and-timeout-budget.md) (`max_tokens=4096`, `timeout=20.0s`, `turn.deadline=45.0s`).
+- Nghiệm thu benchmark P7/M4: xem [docs/benchmarks/independent-benchmark.md](docs/benchmarks/independent-benchmark.md) và [ADR-0012](docs/adr/0012-p7-independent-benchmark-acceptance.md); cấu hình Generator hiện hành theo [ADR-0017](docs/adr/0017-disable-generator-reasoning.md) (`reasoning_effort="none"`, `max_tokens=4096`, `timeout=20.0s`, `turn.deadline=45.0s`, thay thế ADR-0016).
 - Vận hành corpus và ký duyệt: xem [docs/runbooks/legal-corpus-operations.md](docs/runbooks/legal-corpus-operations.md), [docs/approvals/qcvn41/](docs/approvals/qcvn41/).
 - Remote MCP + OAuth 2.1: xem [ADR-0011](docs/adr/0011-remote-mcp-server-and-oauth.md) và [deploy/staging-oauth-runbook.md](deploy/staging-oauth-runbook.md).
 - Admin AI Copilot (ADR-0015): xem [ADR-0015](docs/adr/0015-admin-ai-copilot-dual-engine.md), [docs/runbooks/copilot-local-ops.md](docs/runbooks/copilot-local-ops.md) và [docs/benchmarks/copilot-dual-engine-benchmark.md](docs/benchmarks/copilot-dual-engine-benchmark.md). Cổng nghiệm thu live AC10 **đã đạt** trên bộ 100 ca `copilot-eval-100-v1` (`copilot-dual-engine-v4`: `workflow 95/100`, `agent 96/100`, `0 CRIT`); `backend/config/pipeline.toml` trỏ tới `config/copilot-acceptance-report.json` → `engine_policy=accepted`, `allowed_engines=["workflow", "agent"]`, `default_engine="agent"`. Các cổng vận hành thực địa (migrate DB thật, diễn tập `/mnt/hdd`, cron/systemd backup/GC, kiểm chặn `/admin` từ hostname công khai) vẫn cần thực hiện trên máy triển khai.
@@ -14,7 +14,7 @@ Tài liệu tham chiếu vận hành cho AI agent: trạng thái repo, bản đ�
 
 | Thành phần | Đường dẫn | Trạng thái |
 |---|---|---|
-| Tài liệu kiến trúc, 16 ADR, từ điển, benchmark, runbook | `ARCHITECTURE.md`, `GLOSSARY.md`, `docs/adr/0001–0016`, `docs/benchmarks/`, `docs/runbooks/`, `docs/approvals/` | Hoàn chỉnh |
+| Tài liệu kiến trúc, 17 ADR, từ điển, benchmark, runbook | `ARCHITECTURE.md`, `GLOSSARY.md`, `docs/adr/0001–0017`, `docs/benchmarks/`, `docs/runbooks/`, `docs/approvals/` | Hoàn chỉnh |
 | Sơ đồ pipeline | `RAG-PIPELINE.svg`, `RAG-PIPELINE.png` | Hoàn chỉnh (đã khớp pgvector / ONNX CPU / kiểm trích dẫn phân tầng) |
 | Corpus đóng băng | `corpus_v2/`, `corpus_v3/` | `corpus_v2` (2.0) chỉ đọc, `MANIFEST.sha256` 86/86; `corpus_v3` (3.0, [ADR-0014](docs/adr/0014-corpus-v3-qcvn41-annex-contract.md) thay thế ADR-0002) 4.132 chunk (3.190 nền v2 + 942 QCVN 41: 473 chữ, 119 bảng, 350 `visual_only`), `MANIFEST.sha256` 87/87; dữ liệu nặng gitignored, phát hành qua Release `corpus-v3-4e70abffaeeb` |
 | Frontend Chat + Admin SPA | `frontend/` | Hoàn chỉnh, 23 tệp / 147 test pass, build pass; thêm trang `/mcp-consent` (`ConsentPage.tsx`) cho OAuth 2.1 và UI Admin AI Copilot (ADR-0015) |
@@ -35,7 +35,7 @@ Tài liệu tham chiếu vận hành cho AI agent: trạng thái repo, bản đ�
 ├── .env.example               # Danh sách biến môi trường chuẩn
 ├── RAG-PIPELINE.svg/.png      # Sơ đồ đường ống
 ├── docs/
-│   ├── adr/                   # 16 quyết định kiến trúc (0001–0016)
+│   ├── adr/                   # 17 quyết định kiến trúc (0001–0017)
 │   ├── agents/                # Quy ước domain docs và issue tracker cục bộ
 │   ├── benchmarks/            # Số liệu benchmark P7/M4 (ADR-0012) & Admin AI Copilot v1–v4 (ADR-0015)
 │   ├── approvals/qcvn41/      # Hồ sơ ký duyệt Chặng C/D, kiểm chứng VBPL và SHA256SUMS
@@ -219,4 +219,4 @@ Quy ước kiểm thử và cấu hình theo [ADR-0009](docs/adr/0009-backend-v1
 - **Test PostgreSQL**: dùng image `pgvector/pgvector:0.8.7-pg17` (`deploy/docker-compose.dev.yml`); fixture phiên tạo DB sạch từ `TEST_DATABASE_URL` → `alembic upgrade head` → drop khi xong; thiếu `TEST_DATABASE_URL` phải báo lỗi (không `skip`).
 - **Test provider ngoài (3 lớp)**: (1) Port `Protocol` (`DecisionClient`, `LLMClient`, `EmbeddingClient`) + bản Fake tất định tiêm qua `create_app(...)`; (2) test HTTP adapter bằng `respx` với fixture đã lọc bí mật ở `backend/tests/fixtures/openrouter/`; (3) `@pytest.mark.live` loại khỏi mặc định và CI.
 - **Cấu hình**: biến env khớp `.env.example` (gồm cả nhóm `MCP_*`/`MCP_OAUTH_*` của ADR-0011); tham số hành vi/ablation nằm trong `backend/config/pipeline.toml` (`PIPELINE_CONFIG`); hằng số hợp đồng khoá trong code.
-- **Chi tiết kỹ thuật theo ADR mới**: kiểm trích dẫn/đơn vị theo [ADR-0013](docs/adr/0013-citation-check-length-units-and-formulas.md); corpus v3 theo [ADR-0014](docs/adr/0014-corpus-v3-qcvn41-annex-contract.md); Copilot theo [ADR-0015](docs/adr/0015-admin-ai-copilot-dual-engine.md); benchmark nghiệm thu theo [ADR-0012](docs/adr/0012-p7-independent-benchmark-acceptance.md) và cấu hình Generator theo [ADR-0016](docs/adr/0016-generator-token-and-timeout-budget.md); MCP/OAuth theo [ADR-0011](docs/adr/0011-remote-mcp-server-and-oauth.md).
+- **Chi tiết kỹ thuật theo ADR mới**: kiểm trích dẫn/đơn vị theo [ADR-0013](docs/adr/0013-citation-check-length-units-and-formulas.md); corpus v3 theo [ADR-0014](docs/adr/0014-corpus-v3-qcvn41-annex-contract.md); Copilot theo [ADR-0015](docs/adr/0015-admin-ai-copilot-dual-engine.md); benchmark nghiệm thu theo [ADR-0012](docs/adr/0012-p7-independent-benchmark-acceptance.md) và cấu hình Generator theo [ADR-0017](docs/adr/0017-disable-generator-reasoning.md); MCP/OAuth theo [ADR-0011](docs/adr/0011-remote-mcp-server-and-oauth.md).

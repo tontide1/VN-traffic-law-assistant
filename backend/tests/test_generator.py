@@ -99,7 +99,7 @@ def test_generate_answer_uses_locked_generator_settings() -> None:
     assert result.text == client._text
     assert len(client.calls) == 1
     assert client.kwargs_log[0]["model"] == settings.generator_model
-    assert client.kwargs_log[0]["reasoning_effort"] == pipeline.generator.reasoning_effort == "low"
+    assert client.kwargs_log[0]["reasoning_effort"] == pipeline.generator.reasoning_effort == "none"
     assert client.kwargs_log[0]["max_tokens"] == GENERATOR_MAX_TOKENS == 4096
     assert client.kwargs_log[0]["timeout_seconds"] == 3.5
 

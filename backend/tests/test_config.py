@@ -20,7 +20,7 @@ def test_committed_pipeline_config_is_valid() -> None:
     config = load_pipeline_config()
     assert config.retrieval.evidence_count == MAX_EVIDENCE_COUNT
     assert config.generator.max_regenerations == MAX_REGENERATIONS
-    assert config.generator.reasoning_effort == "low"
+    assert config.generator.reasoning_effort == "none"
     assert config.rerank.batch_size == 20
     assert config.rerank.timeout_seconds == 3.0
     assert config.generator.timeout_seconds == 20.0

@@ -128,7 +128,7 @@ class RewriterConfig(_Section):
 
 
 class GeneratorConfig(_Section):
-    reasoning_effort: ReasoningEffort = "low"
+    reasoning_effort: ReasoningEffort = "none"
     timeout_seconds: float = Field(default=20.0, gt=0, le=180)
     max_regenerations: int = Field(default=MAX_REGENERATIONS, ge=0)
 
