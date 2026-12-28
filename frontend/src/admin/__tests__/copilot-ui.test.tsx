@@ -183,7 +183,17 @@ function stubApi(options: {
 const openCases = async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Hồ sơ" }));
   await screen.findByRole("heading", { name: "Hồ sơ rà soát" });
-  await screen.findByText("Cần kiểm tra");
+  await screen.findByRole("tab", { name: "Tổng quan" });
+};
+
+const openEvidenceForm = () => {
+  fireEvent.click(screen.getByRole("tab", { name: /Bằng chứng/ }));
+  const addButtons = screen.getAllByRole("button", { name: /Thêm nguồn/ });
+  fireEvent.click(addButtons[0]);
+};
+
+const openApproveTab = () => {
+  fireEvent.click(screen.getByRole("tab", { name: /Phê duyệt/ }));
 };
 
 const caseRunPanel = () => screen.getByRole("region", { name: "Tiến trình điều tra" });
@@ -221,7 +231,9 @@ describe("Web Admin Copilot UI — ngân sách và chính sách chạy", () => {
     const start = screen.getByRole("button", { name: "Điều tra" }) as HTMLButtonElement;
     expect(start.disabled).toBe(true);
     expect(screen.getAllByText(/Đã chạm trần ngân sách Copilot/).length).toBeGreaterThan(0);
+    openEvidenceForm();
     expect((screen.getByLabelText("URL nguồn chính thức") as HTMLInputElement).disabled).toBe(false);
+    openApproveTab();
     const approve = screen.getByRole("button", { name: "Duyệt phiếu" }) as HTMLButtonElement;
     expect(approve.disabled).toBe(false);
     expect(blocked.sent.some((r) => r.method === "POST")).toBe(false);
@@ -252,6 +264,7 @@ describe("Web Admin Copilot UI — ngân sách và chính sách chạy", () => {
     const resume = within(caseRunPanel()).getByRole("button", { name: "Tiếp tục" }) as HTMLButtonElement;
     expect(resume.disabled).toBe(true);
     expect(pending.sent.some((r) => r.url.includes("/runs"))).toBe(false);
+    openEvidenceForm();
     fireEvent.change(screen.getByLabelText("URL nguồn chính thức"), { target: { value: "https://vbpl.vn/x" } });
     expect((screen.getByLabelText("URL nguồn chính thức") as HTMLInputElement).value).toBe("https://vbpl.vn/x");
   });
@@ -305,7 +318,7 @@ describe("Web Admin Copilot UI — ngân sách và chính sách chạy", () => {
     render(<AdminApp />);
     await openCases();
     expect(screen.queryByLabelText("Nhánh điều tra")).toBeNull();
-    expect(screen.getByText(/Nhánh được phép:/).textContent).toContain("workflow");
+    expect(screen.getByLabelText("Nhánh được phép").textContent).toContain("workflow");
     expect(screen.queryByText(/agent/)).toBeNull();
     expect(onlyWorkflow.sent.some((r) => r.method === "POST")).toBe(false);
 
@@ -381,9 +394,11 @@ describe("Web Admin Copilot UI — nghiệp vụ thủ công & lỗi 422", () =>
     });
     render(<AdminApp />);
     await openCases();
+    openApproveTab();
     const summary = screen.getByLabelText("Tóm tắt kết luận") as HTMLTextAreaElement;
     expect(summary.value).toBe("Bản gốc Agent");
     fireEvent.change(summary, { target: { value: "Bản sửa của Admin" } });
+    fireEvent.click(screen.getByText(/Nâng cao/));
     const diff = screen.getByLabelText("So sánh bản gốc Agent và bản sửa");
     expect(diff.textContent).toContain("Bản gốc Agent");
     expect(diff.textContent).toContain("Bản sửa của Admin");
@@ -414,10 +429,11 @@ describe("Web Admin Copilot UI — nghiệp vụ thủ công & lỗi 422", () =>
     });
     render(<AdminApp />);
     await openCases();
-    const summary = screen.getByLabelText("Tóm tắt kết luận") as HTMLTextAreaElement;
-    expect(summary.value).toBe("Bản gốc Agent");
     expect(screen.getAllByText("Bản gốc Agent").length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Văn bản còn hiệu lực/).length).toBeGreaterThan(0);
+    openApproveTab();
+    const summary = screen.getByLabelText("Tóm tắt kết luận") as HTMLTextAreaElement;
+    expect(summary.value).toBe("Bản gốc Agent");
     expect((screen.getByLabelText(/Kết luận/) as HTMLSelectElement).value).toBe("verified_no_change");
     expect(api.sent.some((r) => r.method === "POST")).toBe(false);
     expect(api.sent.some((r) => r.url.includes("/stream"))).toBe(false);
@@ -440,6 +456,7 @@ describe("Web Admin Copilot UI — nghiệp vụ thủ công & lỗi 422", () =>
     });
     render(<AdminApp />);
     await openCases();
+    openEvidenceForm();
     fireEvent.change(screen.getByLabelText("URL nguồn chính thức"), { target: { value: "https://vbpl.vn/a" } });
     fireEvent.change(screen.getByLabelText("Trích đoạn đối chiếu"), { target: { value: "Toàn văn điều 7" } });
     fireEvent.click(screen.getByRole("button", { name: /Thêm điều khoản \/ dữ kiện/ }));
@@ -563,6 +580,7 @@ describe("Web Admin Copilot UI — nghiệp vụ thủ công & lỗi 422", () =>
     });
     render(<AdminApp />);
     await openCases();
+    openEvidenceForm();
     fireEvent.change(screen.getByLabelText("URL nguồn chính thức"), { target: { value: "https://vbpl.vn/c" } });
     const fileInput = screen.getByLabelText(/Tệp nguồn/) as HTMLInputElement;
     fireEvent.change(fileInput, { target: { files: [new File(["noi dung tep"], "nguon.pdf", { type: "application/pdf" })] } });
@@ -651,7 +669,7 @@ describe("Web Admin Copilot UI — Companion 3 chế độ & SSE", () => {
     await waitFor(() => expect(api.sent.some((r) => r.url === "/api/admin/copilot/cases/11")).toBe(true));
     fireEvent.click(screen.getByRole("button", { name: "Hồ sơ" }));
     await screen.findByRole("heading", { name: "Hồ sơ rà soát" });
-    await screen.findByText("Cần kiểm tra");
+    await screen.findByRole("tab", { name: "Tổng quan" });
 
     fireEvent.click(screen.getByRole("button", { name: "Chuyển thành bóng bóng nổi" }));
     expect(screen.getByLabelText("Cửa sổ AI Agent nổi")).toBeTruthy();
