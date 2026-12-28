@@ -933,6 +933,53 @@ def _enforce_tool_message_budget(
         payload["result"] = _core_result(payload["result"], cap=16)
 
 
+def _fit_corpus_lookup_budget(
+    payload: dict[str, Any], max_bytes: int = _MAX_TOOL_MESSAGE_BYTES
+) -> None:
+    """Giảm dần danh sách phụ để giữ lại document, provision và chunks trong giới hạn byte."""
+    if _json_bytes(payload) <= max_bytes:
+        return
+    result = payload.get("result")
+    if not isinstance(result, dict):
+        return
+    if "related_documents" in result:
+        result.pop("related_documents", None)
+        if _json_bytes(payload) <= max_bytes:
+            return
+    for list_key in ("relations", "provisions"):
+        items = result.get(list_key)
+        if not isinstance(items, list):
+            continue
+        for limit in (4, 2, 0):
+            if limit == 0:
+                result.pop(list_key, None)
+            else:
+                result[list_key] = items[:limit]
+            if _json_bytes(payload) <= max_bytes:
+                return
+    chunks = result.get("chunks")
+    if isinstance(chunks, list):
+        for count, text_cap in ((4, 180), (2, 160), (1, 140), (1, 80)):
+            trimmed: list[Any] = []
+            for item in chunks[:count]:
+                if isinstance(item, Mapping):
+                    entry = dict(item)
+                    if isinstance(entry.get("text"), str):
+                        entry["text"] = _truncate_with_suffix(entry["text"], text_cap)
+                    trimmed.append(entry)
+                else:
+                    trimmed.append(_shorten(item, text_cap))
+            result["chunks"] = trimmed
+            if _json_bytes(payload) <= max_bytes:
+                return
+    for cap in (120, 80):
+        for key in ("document", "provision", "provenance", "flags"):
+            if key in result:
+                result[key] = _shorten(result[key], cap)
+        if _json_bytes(payload) <= max_bytes:
+            return
+
+
 def _tool_message_content(outcome: ToolOutcome) -> str:
     tool = str(outcome.tool)
     sanitized = _sanitize_tool_value(dict(outcome.result or {}))
@@ -952,6 +999,8 @@ def _tool_message_content(outcome: ToolOutcome) -> str:
     payload["result"] = _truncated_result(tool, result)
     if tool == "fetch_official_doc":
         _fit_result_text(payload, "wrapped_text", _OFFICIAL_TRUNCATION_SUFFIX, _MAX_TOOL_MESSAGE_BYTES)
+    elif tool == "corpus_lookup":
+        _fit_corpus_lookup_budget(payload, _MAX_TOOL_MESSAGE_BYTES)
     _enforce_tool_message_budget(payload)
     return json.dumps(payload, ensure_ascii=False, default=str)
 

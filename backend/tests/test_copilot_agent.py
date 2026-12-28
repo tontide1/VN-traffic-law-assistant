@@ -1690,3 +1690,82 @@ def test_tool_message_content_core_result_preserves_non_string_scalars() -> None
     assert parsed["empty"] is None
     assert isinstance(parsed["title"], str)
     assert len(parsed["title"].encode("utf-8")) <= 64
+
+
+def test_tool_message_content_corpus_lookup_preserves_essentials_under_budget() -> None:
+    """corpus_lookup lớn (như VBHN nhiều relations/chunks) không bị xóa sạch về {truncated: true}."""
+    result: dict[str, Any] = {
+        "document": {
+            "doc_id": "55/VBHN-VPQH@2026-03-23",
+            "so_hieu": "55/VBHN-VPQH",
+            "title": "Văn bản hợp nhất Luật Trật tự, an toàn giao thông đường bộ",
+            "effective_status": "con_hieu_luc",
+            "issued_date": "2026-03-23",
+            "effective_date": "2026-03-23",
+            "issuer": "Văn phòng Quốc hội",
+            "extra_meta_a": "x" * 120,
+            "extra_meta_b": "y" * 120,
+        },
+        "provision": {
+            "id": "p-88-2a",
+            "doc_id": "55/VBHN-VPQH@2026-03-23",
+            "kind": "clause",
+            "address": "Điều 88 Khoản 2a",
+            "title": "Quy định chuyển tiếp về giấy phép lái xe",
+        },
+        "flags": {"has_provisions": True, "is_consolidated": True},
+        "provisions": [
+            {
+                "id": f"p-{i}",
+                "doc_id": "55/VBHN-VPQH@2026-03-23",
+                "address": f"Điều {i}",
+                "title": "Tiêu đề điều khoản " * 8,
+                "kind": "article",
+                "status": "con_hieu_luc",
+            }
+            for i in range(15)
+        ],
+        "relations": [
+            {
+                "id": i,
+                "relation_type": "amends",
+                "source_doc_id": f"doc-src-{i}",
+                "target_doc_id": "55/VBHN-VPQH@2026-03-23",
+                "source_provision": f"Điều {i}",
+                "target_provision": f"Điều {i + 1}",
+                "effective_on": "2026-03-23",
+                "note": "Ghi chú sửa đổi bổ sung chi tiết " * 6,
+                "extra_1": "a" * 40,
+                "extra_2": "b" * 40,
+            }
+            for i in range(15)
+        ],
+        "related_documents": [
+            {
+                "doc_id": f"doc-{i}",
+                "so_hieu": f"{i}/2026/QH15",
+                "title": "Văn bản liên quan " * 6,
+                "status": "con_hieu_luc",
+            }
+            for i in range(8)
+        ],
+        "chunks": [
+            {
+                "chunk_id": f"c-{i}",
+                "provision_id": "p-88-2a",
+                "header": f"Điều 88 Khoản 2a (đoạn {i})",
+                "text": "Nội dung chi tiết điều khoản pháp luật giao thông đường bộ " * 25,
+            }
+            for i in range(8)
+        ],
+    }
+
+    content = _tool_message_content(ToolOutcome(tool="corpus_lookup", ok=True, result=result))
+
+    assert len(content.encode("utf-8")) <= 3000
+    parsed = json.loads(content)["result"]
+    assert parsed["truncated"] is True
+    assert parsed["document"]["doc_id"] == "55/VBHN-VPQH@2026-03-23"
+    assert parsed["provision"]["address"] == "Điều 88 Khoản 2a"
+    assert parsed["chunks"] and parsed["chunks"][0]["chunk_id"] == "c-0"
+    assert "Nội dung chi tiết" in parsed["chunks"][0]["text"]
