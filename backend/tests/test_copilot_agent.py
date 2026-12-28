@@ -1664,3 +1664,29 @@ def test_fit_result_text_never_cuts_through_official_closing_tag() -> None:
     # Không còn mảnh thẻ đóng dở dang trước hậu tố.
     assert "</" not in kept[: -len(close_tag)]
     assert kept.count(open_tag) == 1
+
+
+def test_tool_message_content_core_result_preserves_non_string_scalars() -> None:
+    """Khi payload vẫn vượt ngân sách và rơi vào _core_result, không gọi .encode() lên bool/int/float/None."""
+    # Nhiều key nested khiến _shrink_result vẫn vượt 3000 byte và phải rơi sang _core_result.
+    huge_nested = {f"nested_{i}": {"k": "v" * 20, "arr": [1, 2, 3, 4, 5, 6, 7, 8]} for i in range(60)}
+    result: dict[str, Any] = {
+        "ok_flag": True,
+        "count": 42,
+        "score": 0.95,
+        "empty": None,
+        "title": "Tiêu đề rất dài " * 20,
+        **huge_nested,
+    }
+
+    content = _tool_message_content(ToolOutcome(tool="custom_tool", ok=True, result=result))
+
+    assert len(content.encode("utf-8")) <= 3000
+    parsed = json.loads(content)["result"]
+    assert parsed["truncated"] is True
+    assert parsed["ok_flag"] is True
+    assert parsed["count"] == 42
+    assert parsed["score"] == 0.95
+    assert parsed["empty"] is None
+    assert isinstance(parsed["title"], str)
+    assert len(parsed["title"].encode("utf-8")) <= 64

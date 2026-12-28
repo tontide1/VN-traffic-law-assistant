@@ -898,7 +898,7 @@ def _shrink_result(value: object, cap: int) -> Any:
 
 def _core_result(result: Mapping[str, Any], cap: int = 64) -> dict[str, Any]:
     core: dict[str, Any] = {
-        str(key): _truncate_with_suffix(item, cap)
+        str(key): _truncate_with_suffix(item, cap) if isinstance(item, str) else item
         for key, item in result.items()
         if isinstance(item, str) or item is None or isinstance(item, (bool, int, float))
     }
