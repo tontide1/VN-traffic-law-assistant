@@ -343,17 +343,21 @@ describe("cài đặt MCP trong Cài đặt tài khoản", () => {
     const claude = await screen.findByRole("button", { name: "Thêm vào Claude" });
     const url = screen.getByLabelText("Địa chỉ MCP") as HTMLInputElement;
     expect(url.value).toBe("https://staging.vntrafficlawbot.app/mcp");
-    expect(screen.getByText(/Tên và địa chỉ đã được điền sẵn/)).toBeTruthy();
+    expect(screen.getByText("Confirm and add")).toBeTruthy();
+    expect(screen.getByText("Connect")).toBeTruthy();
+    expect(screen.getByText(/chỉ cho phép 1 kết nối tùy chỉnh/)).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Kết nối ChatGPT" })).toBeTruthy();
     const steps = screen.getByRole("list").querySelectorAll("li");
     expect(steps).toHaveLength(3);
-    expect(steps[0].textContent).toContain("Settings → Apps");
-    expect(steps[0].textContent).toContain("Developer mode");
-    expect(steps[1].textContent).toContain("Create");
+    const plugins = screen.getByRole("link", { name: "Plugins trên ChatGPT" });
+    expect(plugins.getAttribute("href")).toBe("https://chatgpt.com/plugins");
+    expect(steps[0].textContent).toContain("Add custom MCP server");
+    expect(steps[1].textContent).toContain("Server URL");
     expect(steps[1].textContent).toContain("Luật giao thông Việt Nam");
     expect(steps[1].textContent).toContain("OAuth");
-    expect(steps[2].textContent).toContain("quét công cụ");
-    expect(screen.getByText(/Nếu không thấy tùy chọn tạo ứng dụng/)).toBeTruthy();
+    expect(steps[2].textContent).toContain("I understand and want to continue");
+    expect(steps[2].textContent).toContain("Create as a plugin");
+    expect(screen.getByText(/Nếu không thấy tùy chọn thêm máy chủ/)).toBeTruthy();
 
     const toggle = screen.getByRole("switch");
     expect(claude.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

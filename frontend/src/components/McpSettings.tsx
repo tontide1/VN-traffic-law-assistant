@@ -11,11 +11,11 @@ import {
   type OAuthConnection,
 } from "../lib/mcpOAuth";
 
-const CLAUDE_CONNECTOR_NAME = "Luật giao thông Việt Nam";
+const MCP_CONNECTOR_NAME = "Luật giao thông Việt Nam";
 
 const claudeConnectorUrl = (url: string) =>
   "https://claude.ai/customize/connectors?modal=add-custom-connector" +
-  `&connectorName=${encodeURIComponent(CLAUDE_CONNECTOR_NAME)}` +
+  `&connectorName=${encodeURIComponent(MCP_CONNECTOR_NAME)}` +
   `&connectorUrl=${encodeURIComponent(url)}`;
 
 export function McpSettings({ connectionsRefreshKey = 0 }: { connectionsRefreshKey?: number }) {
@@ -172,27 +172,32 @@ export function McpSettings({ connectionsRefreshKey = 0 }: { connectionsRefreshK
             >
               Thêm vào Claude
             </button>
-            <p className="text-[12px] text-ink-mute leading-snug">
-              Tên và địa chỉ đã được điền sẵn. Xác nhận thêm trên Claude rồi cấp quyền tra cứu khi được hỏi.
+            <p className="text-[13px] text-ink-soft leading-snug">
+              Kiểm tra địa chỉ và tên đã điền sẵn. Chọn <b>Continue</b> → <b>Confirm and add</b> → <b>Connect</b>,
+              rồi cho phép tra cứu.
+            </p>
+            <p className="text-[13px] text-ink-soft leading-snug">
+              <b>Claude Free</b> chỉ cho phép 1 kết nối tùy chỉnh. Nếu đã dùng hết, hãy kiểm tra kết nối hiện có trong Plugins.
             </p>
           </div>
 
-          <div className="flex flex-col gap-1.5">
+          <div className="flex flex-col gap-1.5 border-t border-line pt-3">
             <h4 className="font-semibold text-ink">Kết nối ChatGPT</h4>
             <ol className="list-decimal pl-4 flex flex-col gap-1 text-[13px] text-ink-soft">
               <li>
-                Trên ChatGPT bản web, vào <b className="font-semibold text-ink">Settings → Apps</b>. Bật{" "}
-                <b className="font-semibold text-ink">Developer mode</b> trong{" "}
-                <b className="font-semibold text-ink">Advanced settings</b> nếu được yêu cầu.
+                Mở{" "}
+                <a href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer"
+                  className="font-semibold text-ink underline underline-offset-2">
+                  Plugins trên ChatGPT
+                </a>
+                , chọn <b>+</b> → <b>Add custom MCP server</b>.
               </li>
               <li>
-                Chọn <b className="font-semibold text-ink">Create</b> để thêm ứng dụng, đặt tên{" "}
-                <b className="font-semibold text-ink">Luật giao thông Việt Nam</b>, dán địa chỉ bên dưới và chọn{" "}
-                <b className="font-semibold text-ink">OAuth</b>.
+                Đặt tên <b>{MCP_CONNECTOR_NAME}</b>, dán địa chỉ bên dưới vào <b>Server URL</b> và chọn <b>OAuth</b>.
               </li>
               <li>
-                Làm theo yêu cầu quét công cụ và cấp quyền, hoàn tất tạo ứng dụng rồi chọn ứng dụng trong cuộc trò
-                chuyện mới.
+                Đọc cảnh báo. Nếu đồng ý, tích <b>I understand and want to continue</b>, chọn{" "}
+                <b>Create as a plugin</b> và cấp quyền khi được hỏi.
               </li>
             </ol>
             <input
@@ -215,9 +220,8 @@ export function McpSettings({ connectionsRefreshKey = 0 }: { connectionsRefreshK
                 {copyStatus.text}
               </p>
             )}
-            <p className="text-[12px] text-ink-mute leading-snug">
-              Nếu không thấy tùy chọn tạo ứng dụng, hãy kiểm tra tài khoản của bạn có hỗ trợ thêm ứng dụng MCP tùy
-              chỉnh hay không.
+            <p className="text-[13px] text-ink-soft leading-snug">
+              Nếu không thấy tùy chọn thêm máy chủ, hãy kiểm tra quyền của tài khoản hoặc hỏi quản trị viên.
             </p>
           </div>
         </div>
