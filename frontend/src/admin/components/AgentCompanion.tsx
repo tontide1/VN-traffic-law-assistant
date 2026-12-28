@@ -436,7 +436,7 @@ export function AgentCompanion({
                 <div className="mt-2.5 space-y-2 border-t border-line pt-2.5">
                   {m.confirmations.map((c, i) => (
                     <div key={i} role="group" aria-label="Thẻ xác nhận thao tác"
-                      className="animate-card-in rounded-xl border-[1.5px] border-brand-200 border-l-4 border-l-brand-600 bg-brand-50/90 p-3 text-[13px] text-ink-body shadow-[var(--shadow-xs)]">
+                      className="rounded-xl border border-brand-200 bg-brand-50/80 p-3 text-[13px] text-ink-body">
                       <div className="flex items-start gap-2.5">
                         <ShieldCheck className="mt-0.5 size-4.5 shrink-0 text-brand-700" />
                         <div className="min-w-0 flex-1 space-y-1.5">
