@@ -14,7 +14,16 @@ import { latestValue } from "../lib/run-events";
 import { errorText, useCopilot } from "../lib/copilot-controller";
 import type { CompanionTab, ProposedConfirmation } from "../api/copilot";
 import { usd } from "../lib/format";
-import { readCopilotDraft, saveCopilotDraft } from "../lib/persistence";
+import {
+  COPILOT_DEFAULT_WIDTH,
+  COPILOT_MAX_WIDTH,
+  COPILOT_MIN_WIDTH,
+  clampCopilotWidth,
+  readCopilotDraft,
+  readCopilotWidth,
+  saveCopilotDraft,
+  saveCopilotWidth,
+} from "../lib/persistence";
 import { MarkdownText } from "./MarkdownText";
 
 export type AgentMode = "docked" | "float" | "collapsed";
@@ -73,8 +82,34 @@ export function AgentCompanion({
   const [input, setInput] = useState(readCopilotDraft);
   const [busy, setBusy] = useState(false);
   const [confirmBusy, setConfirmBusy] = useState<string | null>(null);
+  const [width, setWidth] = useState(readCopilotWidth);
+  const [resizing, setResizing] = useState(false);
   const seqRef = useRef(1);
   useEffect(() => { saveCopilotDraft(input); }, [input]);
+  useEffect(() => { saveCopilotWidth(width); }, [width]);
+
+  const startResize = (startX: number) => {
+    const originWidth = width;
+    setResizing(true);
+    const prevCursor = document.body.style.cursor;
+    const prevSelect = document.body.style.userSelect;
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+
+    const onMove = (ev: PointerEvent) => {
+      const delta = startX - ev.clientX;
+      setWidth(clampCopilotWidth(originWidth + delta));
+    };
+    const onUp = () => {
+      setResizing(false);
+      document.body.style.cursor = prevCursor;
+      document.body.style.userSelect = prevSelect;
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
   const nextId = () => {
     seqRef.current += 1;
     return `m-${seqRef.current}`;
@@ -380,7 +415,30 @@ export function AgentCompanion({
 
   if (mode === "docked") {
     return (
-      <aside aria-label="AI Agent Quản trị" className="animate-panel-in hidden w-[390px] shrink-0 border-l-2 border-line-2 bg-surface lg:block">
+      <aside
+        aria-label="AI Agent Quản trị"
+        style={{ width: `${width}px` }}
+        className="animate-panel-in relative hidden shrink-0 border-l-2 border-line-2 bg-surface lg:block"
+      >
+        <div
+          role="separator"
+          tabIndex={0}
+          aria-orientation="vertical"
+          aria-label="Thay đổi độ rộng cột AI Copilot"
+          aria-valuemin={COPILOT_MIN_WIDTH}
+          aria-valuemax={COPILOT_MAX_WIDTH}
+          aria-valuenow={width}
+          title="Kéo để thay đổi độ rộng · Nháy đúp để đặt lại"
+          onPointerDown={(e) => { e.preventDefault(); startResize(e.clientX); }}
+          onDoubleClick={() => setWidth(COPILOT_DEFAULT_WIDTH)}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowLeft") { e.preventDefault(); setWidth((w) => clampCopilotWidth(w + 24)); }
+            else if (e.key === "ArrowRight") { e.preventDefault(); setWidth((w) => clampCopilotWidth(w - 24)); }
+          }}
+          className={`group absolute inset-y-0 -left-1.5 z-20 w-3 cursor-col-resize flex items-center justify-center touch-none focus-visible:outline-none ${resizing ? "bg-brand-400/20" : ""}`}
+        >
+          <span className={`h-10 w-1 rounded-full transition-colors duration-150 ${resizing ? "bg-brand-500" : "bg-transparent group-hover:bg-brand-400 group-focus-visible:bg-brand-500"}`} />
+        </div>
         {panel}
       </aside>
     );

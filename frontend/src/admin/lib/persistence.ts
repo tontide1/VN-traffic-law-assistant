@@ -8,6 +8,7 @@ const TAB_KEY = "tlc.admin.tab";
 const AGENT_MODE_KEY = "tlc.admin.agentMode";
 const LAW_CHECK_KEY = "tlc.admin.lawCheck";
 const COPILOT_DRAFT_KEY = "tlc.admin.copilotDraft";
+const COPILOT_WIDTH_KEY = "tlc.admin.copilotWidth";
 const TRACES_KEY = "tlc.admin.traces";
 const ACCOUNTS_KEY = "tlc.admin.accounts";
 const FEEDBACK_KEY = "tlc.admin.feedback";
@@ -119,6 +120,33 @@ export function saveCopilotDraft(v: string): void {
   try {
     if (v) sessionStorage.setItem(COPILOT_DRAFT_KEY, v);
     else sessionStorage.removeItem(COPILOT_DRAFT_KEY);
+  } catch {}
+}
+
+export const COPILOT_MIN_WIDTH = 320;
+export const COPILOT_MAX_WIDTH = 680;
+export const COPILOT_DEFAULT_WIDTH = 390;
+
+export function clampCopilotWidth(w: number): number {
+  const maxByViewport = typeof window !== "undefined" && window.innerWidth > 0
+    ? Math.max(COPILOT_MIN_WIDTH, Math.min(COPILOT_MAX_WIDTH, Math.floor(window.innerWidth * 0.55)))
+    : COPILOT_MAX_WIDTH;
+  return Math.max(COPILOT_MIN_WIDTH, Math.min(maxByViewport, Math.round(w)));
+}
+
+export function readCopilotWidth(): number {
+  try {
+    const raw = localStorage.getItem(COPILOT_WIDTH_KEY);
+    if (!raw) return COPILOT_DEFAULT_WIDTH;
+    const n = Number(raw);
+    if (Number.isFinite(n) && n >= COPILOT_MIN_WIDTH) return clampCopilotWidth(n);
+  } catch {}
+  return COPILOT_DEFAULT_WIDTH;
+}
+
+export function saveCopilotWidth(w: number): void {
+  try {
+    localStorage.setItem(COPILOT_WIDTH_KEY, String(clampCopilotWidth(w)));
   } catch {}
 }
 
