@@ -72,7 +72,7 @@ export function AdminShell({
 
   return (
     <div className="flex h-dvh w-screen flex-col overflow-hidden bg-paper text-ink-soft">
-      <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b-2 border-line-2 bg-surface px-3 shadow-[var(--shadow-sm)] sm:px-5">
+      <header className="flex h-15 min-h-[3.75rem] shrink-0 items-center justify-between gap-3 border-b-2 border-line-2 bg-surface px-3 shadow-[var(--shadow-sm)] sm:px-5">
         <div className="flex min-w-0 items-center gap-3 overflow-hidden">
           <div className="flex shrink-0 items-center gap-2.5">
             <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-ink">
@@ -80,11 +80,11 @@ export function AdminShell({
             </div>
             <div className="hidden flex-col leading-tight 2xl:flex">
               <span className="sidebar-brand">Trợ lý luật giao thông</span>
-              <span className="text-[11px] font-bold uppercase tracking-[0.05em] text-ink-faint">Quản trị</span>
+              <span className="text-[11px] font-bold uppercase tracking-[0.06em] text-ink-faint">Quản trị</span>
             </div>
           </div>
           <select aria-label="Chọn mục quản trị" value={tab} onChange={e => onTab(e.target.value as AdminTab)}
-            className="min-w-0 h-10 bg-surface text-sm font-bold text-ink xl:hidden">
+            className="min-w-0 h-10 rounded-xl border border-line-2 bg-surface px-2.5 text-[14px] font-bold text-ink xl:hidden">
             {ADMIN_TABS.map(([key, label]) => <option key={key} value={key} label={label} />)}
           </select>
           <nav aria-label="Mục quản trị" className="hidden xl:flex min-w-0 items-center gap-1 overflow-x-auto">
@@ -96,13 +96,13 @@ export function AdminShell({
                   type="button"
                   aria-current={on ? "page" : undefined}
                   onClick={() => onTab(key)}
-                  className={`flex shrink-0 items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[13px] transition-colors ${
+                  className={`pressable flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-2 text-[13.5px] ${
                     on
-                      ? "border-brand-200 bg-brand-50 font-semibold text-ink"
+                      ? "border-brand-200 bg-brand-50 font-bold text-brand-700 shadow-[var(--shadow-xs)]"
                       : "border-transparent font-medium text-ink-mute hover:bg-surface-2 hover:text-ink"
                   }`}
                 >
-                  <Icon className={`size-4 ${on ? "text-brand-500" : "text-ink-faint"}`} />
+                  <Icon className={`size-4 ${on ? "text-brand-600" : "text-ink-faint"}`} />
                   <span>{label}</span>
                 </button>
               );
@@ -116,11 +116,11 @@ export function AdminShell({
             data-warning={budgetWarn ? "true" : "false"}
             data-blocked={budgetBlocked ? "true" : "false"}
             title={budgetTitle ?? "Ngân sách Copilot tháng này (trần cứng $2.00, cảnh báo từ $1.60)"}
-            className={`hidden items-center rounded-xl border px-2.5 py-1 font-mono text-[12px] font-medium md:inline-flex ${chipTone}`}
+            className={`hidden items-center rounded-xl border px-2.5 py-1.5 font-mono text-[12px] font-semibold md:inline-flex ${chipTone}`}
           >
             Copilot ${spent.toFixed(3)} / ${limit.toFixed(2)}
           </span>
-          <span className="hidden max-w-[150px] truncate text-[12.5px] text-ink-mute lg:inline" title={email}>
+          <span className="hidden max-w-[160px] truncate text-[13px] font-medium text-ink-mute lg:inline" title={email}>
             <ShieldCheck className="mr-1 inline size-3.5 text-ink-faint" />{email}
           </span>
           {onToggleAgent && (
@@ -128,13 +128,15 @@ export function AdminShell({
               type="button"
               onClick={onToggleAgent}
               aria-label={agentMode === "docked" ? "Ẩn cột Agent" : "Ghim Agent"}
-              className={`hidden h-9 items-center gap-1.5 rounded-xl border px-3 text-[13px] font-semibold transition-colors lg:inline-flex ${
+              title={agentMode === "docked" ? "Ẩn cột AI Copilot" : "Mở AI Copilot"}
+              className={`pressable hidden h-9 items-center gap-1.5 rounded-xl border px-3 text-[13px] font-semibold lg:inline-flex ${
                 agentMode === "docked"
-                  ? "border-brand-200 bg-brand-50 text-brand-600"
-                  : "border-brand-700 bg-brand-700 text-white hover:bg-brand-600"
+                  ? "border-brand-200 bg-brand-50 text-brand-700 shadow-[var(--shadow-xs)]"
+                  : "border-brand-700 bg-brand-700 text-white hover:bg-brand-600 shadow-[var(--shadow-xs)]"
               }`}
             >
               <Bot className="size-4" />
+              <span className="hidden 2xl:inline">AI Copilot</span>
               <span className="sr-only">{agentMode === "docked" ? "Ẩn cột Agent" : "Ghim Agent"}</span>
             </button>
           )}
@@ -143,7 +145,7 @@ export function AdminShell({
             onClick={onTheme}
             aria-label="Chuyển chế độ giao diện"
             title="Chuyển chế độ sáng/tối"
-            className="flex size-9 shrink-0 items-center justify-center rounded-xl border-[1.5px] border-line-3 bg-surface text-ink-faint shadow-[var(--shadow-xs)] transition-all hover:border-brand-400 hover:text-ink"
+            className="pressable flex size-9 shrink-0 items-center justify-center rounded-xl border-[1.5px] border-line-3 bg-surface text-ink-mute shadow-[var(--shadow-xs)] hover:border-brand-400 hover:text-ink"
           >
             {dark ? <Moon className="size-4" /> : <Sun className="size-4" />}
           </button>
@@ -151,7 +153,7 @@ export function AdminShell({
             type="button"
             onClick={onLogout}
             aria-label="Đăng xuất"
-            className="flex h-9 items-center gap-1.5 rounded-xl border-[1.5px] border-line-3 bg-surface px-2.5 text-[12.5px] font-semibold text-ink-mute shadow-[var(--shadow-xs)] transition-all hover:border-brand-400 hover:text-ink"
+            className="pressable flex h-9 items-center gap-1.5 rounded-xl border-[1.5px] border-line-3 bg-surface px-3 text-[13px] font-semibold text-ink-soft shadow-[var(--shadow-xs)] hover:border-brand-400 hover:text-ink"
           >
             <LogOut className="size-4" /><span className="hidden sm:inline">Đăng xuất</span>
           </button>
@@ -160,7 +162,7 @@ export function AdminShell({
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <main key={tab} className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-4 py-5 sm:px-6">
-          <div className="mx-auto w-full max-w-6xl pb-24">{children ?? <p className="text-[14px] text-ink-soft">Chưa có nội dung.</p>}</div>
+          <div className="mx-auto w-full max-w-6xl pb-24 animate-tab-in">{children ?? <p className="text-[14.5px] text-ink-soft">Chưa có nội dung.</p>}</div>
         </main>
         {companion}
       </div>

@@ -23,27 +23,27 @@ function Progress({ step, failed }: { step: Turn["step"]; failed: boolean }) {
   const active = step === "evidence" ? 3 : cur;
   const shown = failed ? STEPS.slice(0, Math.max(active, 0) + 1) : STEPS;
   return (
-    <div className="px-1 py-1 bg-transparent transition-all duration-[380ms]">
-      <ol className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[13px] font-semibold" aria-label="Tiến trình">
+    <div className="px-1 py-1 bg-transparent">
+      <ol className="flex flex-wrap items-center gap-x-2 gap-y-2 text-[13.5px] font-semibold" aria-label="Tiến trình">
         {shown.map(([k, label], i) => {
           const done = i < active, here = i === active;
           return (
-            <li key={k} className="inline-flex items-center gap-1.5 transition-all duration-[350ms]" data-step={k}>
-              {i > 0 && <ChevronRight className="w-3.5 h-3.5 text-ink-faint transition-colors duration-[350ms]" />}
+            <li key={k} className="inline-flex items-center gap-1.5" data-step={k}>
+              {i > 0 && <ChevronRight className="w-3.5 h-3.5 text-ink-faint" />}
               {failed && here ? (
-                <span className="inline-flex items-center gap-1.5 text-ink animate-pop-in">
+                <span className="inline-flex items-center gap-1.5 rounded-lg border border-err/40 bg-err-bg px-2.5 py-0.5 text-err animate-pop-in">
                   <CircleX className="w-4 h-4 text-err" />{label}
                 </span>
               ) : done ? (
-                <span className="inline-flex items-center gap-1.5 text-brand-600 font-semibold transition-colors duration-[350ms]">
+                <span className="inline-flex items-center gap-1.5 text-brand-600 font-semibold">
                   <Check className="w-3.5 h-3.5 stroke-[2.5] text-brand-500 animate-pop-in" />{label}
                 </span>
               ) : here ? (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-brand-50 border border-brand-200 text-brand-600 transition-all duration-[350ms] scale-[1.02] shadow-sm">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-brand-50 border border-brand-200 text-brand-700 shadow-[var(--shadow-xs)]">
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />{label}
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1.5 text-ink-mute transition-colors duration-[350ms]">
+                <span className="inline-flex items-center gap-1.5 text-ink-mute">
                   <Circle className="w-3.5 h-3.5 text-ink-faint" />{label}
                 </span>
               )}
@@ -260,7 +260,7 @@ export function TurnView({ t, activeN, onCite, onRetry, onAsk, onRated }: Props)
     <>
       {/* Chat 2 phía: câu hỏi là bong bóng bên phải (thu hẹp để thấy rõ nó là "của mình"), câu trả lời là khối
           bên trái, hở mép phải. mt-4 đủ để dòng "Đã kiểm tra …" không dính vào bong bóng. */}
-      <div className="self-end max-w-[min(85%,560px)] px-4 py-3 rounded-xl rounded-br-md bg-brand-100 border-[1.5px] border-line-3 text-[14px] font-medium text-ink whitespace-pre-wrap shadow-[var(--shadow-sm)]" style={{ overflowWrap: "anywhere" }}>{t.question}</div>
+      <div className="self-end max-w-[min(85%,560px)] px-4 py-3 rounded-2xl rounded-br-md bg-brand-100 border-[1.5px] border-brand-200 text-[15px] font-medium leading-relaxed text-ink whitespace-pre-wrap shadow-[var(--shadow-sm)]" style={{ overflowWrap: "anywhere" }}>{t.question}</div>
       <article className="mt-4 flex flex-col gap-4 min-w-0 w-full max-w-[860px] self-start">
         {mode && <Notice role="status" tone="soft" icon={<span className="block w-2.5 h-2.5 mt-1.5 rounded-full bg-[#F5B93B]" />} title="Đang tra cứu ở chế độ hạn chế, kết quả có thể thiếu">Một phần hệ thống tra cứu tạm thời không khả dụng. Các điều khoản bên dưới vẫn được kiểm tra với nguyên văn.</Notice>}
         {t.status === "answer_warning" && <Notice tone="warn" icon={<TriangleAlert className="w-5 h-5 text-warn-title" />} title="Một số con số chưa đối chiếu được với văn bản trích dẫn">Hãy kiểm tra nguyên văn ở panel bên phải. Con số chưa đối chiếu được tô <span className="num-warn">màu vàng</span>.</Notice>}
@@ -296,38 +296,38 @@ export function TurnView({ t, activeN, onCite, onRetry, onAsk, onRated }: Props)
         {answered && (
           <div className="flex flex-col gap-4 animate-slide-up">
             {t.status === "answer" && cited.length > 0 && (
-              <span className="self-start inline-flex items-center gap-1.5 text-[13px] font-semibold text-ink-mute animate-pop-in">
-                <ShieldCheck className="w-4 h-4 text-brand-500" />
+              <span className="self-start inline-flex items-center gap-1.5 rounded-full border border-ok-line bg-ok-bg px-3 py-1 text-[13px] font-semibold text-ok animate-pop-in">
+                <ShieldCheck className="w-4 h-4 text-ok" />
                 Đã kiểm tra {cited.length} trích dẫn với nguyên văn
               </span>
             )}
             <AnswerView text={displayedText} chunks={t.chunks} loi={t.loi} activeN={activeN} onCite={onCite} streaming={isTyping} />
             {!isTyping && cited.length > 0 && (
-              <section>
+              <section className="rounded-xl border border-line-2 bg-surface/80 p-3.5 sm:p-4 shadow-[var(--shadow-xs)]">
                 <details className="group/sources" open={mismatch.size > 0 || cited.some(n => noteLine(t.chunks[n - 1]))}>
-                <summary className="flex cursor-pointer items-center gap-2.5 text-[14px] font-bold text-ink">
-                  <span className="w-7 h-7 rounded-lg bg-brand-50 border border-brand-200 flex items-center justify-center text-brand-500 shrink-0">
+                <summary className="flex cursor-pointer items-center gap-2.5 text-[14.5px] font-bold text-ink">
+                  <span className="w-7 h-7 rounded-lg bg-brand-50 border border-brand-200 flex items-center justify-center text-brand-600 shrink-0">
                     <Scale className="w-4 h-4" />
                   </span>
                   <span>Căn cứ pháp lý</span>
-                  <span className="text-[12px] font-semibold text-ink-mute">
+                  <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[12.5px] font-semibold text-ink-soft">
                     {cited.length} điều khoản
                   </span>
-                  <ChevronDown className="size-4 group-open/sources:rotate-180" />
+                  <ChevronDown className="size-4 ml-auto text-ink-mute transition-transform duration-200 group-open/sources:rotate-180" />
                 </summary>
-                <ul className="mt-2 flex flex-col gap-1.5 text-[13px] list-disc pl-5 marker:text-ink-faint">
+                <ul className="mt-3 flex flex-col gap-2 text-[14px] list-disc pl-5 marker:text-brand-400">
                   {cited.map((n) => { const c = t.chunks[n - 1]; return (
                     <li key={n}>
-                      <button type="button" onClick={() => onCite(n)} className="w-full text-left group rounded-md py-1 hover:text-brand-600 transition-colors">
+                      <button type="button" onClick={() => onCite(n)} className="w-full text-left group rounded-md py-0.5 hover:text-brand-600 transition-colors">
                         <span className="text-ink font-semibold group-hover:text-brand-600 transition-colors"><Address c={c} /></span>
-                        {mismatch.has(n) && <span className="ml-2 shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-warn-bg border border-warn-line text-warn-title text-[12px] font-semibold"><TriangleAlert className="w-3 h-3" />con số chưa khớp</span>}
+                        {mismatch.has(n) && <span className="ml-2 shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-warn-bg border border-warn-line text-warn-title text-[12px] font-semibold"><TriangleAlert className="w-3 h-3" />con số chưa khớp</span>}
                       </button>
                       {noteLine(c) && <p className="mt-0.5 text-[13px] text-ink-mute">{noteLine(c)}</p>}
                     </li>); })}
                 </ul>
                 </details>
                 {extraNotes.map((g) => (
-                  <div key={g} className="mt-2 text-[13px] text-ink-mute flex items-center gap-1.5">
+                  <div key={g} className="mt-2.5 text-[13px] text-ink-mute flex items-center gap-1.5">
                     <span className="w-1.5 h-1.5 rounded-full bg-brand-400 shrink-0" />
                     <span>Ghi chú hiệu lực: {g}</span>
                   </div>

@@ -155,10 +155,10 @@ export function Kpi({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="rounded-xl border-[1.5px] border-line bg-surface shadow-[var(--shadow-sm)] p-3 flex flex-col gap-0.5 min-w-0">
-      <span className="text-[12px] font-semibold uppercase tracking-[0.04em] text-ink-mute truncate">{label}</span>
-      <span className={`text-[22px] font-bold leading-tight ${tone ?? "text-ink"}`}>{value}</span>
-      {hint && <span className="text-[12px] text-ink-mute">{hint}</span>}
+    <div className="rounded-xl border-[1.5px] border-line bg-surface shadow-[var(--shadow-sm)] p-3.5 flex flex-col gap-1 min-w-0">
+      <span className="text-[12.5px] font-semibold uppercase tracking-[0.04em] text-ink-mute truncate">{label}</span>
+      <span className={`text-[24px] font-extrabold leading-tight tracking-[-0.02em] ${tone ?? "text-ink"}`}>{value}</span>
+      {hint && <span className="text-[12.5px] text-ink-mute">{hint}</span>}
       {children}
     </div>
   );

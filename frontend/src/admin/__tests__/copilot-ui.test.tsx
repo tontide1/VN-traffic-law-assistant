@@ -222,6 +222,8 @@ function setupMockFetch(overrides?: {
 beforeEach(() => {
   try {
     window.localStorage?.clear?.();
+    window.sessionStorage?.clear?.();
+    window.history.replaceState(null, "", "/admin.html");
   } catch {}
 });
 
@@ -312,5 +314,31 @@ describe("Admin Law Check & AI Copilot UI", () => {
     await waitFor(() => {
       expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/api/admin/law-check/run"))).toBe(true);
     });
+  });
+
+  it("persists active tab, Law Check filter/query/provision draft, and Copilot mode across F5 reload", async () => {
+    setupMockFetch();
+    const first = render(<AdminApp />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Kiểm tra luật" }));
+    await screen.findByRole("heading", { name: "Kiểm tra văn bản luật" });
+    await screen.findByRole("heading", { name: "168/2024/NĐ-CP" });
+
+    // Nhập từ khoá tìm kiếm, điều khoản đang gõ, và thu gọn Copilot
+    const searchInput = screen.getByPlaceholderText("Tìm số hiệu hoặc tên văn bản...") as HTMLInputElement;
+    fireEvent.change(searchInput, { target: { value: "168" } });
+    const provInput = screen.getByPlaceholderText(/Kiểm tra riêng Điều/i) as HTMLInputElement;
+    fireEvent.change(provInput, { target: { value: "Điều 7 Khoản 2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Thu gọn AI Agent" }));
+
+    // Giả lập F5: unmount và render lại với hash + storage giữ nguyên
+    first.unmount();
+    render(<AdminApp />);
+
+    await screen.findByRole("heading", { name: "Kiểm tra văn bản luật" });
+    await screen.findByRole("heading", { name: "168/2024/NĐ-CP" });
+    expect((screen.getByPlaceholderText("Tìm số hiệu hoặc tên văn bản...") as HTMLInputElement).value).toBe("168");
+    expect((screen.getByPlaceholderText(/Kiểm tra riêng Điều/i) as HTMLInputElement).value).toBe("Điều 7 Khoản 2");
+    expect(screen.getByRole("button", { name: "Mở AI Agent" })).toBeTruthy();
   });
 });

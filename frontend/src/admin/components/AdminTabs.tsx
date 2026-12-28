@@ -7,6 +7,7 @@ import {
 } from "../lib/admin";
 import { ApiError } from "../lib/api";
 import { count, ms as fmtMs, percent, usd } from "../lib/format";
+import { readTabStorage, saveTabStorage } from "../lib/persistence";
 import { fetchStats, STATUS_META, TRACE_STATUSES, type DayStats, type Stats } from "../lib/stats";
 import { timingSteps, timingTotal, traceCost, usageRows } from "../lib/trace-detail";
 import { BarList } from "./charts/BarList";
@@ -17,12 +18,12 @@ import { DetailPanel, RowMenu } from "./panel";
 import { Badge, SortTh, StaticTh, TablePager, TableShell, TableState, useSort } from "./table";
 import type { AdminTab } from "./AdminShell";
 
-const input = "h-9 px-3 rounded-xl bg-surface-2 border-[1.5px] border-line-3 text-[14px] text-ink outline-none focus:border-brand-400";
-const btn = "h-8 px-3 rounded-lg border-[1.5px] border-line-3 hover:border-brand-400 bg-surface shadow-[var(--shadow-xs)] text-ink-mute hover:text-ink text-[13px] font-semibold transition-all disabled:opacity-50 disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:cursor-not-allowed";
+const input = "h-10 px-3.5 rounded-xl bg-surface-2 border-[1.5px] border-line-3 text-[14px] text-ink outline-none focus:border-brand-500";
+const btn = "pressable h-9 px-3.5 rounded-xl border-[1.5px] border-line-3 hover:border-brand-400 bg-surface shadow-[var(--shadow-xs)] text-ink-soft hover:text-ink text-[13.5px] font-semibold disabled:opacity-50 disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:cursor-not-allowed";
 const danger = `${btn} border-err text-err`;
 // Không `whitespace-nowrap`: header và ô Thao tác phải được xuống hàng để bảng không ép
 // container vượt khung và sinh thanh cuộn ngang (bảng Tài khoản cần ~1300px nếu bắt buộc 1 hàng).
-const td = "px-3 py-3 align-top text-[13.5px] text-ink-body";
+const td = "px-3.5 py-3 align-top text-[14px] text-ink-body";
 const tdNum = `${td} text-right tabular-nums`;
 
 const message = (e: unknown) => (e instanceof ApiError && e.detail ? e.detail : "Không tải được dữ liệu, hãy thử lại.");
@@ -69,11 +70,11 @@ function useLoad<T>(load: () => Promise<T>, deps: unknown[]) {
 /** Khung một khối biểu đồ; tiêu đề nói dữ liệu là gì, `hint` nói cách đọc. */
 function Card({ title, hint, action, children }: { title: string; hint?: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <section className="rounded-xl border-[1.5px] border-line bg-surface shadow-[var(--shadow-sm)] p-3 flex flex-col gap-2 min-w-0">
+    <section className="rounded-xl border-[1.5px] border-line bg-surface shadow-[var(--shadow-sm)] p-4 flex flex-col gap-2.5 min-w-0">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <div className="flex min-w-0 items-baseline gap-2">
-          <h2 className="shrink-0 text-[13px] font-bold text-ink">{title}</h2>
-          {hint && <span className="min-w-0 truncate text-[12px] text-ink-mute">{hint}</span>}
+          <h2 className="shrink-0 text-[15px] font-bold text-ink">{title}</h2>
+          {hint && <span className="min-w-0 truncate text-[13px] text-ink-mute">{hint}</span>}
         </div>
         {action}
       </div>
@@ -159,8 +160,10 @@ function AccountsTab({ me, role = "admin" }: { me: string; role?: "user" | "admi
   }, []);
   const myAccount = data?.find((a) => a.email === me);
   const isSuper = myAccount ? myAccount.role === "super_admin" : role === "super_admin";
-  const [query, setQuery] = useState("");
-  const [showUsage, setShowUsage] = useState(false);
+  const savedAcc = readTabStorage("accounts", { query: "", showUsage: false });
+  const [query, setQuery] = useState(savedAcc.query);
+  const [showUsage, setShowUsage] = useState(savedAcc.showUsage);
+  useEffect(() => { saveTabStorage("accounts", { query, showUsage }); }, [query, showUsage]);
   const [resetId, setResetId] = useState<number | null>(null);
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [purge, setPurge] = useState(false);
@@ -492,15 +495,18 @@ interface TabSync {
 }
 
 function TracesTab({ navigation, onContext }: TabSync) {
-  const initialStatus = navigation?.filter?.abnormal_only ? "error" : "";
-  const [status, setStatus] = useState(initialStatus);
+  const savedTraces = readTabStorage("traces", { status: "", offset: 0 });
+  const navStatus = navigation?.filter?.abnormal_only ? "error" : null;
+  const [status, setStatus] = useState(navStatus ?? savedTraces.status);
   const request = useRef(0);
-  const [offset, setOffset] = useState(0);
+  const [offset, setOffset] = useState(navStatus !== null ? 0 : savedTraces.offset);
   const [detail, setDetail] = useState<AdminTraceDetail | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const { data, error, reload } = useLoad<AdminTrace[]>(() => listTraces(status, offset), [status, offset]);
   const stats = useLoad<Stats>(() => fetchStats(30), []);
+
+  useEffect(() => { saveTabStorage("traces", { status, offset }); }, [status, offset]);
 
   const { sorted, sort, onSort } = useSort(data ?? [], {
     created: (r) => r.created_at,
@@ -527,11 +533,12 @@ function TracesTab({ navigation, onContext }: TabSync) {
       .finally(() => { if (token === request.current) setDetailLoading(false); });
   };
   useEffect(() => {
-    setStatus(initialStatus);
+    if (!navigation) return () => onContext?.(null);
+    setStatus(navigation.filter?.abnormal_only ? "error" : "");
     setOffset(0);
     closePanel();
     return () => onContext?.(null);
-  }, [navigation, initialStatus, onContext]);
+  }, [navigation, onContext]);
 
   return (
     <div className="flex flex-col gap-3">
@@ -716,13 +723,16 @@ function FeedbackPanel({ f, onClose, onInvestigate }: { f: AdminFeedback; onClos
 }
 
 function FeedbackTab({ onInvestigate, navigation, onContext }: TabSync & { onInvestigate?: Investigate }) {
-  const [offset, setOffset] = useState(0);
+  const savedFb = readTabStorage("feedback", { offset: 0 });
+  const [offset, setOffset] = useState(navigation ? 0 : savedFb.offset);
   const target = navigation?.feedback_kind && navigation.feedback_id != null
     ? `${navigation.feedback_kind}:${navigation.feedback_id}` : null;
   const [openId, setOpenId] = useState<string | null>(target);
   const [filtered, setFiltered] = useState(!!target || !!navigation?.filter?.open_only);
   const [openError, setOpenError] = useState<string | null>(null);
+  useEffect(() => { saveTabStorage("feedback", { offset }); }, [offset]);
   useEffect(() => {
+    if (!navigation) return;
     setOffset(0);
     setOpenId(target);
     setFiltered(!!target || !!navigation?.filter?.open_only);

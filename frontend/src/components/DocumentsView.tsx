@@ -4,6 +4,7 @@ import {
   fetchDocument, listDocuments, searchDocuments, trangThaiLabel,
 } from "../lib/documents";
 import { displayAddress, formatDate, hieuLucLabel } from "../lib/format";
+import { loadDocsQuery, saveDocsQuery } from "../lib/persistence";
 import { type Snippet, snippetAround } from "../lib/search";
 import { SidePanel } from "./SidePanel";
 
@@ -47,9 +48,16 @@ function tachLoai(text: string): { loai: string | null; con: string } {
 const canhBao = (status: string | null) =>
   status === "bi_sua_doi" || status === "bi_bai_bo" ? hieuLucLabel(status) : null;
 
-const btn = "h-8 px-3 rounded-lg border-[1.5px] border-line-3 hover:border-brand-400 bg-surface shadow-[var(--shadow-xs)] text-ink-mute hover:text-ink text-[13px] font-semibold transition-all";
-const th = "text-left text-[12px] font-semibold uppercase tracking-[0.03em] text-ink-soft px-3 py-2.5 whitespace-nowrap";
-const td = "px-3 py-3 align-top text-[13.5px] text-ink-body";
+const btn = "pressable h-9 px-3.5 rounded-xl border-[1.5px] border-line-3 hover:border-brand-400 bg-surface shadow-[var(--shadow-xs)] text-ink-soft hover:text-ink text-[13.5px] font-semibold";
+const th = "text-left text-[12.5px] font-semibold uppercase tracking-[0.03em] text-ink-soft px-3.5 py-3 whitespace-nowrap";
+const td = "px-3.5 py-3 align-top text-[14px] text-ink-body";
+
+function docStatusTone(trangThai: string | null) {
+  if (trangThai === "con_hieu_luc" || trangThai === "in-force") return "border-ok-line bg-ok-bg text-ok";
+  if (trangThai === "sua_doi" || trangThai === "bi_sua_doi" || trangThai === "in-force-amended") return "border-warn-line bg-warn-bg text-warn-title";
+  if (trangThai === "het_hieu_luc" || trangThai === "repealed" || trangThai === "superseded") return "border-err/30 bg-err-bg text-err";
+  return "border-line-2 bg-surface-2 text-ink-soft";
+}
 
 interface DocGroup { doc_id: string; so_hieu: string; ten: string; hits: LookupHit[] }
 
@@ -60,8 +68,8 @@ const Snip = ({ s }: { s: Snippet }) => (
 export function DocumentsView({ onBack }: { onBack: () => void }) {
   const [docs, setDocs] = useState<CorpusDocument[] | null>(null);
   const [docsError, setDocsError] = useState(false);
-  const [text, setText] = useState("");
-  const [query, setQuery] = useState("");
+  const [text, setText] = useState(loadDocsQuery);
+  const [query, setQuery] = useState(() => loadDocsQuery().trim());
   const [hits, setHits] = useState<LookupHit[] | null>(null);
   const [hitsLoading, setHitsLoading] = useState(false);
   const [hitsError, setHitsError] = useState(false);
@@ -78,6 +86,7 @@ export function DocumentsView({ onBack }: { onBack: () => void }) {
   }, []);
 
   useEffect(() => {
+    saveDocsQuery(text);
     const t = setTimeout(() => setQuery(text.trim()), DEBOUNCE_MS);
     return () => clearTimeout(t);
   }, [text]);
@@ -111,7 +120,7 @@ export function DocumentsView({ onBack }: { onBack: () => void }) {
 
   const groups = useMemo(() => {
     const byDoc = new Map<string, DocGroup>();
-    for (const h of hits ?? []) {
+    for (const h of Array.isArray(hits) ? hits : []) {
       const g = byDoc.get(h.doc_id) ?? { doc_id: h.doc_id, so_hieu: h.so_hieu ?? h.doc_id, ten: h.ten ?? "", hits: [] };
       g.hits.push(h);
       byDoc.set(h.doc_id, g);
@@ -266,7 +275,11 @@ export function DocumentsView({ onBack }: { onBack: () => void }) {
                           className={`border-b border-line last:border-b-0 cursor-pointer hover:bg-surface-2 transition-colors ${openedDocId === d.doc_id ? "bg-brand-50" : ""}`}>
                           <td className={`${td} font-mono font-semibold text-brand-600`}><button type="button" className="text-left">{d.so_hieu}</button></td>
                           <td className={td}>{d.ten}</td>
-                          <td className={`${td} text-[13px] font-medium`}>{trangThaiLabel(d.trang_thai)}</td>
+                          <td className={td}>
+                            <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[12.5px] font-semibold whitespace-nowrap ${docStatusTone(d.trang_thai)}`}>
+                              {trangThaiLabel(d.trang_thai)}
+                            </span>
+                          </td>
                         </tr>
                       ))}
                     </tbody>

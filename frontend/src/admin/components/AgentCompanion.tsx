@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   AlertTriangle,
   Bot,
@@ -14,6 +14,7 @@ import { latestValue } from "../lib/run-events";
 import { errorText, useCopilot } from "../lib/copilot-controller";
 import type { CompanionTab, ProposedConfirmation } from "../api/copilot";
 import { usd } from "../lib/format";
+import { readCopilotDraft, saveCopilotDraft } from "../lib/persistence";
 
 export type AgentMode = "docked" | "float" | "collapsed";
 
@@ -68,10 +69,11 @@ export function AgentCompanion({
     runGate,
   } = useCopilot();
   const [messages, setMessages] = useState<AgentMessage[]>([]);
-  const [input, setInput] = useState("");
+  const [input, setInput] = useState(readCopilotDraft);
   const [busy, setBusy] = useState(false);
   const [confirmBusy, setConfirmBusy] = useState<string | null>(null);
   const seqRef = useRef(1);
+  useEffect(() => { saveCopilotDraft(input); }, [input]);
   const nextId = () => {
     seqRef.current += 1;
     return `m-${seqRef.current}`;
@@ -188,14 +190,15 @@ export function AgentCompanion({
 
   const panel = (
     <div className="flex h-full flex-col overflow-y-auto bg-surface text-ink-soft">
-      <header className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
+      <header className="flex items-center justify-between gap-2 border-b border-line bg-surface px-4 py-3.5">
         <div className="flex min-w-0 items-center gap-2.5">
-          <div className="flex size-8 shrink-0 items-center justify-center rounded-xl border border-brand-200 bg-brand-50 text-brand-600">
-            <Bot className="size-4" />
+          <div className="relative flex size-9 shrink-0 items-center justify-center rounded-xl border border-brand-200 bg-brand-50 text-brand-700">
+            <Bot className="size-4.5" />
+            <span className={`absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full border-2 border-surface ${busy || running ? "bg-brand-500 animate-pulse" : paused ? "bg-warn-title" : "bg-ok"}`} />
           </div>
           <div className="min-w-0">
-            <div className="truncate text-[14px] font-bold leading-tight text-ink">AI Copilot Quản trị</div>
-            <div className="truncate font-mono text-[11px] text-ink-faint">{subtitle}</div>
+            <div className="truncate text-[15px] font-bold leading-tight text-ink">AI Copilot Quản trị</div>
+            <div className="truncate text-[12px] font-medium text-ink-mute">{subtitle}</div>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -204,7 +207,7 @@ export function AgentCompanion({
             aria-label={mode === "docked" ? "Chuyển thành bóng bóng nổi" : "Ghim cạnh phải"}
             title={mode === "docked" ? "Chuyển thành bóng bóng nổi" : "Ghim cạnh phải làm việc song song"}
             onClick={() => onModeChange(mode === "docked" ? "float" : "docked")}
-            className="hidden size-8 items-center justify-center rounded-lg text-ink-mute hover:bg-surface-2 hover:text-ink lg:flex"
+            className="pressable hidden size-8 items-center justify-center rounded-lg text-ink-mute hover:bg-surface-2 hover:text-ink lg:flex"
           >
             {mode === "docked" ? <PanelRightClose className="size-4" /> : <PanelRight className="size-4" />}
           </button>
@@ -213,32 +216,32 @@ export function AgentCompanion({
             aria-label="Thu gọn AI Agent"
             title="Thu gọn thành bóng bóng"
             onClick={() => onModeChange("collapsed")}
-            className="flex size-8 items-center justify-center rounded-lg text-ink-mute hover:bg-surface-2 hover:text-ink"
+            className="pressable flex size-8 items-center justify-center rounded-lg text-ink-mute hover:bg-surface-2 hover:text-ink"
           >
             <X className="size-4" />
           </button>
         </div>
       </header>
 
-      <div className="flex gap-1.5 overflow-x-auto border-b border-line bg-paper px-3 py-2">
+      <div className="flex gap-1.5 overflow-x-auto border-b border-line bg-paper px-3 py-2.5">
         <button type="button"
           onClick={() => void send("Tóm tắt tình hình hệ thống 7 ngày qua")}
-          className="shrink-0 rounded-lg border border-line-2 bg-surface px-2.5 py-1 text-[12px] font-semibold text-ink-mute hover:border-brand-400 hover:text-brand-600">
+          className="pressable shrink-0 rounded-full border border-line-2 bg-surface px-3 py-1 text-[12.5px] font-semibold text-ink-soft hover:border-brand-400 hover:bg-brand-50 hover:text-brand-700">
           Tóm tắt 7 ngày
         </button>
         <button type="button"
           onClick={() => void send("Có văn bản luật nào đang bị outdated cần cập nhật không?")}
-          className="shrink-0 rounded-lg border border-line-2 bg-surface px-2.5 py-1 text-[12px] font-semibold text-ink-mute hover:border-brand-400 hover:text-brand-600">
+          className="pressable shrink-0 rounded-full border border-line-2 bg-surface px-3 py-1 text-[12.5px] font-semibold text-ink-soft hover:border-brand-400 hover:bg-brand-50 hover:text-brand-700">
           Văn bản outdated
         </button>
         <button type="button"
           onClick={() => void send("Kiểm tra trace lỗi")}
-          className="shrink-0 rounded-lg border border-line-2 bg-surface px-2.5 py-1 text-[12px] font-semibold text-ink-mute hover:border-brand-400 hover:text-brand-600">
+          className="pressable shrink-0 rounded-full border border-line-2 bg-surface px-3 py-1 text-[12.5px] font-semibold text-ink-soft hover:border-brand-400 hover:bg-brand-50 hover:text-brand-700">
           Lọc trace lỗi
         </button>
         <button type="button"
           onClick={() => void send("Kiểm tra ngân sách Copilot")}
-          className="shrink-0 rounded-lg border border-line-2 bg-surface px-2.5 py-1 text-[12px] font-semibold text-ink-mute hover:border-brand-400 hover:text-brand-600">
+          className="pressable shrink-0 rounded-full border border-line-2 bg-surface px-3 py-1 text-[12.5px] font-semibold text-ink-soft hover:border-brand-400 hover:bg-brand-50 hover:text-brand-700">
           Xem ngân sách
         </button>
       </div>
@@ -291,53 +294,55 @@ export function AgentCompanion({
         </section>
       )}
 
-      <div role="log" aria-label="Hội thoại AI Agent" className="min-h-32 flex-1 space-y-3 overflow-y-auto bg-paper p-3.5">
+      <div role="log" aria-label="Hội thoại AI Agent" className="min-h-32 flex-1 space-y-3.5 overflow-y-auto bg-paper p-3.5">
         {messages.map((m) => (
-          <div key={m.id} className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}>
-            <div className={`max-w-[92%] rounded-xl px-3.5 py-2.5 text-[13.5px] leading-relaxed ${
+          <div key={m.id} className={`flex flex-col animate-card-in ${m.role === "user" ? "items-end" : "items-start"}`}>
+            <div className={`max-w-[92%] rounded-2xl px-3.5 py-2.5 text-[14px] leading-relaxed ${
               m.role === "user"
-                ? "rounded-br-sm border-[1.5px] border-line-3 bg-brand-100 font-medium text-ink shadow-[var(--shadow-xs)]"
+                ? "rounded-br-sm border-[1.5px] border-brand-200 bg-brand-100 font-medium text-ink shadow-[var(--shadow-xs)]"
                 : m.privacyBlocked
                   ? "rounded-bl-sm border border-warn-line bg-warn-bg text-warn-title shadow-[var(--shadow-xs)]"
-                  : "rounded-bl-sm border border-line bg-surface text-ink-body shadow-[var(--shadow-xs)]"
+                  : "rounded-bl-sm border border-line-2 bg-surface text-ink-body shadow-[var(--shadow-xs)]"
             }`}>
               <p className="whitespace-pre-wrap">{m.text}</p>
               {m.privacyBlocked && (
-                <p className="mt-1 text-[11.5px] font-semibold">PrivacyGuard đã chặn dữ liệu nhạy cảm.</p>
+                <p className="mt-1 text-[12px] font-semibold">PrivacyGuard đã chặn dữ liệu nhạy cảm.</p>
               )}
               {m.confirmations && m.confirmations.length > 0 && (
-                <div className="mt-2 space-y-2 border-t border-line pt-2">
+                <div className="mt-2.5 space-y-2 border-t border-line pt-2.5">
                   {m.confirmations.map((c, i) => (
                     <div key={i} role="group" aria-label="Thẻ xác nhận thao tác"
-                      className="rounded-xl border border-brand-200 bg-brand-50 p-2.5 text-[12.5px] text-ink-body">
-                      <div className="flex items-start gap-2">
-                        <ShieldCheck className="mt-0.5 size-4 shrink-0 text-brand-600" />
-                        <div className="min-w-0 space-y-1">
-                          <p className="font-semibold text-ink">{c.description || c.title || "Thao tác cần Admin xác nhận"}</p>
-                          {c.impact && <p>{c.impact}</p>}
-                          {c.endpoint && <p className="break-all font-mono text-[11px] text-ink-mute">{c.method ?? "POST"} {c.endpoint}</p>}
+                      className="animate-card-in rounded-xl border-[1.5px] border-brand-200 border-l-4 border-l-brand-600 bg-brand-50/90 p-3 text-[13px] text-ink-body shadow-[var(--shadow-xs)]">
+                      <div className="flex items-start gap-2.5">
+                        <ShieldCheck className="mt-0.5 size-4.5 shrink-0 text-brand-700" />
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                          <p className="font-bold text-ink">{c.description || c.title || "Thao tác cần Admin xác nhận"}</p>
+                          {c.impact && <p className="text-ink-soft">{c.impact}</p>}
+                          {c.endpoint && <p className="break-all font-mono text-[11.5px] text-ink-mute">{c.method ?? "POST"} {c.endpoint}</p>}
                           {c.missing_context && c.missing_context.length > 0 && (
-                            <p className="text-[11.5px] font-semibold text-warn-title">
+                            <p className="text-[12px] font-semibold text-warn-title">
                               Thiếu ngữ cảnh công khai: {c.missing_context.join(", ")} — mở đúng hồ sơ/phản hồi rồi thử lại.
                             </p>
                           )}
-                          {!c.confirmed && <p className="text-[11.5px] text-ink-mute">Chưa gọi API ghi. Hãy kiểm tra nội dung trước khi xác nhận.</p>}
+                          {!c.confirmed && <p className="text-[12px] text-ink-mute">Chưa gọi API ghi — bấm xác nhận để thực thi.</p>}
                           {c.action === "approve_case" || c.action === "approve_amendment" ? (
                             <button type="button" disabled={c.case_id == null}
-                              className="font-semibold text-brand-700 disabled:opacity-50"
+                              className="pressable font-semibold text-brand-700 hover:underline disabled:opacity-50"
                               onClick={() => { if (c.case_id != null) openApproval(c.case_id); }}>
                               Mở biểu mẫu duyệt
                             </button>
                           ) : c.confirmed ? (
-                            <p role="status" className="text-[12px] font-semibold text-ok">Đã xác nhận và gửi yêu cầu.</p>
+                            <p role="status" className="inline-flex items-center gap-1.5 rounded-full border border-ok-line bg-ok-bg px-2.5 py-0.5 text-[12.5px] font-semibold text-ok">
+                              <CheckIcon /> Đã xác nhận và gửi yêu cầu.
+                            </p>
                           ) : (
-                            <button type="button" className="mt-1 inline-flex h-8 items-center justify-center gap-1.5 rounded-xl border-[1.5px] border-brand-700 bg-brand-700 px-3 text-[12.5px] font-semibold text-white hover:bg-brand-600 disabled:opacity-50"
+                            <button type="button" className="pressable mt-1 inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-brand-700 px-3.5 text-[13px] font-bold text-white shadow-[var(--shadow-xs)] hover:bg-brand-600 disabled:opacity-50"
                               disabled={confirmBusy === `${m.id}:${i}` || (c.missing_context?.length ?? 0) > 0}
                               onClick={() => void confirm(m.id, i)}>
                               <CheckIcon /> Xác nhận
                             </button>
                           )}
-                          {c.error && <p role="alert" className="text-[12px] font-semibold text-err">{c.error}</p>}
+                          {c.error && <p role="alert" className="text-[12.5px] font-semibold text-err">{c.error}</p>}
                         </div>
                       </div>
                     </div>
@@ -345,27 +350,27 @@ export function AgentCompanion({
                 </div>
               )}
             </div>
-            <span className="mt-0.5 px-1 text-[10.5px] text-ink-faint">{m.time}</span>
+            <span className="mt-1 px-1 text-[11px] text-ink-faint">{m.time}</span>
           </div>
         ))}
         {busy && (
-          <div className="flex items-center gap-2 text-[12.5px] text-ink-mute">
+          <div className="inline-flex items-center gap-2 rounded-full border border-brand-200 bg-brand-50 px-3 py-1 text-[13px] font-medium text-brand-700">
             <span className="size-2 rounded-full bg-brand-500 animate-pulse" /> AI Agent đang xử lý…
           </div>
         )}
       </div>
 
       <form onSubmit={onSubmit} className="border-t border-line bg-surface p-3">
-        <div className="flex items-center gap-2 rounded-xl border-[1.5px] border-line-3 bg-surface-2 px-3 py-1.5 focus-within:border-brand-400">
+        <div className="flex items-center gap-2 rounded-xl border-[1.5px] border-line-3 bg-paper px-3.5 py-2 transition-[border-color,box-shadow] duration-200 focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-[var(--ai-ring)]">
           <input
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Nhập yêu cầu cho AI Agent..."
             aria-label="Yêu cầu cho AI Agent"
-            className="min-w-0 flex-1 bg-transparent text-[13.5px] text-ink outline-none"
+            className="min-w-0 flex-1 bg-transparent text-[14px] text-ink outline-none"
           />
           <button type="submit" aria-label="Gửi yêu cầu" disabled={busy || !input.trim()}
-            className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand-700 text-white hover:bg-brand-600 transition-colors disabled:opacity-50">
+            className="pressable flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand-700 text-white hover:bg-brand-600 disabled:opacity-50">
             <Send className="size-3.5" />
           </button>
         </div>
@@ -375,7 +380,7 @@ export function AgentCompanion({
 
   if (mode === "docked") {
     return (
-      <aside aria-label="AI Agent Quản trị" className="hidden w-[380px] shrink-0 border-l-2 border-line-2 bg-surface lg:block">
+      <aside aria-label="AI Agent Quản trị" className="animate-panel-in hidden w-[390px] shrink-0 border-l-2 border-line-2 bg-surface lg:block">
         {panel}
       </aside>
     );

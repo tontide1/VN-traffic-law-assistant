@@ -6,14 +6,17 @@ import { App } from "./App";
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  sessionStorage.clear();
+  window.history.replaceState(null, "", "/");
   vi.unstubAllGlobals();
 });
 
 /** Khách chưa đăng nhập: `/api/auth/me` 401 là đủ để App render xong. */
-const mount = () => {
+const mount = (hash = "#chat") => {
   vi.stubGlobal("fetch", () => Promise.resolve(new Response("{}", { status: 401 })));
   Element.prototype.scrollIntoView = () => {};
   localStorage.setItem("tlc.sidebar", "1");
+  window.history.replaceState(null, "", `/${hash}`);
   return render(<App />);
 };
 
@@ -77,5 +80,22 @@ describe("khung ứng dụng chat", () => {
     fireEvent.click(screen.getByRole("button", { name: "Hiện thanh bên" }));
     expect(wrapper().getAttribute("inert")).toBeNull();
     expect(wrapper().getAttribute("aria-hidden")).toBe("false");
+  });
+
+  it("lần đầu vào / hiện Landing Page, bấm Bắt đầu trò chuyện vào Webchat và F5 giữ nguyên Webchat + bản nháp", () => {
+    const first = mount("");
+    expect(screen.getByRole("heading", { name: /Tra cứu luật giao thông/i })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Bắt đầu trò chuyện/i }));
+
+    const box = screen.getByRole("textbox", { name: "Câu hỏi" }) as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: "Vượt đèn đỏ phạt bao nhiêu?" } });
+    expect(window.location.hash).toBe("#chat");
+
+    // Giả lập F5: unmount và mount lại mà không xoá storage/hash
+    first.unmount();
+    render(<App />);
+    expect(screen.queryByRole("button", { name: /Bắt đầu trò chuyện/i })).toBeNull();
+    const restoredBox = screen.getByRole("textbox", { name: "Câu hỏi" }) as HTMLTextAreaElement;
+    expect(restoredBox.value).toBe("Vượt đèn đỏ phạt bao nhiêu?");
   });
 });

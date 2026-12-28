@@ -15,7 +15,7 @@ export default {
         paper: "var(--paper)",
         surface: { DEFAULT: "var(--surface)", 2: "var(--surface-2)" },
         mark: "var(--mark-bg)",
-        ok: "var(--ok)",
+        ok: { DEFAULT: "var(--ok)", bg: "var(--ok-bg)", line: "var(--ok-line)" },
         err: { DEFAULT: "var(--err)", bg: "var(--err-bg)" },
         warn: { bg: "var(--warn-bg)", line: "var(--warn-line)", title: "var(--warn-title)", text: "var(--warn-text)" },
         st: { answer: "var(--st-answer)", warning: "var(--st-warning)", refusal: "var(--st-refusal)", "xa-giao": "var(--st-xa-giao)", error: "var(--st-error)", budget: "var(--st-budget)" },

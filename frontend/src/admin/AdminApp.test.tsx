@@ -60,6 +60,9 @@ const fillAndSubmit = () => {
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
+  sessionStorage.clear();
+  window.history.replaceState(null, "", "/admin.html");
   vi.unstubAllGlobals();
 });
 

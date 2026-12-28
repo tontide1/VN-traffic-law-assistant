@@ -131,7 +131,7 @@ export function TablePager({ offset, setOffset, rows, total, pageSize }: {
 /** Chip trạng thái tròn nhỏ: chấm màu + nhãn, dùng cho trạng thái trace/feedback/rating. */
 export function Badge({ dot, tone, children }: { dot: string; tone: string; children: ReactNode }) {
   return (
-    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[12px] font-semibold ${tone}`}>
+    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[12.5px] font-semibold ${tone}`}>
       <span className={`size-1.5 rounded-full ${dot}`} />
       {children}
     </span>

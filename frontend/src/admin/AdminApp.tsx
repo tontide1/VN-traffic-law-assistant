@@ -6,6 +6,7 @@ import { LawCheckPage } from "./pages/LawCheckPage";
 import { LoginScreen } from "./components/LoginScreen";
 import { CopilotProvider, useCopilot } from "./lib/copilot-controller";
 import { setSessionExpiredHandler, ApiError } from "./lib/api";
+import { readAdminTab, readAgentMode, saveAgentMode, syncAdminTab } from "./lib/persistence";
 import { endSession, readSession, type AdminSession } from "./lib/session";
 import { ADMIN_THEME_KEY, applyTheme, switchTheme } from "../lib/theme";
 
@@ -81,12 +82,14 @@ export function AdminApp() {
   const [session, setSession] = useState<AdminSession | null>(null);
   const [checking, setChecking] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
-  const [tab, setTab] = useState<AdminTab>("overview");
+  const [tab, setTab] = useState<AdminTab>(readAdminTab);
   const [logoutState, setLogoutState] = useState<"pending" | "error" | null>(null);
   const [dark, setDark] = useState(() => savedTheme() === "dark");
-  const [agentMode, setAgentMode] = useState<AgentMode>(() => (isDesktop() ? "docked" : "collapsed"));
+  const [agentMode, setAgentMode] = useState<AgentMode>(() => readAgentMode(isDesktop() ? "docked" : "collapsed"));
 
   useEffect(() => { applyTheme(dark, ADMIN_THEME_KEY); }, [dark]);
+  useEffect(() => { if (session) syncAdminTab(tab); }, [session, tab]);
+  useEffect(() => { saveAgentMode(agentMode); }, [agentMode]);
   // Toggle theme riêng của admin (lib/theme), không đụng khóa của app chat.
   const onTheme = (e: { clientX: number; clientY: number }) => { const next = !dark; switchTheme(e, next, ADMIN_THEME_KEY); setDark(next); };
   useEffect(() => {
@@ -98,7 +101,7 @@ export function AdminApp() {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
     const mql = window.matchMedia("(min-width: 1024px)");
     const onChange = () => {
-      if (!mql.matches) setAgentMode((mode) => (mode === "docked" ? "float" : mode));
+      if (!mql.matches) setAgentMode((mode) => (mode === "docked" ? "collapsed" : mode));
     };
     onChange();
     if (typeof mql.addEventListener === "function") {
@@ -134,7 +137,7 @@ export function AdminApp() {
       <LoginScreen
         onDone={(s) => {
           setLogoutState(null);
-          setTab("overview");
+          setTab(readAdminTab());
           setNotice(null);
           setSession(s);
         }}
