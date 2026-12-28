@@ -341,4 +341,28 @@ describe("Admin Law Check & AI Copilot UI", () => {
     expect((screen.getByPlaceholderText(/Kiểm tra riêng Điều/i) as HTMLInputElement).value).toBe("Điều 7 Khoản 2");
     expect(screen.getByRole("button", { name: "Mở AI Agent" })).toBeTruthy();
   });
+
+  it("renders Copilot Markdown reply with heading, bold, inline code, and bullet list", async () => {
+    setupMockFetch({
+      onCompanion: () => ({
+        kind: "llm_reply",
+        reply: "## Tóm tắt 7 ngày qua\n\n**Lượt hỏi**\n- Tổng **28 lượt** với intent `phap_luat`",
+        llm_used: true,
+        cost_usd: 0.0001,
+        privacy_blocked: false,
+        ui_action: null,
+        proposed_confirmations: [],
+      }),
+    });
+
+    render(<AdminApp />);
+    await screen.findByText("AI Copilot Quản trị");
+    fireEvent.click(screen.getByRole("button", { name: "Tóm tắt 7 ngày" }));
+
+    const heading = await screen.findByRole("heading", { name: "Tóm tắt 7 ngày qua" });
+    expect(heading.textContent).toBe("Tóm tắt 7 ngày qua");
+    expect(screen.getByText("28 lượt").tagName).toBe("STRONG");
+    expect(screen.getByText("phap_luat").tagName).toBe("CODE");
+    expect(screen.queryByText(/##/)).toBeNull();
+  });
 });

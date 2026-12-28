@@ -19,7 +19,7 @@ import { Badge, SortTh, StaticTh, TablePager, TableShell, TableState, useSort } 
 import type { AdminTab } from "./AdminShell";
 
 const input = "h-10 px-3.5 rounded-xl bg-surface-2 border-[1.5px] border-line-3 text-[14px] text-ink outline-none focus:border-brand-500";
-const btn = "pressable h-9 px-3.5 rounded-xl border-[1.5px] border-line-3 hover:border-brand-400 bg-surface shadow-[var(--shadow-xs)] text-ink-soft hover:text-ink text-[13.5px] font-semibold disabled:opacity-50 disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:cursor-not-allowed";
+const btn = "pressable inline-flex items-center justify-center min-h-9 px-3.5 py-1.5 whitespace-nowrap rounded-xl border-[1.5px] border-line-3 hover:border-brand-400 bg-surface shadow-[var(--shadow-xs)] text-ink-soft hover:text-ink text-[13.5px] font-semibold leading-snug disabled:opacity-50 disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:cursor-not-allowed";
 const danger = `${btn} border-err text-err`;
 // Không `whitespace-nowrap`: header và ô Thao tác phải được xuống hàng để bảng không ép
 // container vượt khung và sinh thanh cuộn ngang (bảng Tài khoản cần ~1300px nếu bắt buộc 1 hàng).
@@ -207,7 +207,7 @@ function AccountsTab({ me, role = "admin" }: { me: string; role?: "user" | "admi
 
   return (
     <div className="flex flex-col gap-3">
-      {all.length > 0 && <details><summary className="admin-summary">Thống kê tài khoản</summary><AccountsOverview rows={all} /></details>}
+      {all.length > 0 && <details open><summary className="admin-summary">Thống kê tài khoản</summary><AccountsOverview rows={all} /></details>}
       {note && <p role="status" className={note.ok ? "text-ok" : "text-err"}>{note.text}</p>}
       <TableShell
         toolbar={
@@ -542,7 +542,7 @@ function TracesTab({ navigation, onContext }: TabSync) {
 
   return (
     <div className="flex flex-col gap-3">
-      {stats.data && <details><summary className="admin-summary">Thống kê Trace</summary><TraceHealth stats={stats.data} /></details>}
+      {stats.data && <details open><summary className="admin-summary">Thống kê Trace</summary><TraceHealth stats={stats.data} /></details>}
       <TableShell
         toolbar={<StatusTabs status={status} onStatus={(s) => { setStatus(s); setOffset(0); closePanel(); }} />}
         pager={<TablePager offset={offset} setOffset={setOffset} rows={data?.length ?? 0} pageSize={PAGE} />}
@@ -761,7 +761,7 @@ function FeedbackTab({ onInvestigate, navigation, onContext }: TabSync & { onInv
   };
   return (
     <div className="flex flex-col gap-3">
-      <details><summary className="admin-summary">Thống kê phản hồi</summary><FeedbackOverview /></details>
+      <details open><summary className="admin-summary">Thống kê phản hồi</summary><FeedbackOverview /></details>
       {filtered && <button type="button" className={btn} onClick={() => { setFiltered(false); setOffset(0); setOpenId(null); }}>Xem tất cả phản hồi</button>}
       {openError && <p role="alert" className="text-[13px] font-semibold text-err">{openError}</p>}
       <TableShell

@@ -15,6 +15,7 @@ import { errorText, useCopilot } from "../lib/copilot-controller";
 import type { CompanionTab, ProposedConfirmation } from "../api/copilot";
 import { usd } from "../lib/format";
 import { readCopilotDraft, saveCopilotDraft } from "../lib/persistence";
+import { MarkdownText } from "./MarkdownText";
 
 export type AgentMode = "docked" | "float" | "collapsed";
 
@@ -223,7 +224,7 @@ export function AgentCompanion({
         </div>
       </header>
 
-      <div className="flex gap-1.5 overflow-x-auto border-b border-line bg-paper px-3 py-2.5">
+      <div className="flex flex-wrap gap-1.5 border-b border-line bg-paper px-3 py-2.5">
         <button type="button"
           onClick={() => void send("Tóm tắt tình hình hệ thống 7 ngày qua")}
           className="pressable shrink-0 rounded-full border border-line-2 bg-surface px-3 py-1 text-[12.5px] font-semibold text-ink-soft hover:border-brand-400 hover:bg-brand-50 hover:text-brand-700">
@@ -238,11 +239,6 @@ export function AgentCompanion({
           onClick={() => void send("Kiểm tra trace lỗi")}
           className="pressable shrink-0 rounded-full border border-line-2 bg-surface px-3 py-1 text-[12.5px] font-semibold text-ink-soft hover:border-brand-400 hover:bg-brand-50 hover:text-brand-700">
           Lọc trace lỗi
-        </button>
-        <button type="button"
-          onClick={() => void send("Kiểm tra ngân sách Copilot")}
-          className="pressable shrink-0 rounded-full border border-line-2 bg-surface px-3 py-1 text-[12.5px] font-semibold text-ink-soft hover:border-brand-400 hover:bg-brand-50 hover:text-brand-700">
-          Xem ngân sách
         </button>
       </div>
 
@@ -304,7 +300,11 @@ export function AgentCompanion({
                   ? "rounded-bl-sm border border-warn-line bg-warn-bg text-warn-title shadow-[var(--shadow-xs)]"
                   : "rounded-bl-sm border border-line-2 bg-surface text-ink-body shadow-[var(--shadow-xs)]"
             }`}>
-              <p className="whitespace-pre-wrap">{m.text}</p>
+              {m.role === "agent" ? (
+                <MarkdownText text={m.text} />
+              ) : (
+                <p className="whitespace-pre-wrap">{m.text}</p>
+              )}
               {m.privacyBlocked && (
                 <p className="mt-1 text-[12px] font-semibold">PrivacyGuard đã chặn dữ liệu nhạy cảm.</p>
               )}
