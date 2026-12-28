@@ -342,11 +342,12 @@ describe("Admin Law Check & AI Copilot UI", () => {
     expect(screen.getByRole("button", { name: "Mở AI Agent" })).toBeTruthy();
   });
 
-  it("renders Copilot Markdown reply with heading, bold, inline code, and bullet list", async () => {
+  it("renders Copilot Markdown reply with heading, bold, inline code, bullet list, and GFM table", async () => {
     setupMockFetch({
       onCompanion: () => ({
         kind: "llm_reply",
-        reply: "## Tóm tắt 7 ngày qua\n\n**Lượt hỏi**\n- Tổng **28 lượt** với intent `phap_luat`",
+        reply:
+          "## Tóm tắt 7 ngày qua\n\n**Lượt hỏi**\n- Tổng **28 lượt** với intent `phap_luat`\n\n| Trạng thái | Số lượt |\n|---|---:|\n| Trả lời | 15 |\n| **Lỗi** | **6** |",
         llm_used: true,
         cost_usd: 0.0001,
         privacy_blocked: false,
@@ -363,6 +364,9 @@ describe("Admin Law Check & AI Copilot UI", () => {
     expect(heading.textContent).toBe("Tóm tắt 7 ngày qua");
     expect(screen.getByText("28 lượt").tagName).toBe("STRONG");
     expect(screen.getByText("phap_luat").tagName).toBe("CODE");
-    expect(screen.queryByText(/##/)).toBeNull();
+    expect(screen.getByRole("table")).toBeTruthy();
+    expect(screen.getByText("Trạng thái").tagName).toBe("TH");
+    expect(screen.getByText("15").tagName).toBe("TD");
+    expect(screen.queryByText(/\|---\|/)).toBeNull();
   });
 });

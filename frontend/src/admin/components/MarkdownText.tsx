@@ -1,8 +1,10 @@
 import type { ReactNode } from "react";
 
-/** Render Markdown gọn và an toàn bằng React node thuần (không dùng HTML thô) cho phản hồi AI Copilot. */
+/** Render Markdown (kể cả bảng GFM, code block, blockquote, danh sách, inline) bằng React node thuần. */
 
 const INLINE_RE = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^)\s]+\)|\*[^*\n]+\*)/g;
+const TABLE_SEP_RE = /^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?$/;
+const HR_RE = /^(-{3,}|\*{3,}|_{3,})$/;
 
 function renderInline(text: string): ReactNode[] {
   const out: ReactNode[] = [];
@@ -38,11 +40,52 @@ function renderInline(text: string): ReactNode[] {
   return out;
 }
 
+function splitTableRow(line: string): string[] {
+  let s = line.trim();
+  if (s.startsWith("|")) s = s.slice(1);
+  if (s.endsWith("|")) s = s.slice(0, -1);
+  return s.split("|").map((c) => c.trim());
+}
+
+function parseAligns(sepLine: string): ("left" | "center" | "right")[] {
+  return splitTableRow(sepLine).map((cell) => {
+    const left = cell.startsWith(":");
+    const right = cell.endsWith(":");
+    if (left && right) return "center";
+    if (right) return "right";
+    return "left";
+  });
+}
+
+function isTableStart(lines: string[], idx: number): boolean {
+  if (idx + 1 >= lines.length) return false;
+  const header = lines[idx].trim();
+  const sep = lines[idx + 1].trim();
+  return header.includes("|") && TABLE_SEP_RE.test(sep);
+}
+
 type Block =
-  | { kind: "heading"; level: 1 | 2 | 3; text: string }
+  | { kind: "heading"; level: 1 | 2 | 3 | 4; text: string }
   | { kind: "ul"; items: string[] }
   | { kind: "ol"; items: string[] }
+  | { kind: "table"; headers: string[]; aligns: ("left" | "center" | "right")[]; rows: string[][] }
+  | { kind: "code"; lang: string; content: string }
+  | { kind: "quote"; lines: string[] }
+  | { kind: "hr" }
   | { kind: "p"; lines: string[] };
+
+function isSpecialLine(lines: string[], idx: number): boolean {
+  const t = lines[idx].trim();
+  if (!t) return true;
+  if (/^#{1,4}\s+/.test(t)) return true;
+  if (/^[-*•]\s+/.test(t)) return true;
+  if (/^\d+\.\s+/.test(t)) return true;
+  if (t.startsWith("```")) return true;
+  if (t.startsWith(">")) return true;
+  if (HR_RE.test(t)) return true;
+  if (isTableStart(lines, idx)) return true;
+  return false;
+}
 
 function parseBlocks(src: string): Block[] {
   const lines = src.replace(/\r\n/g, "\n").split("\n");
@@ -50,17 +93,58 @@ function parseBlocks(src: string): Block[] {
   let i = 0;
 
   while (i < lines.length) {
-    const line = lines[i].trimEnd();
-    const trimmed = line.trim();
+    const trimmed = lines[i].trim();
     if (!trimmed) {
       i += 1;
       continue;
     }
 
-    const h = /^(#{1,3})\s+(.+)$/.exec(trimmed);
-    if (h) {
-      blocks.push({ kind: "heading", level: h[1].length as 1 | 2 | 3, text: h[2].trim() });
+    if (trimmed.startsWith("```")) {
+      const lang = trimmed.slice(3).trim();
+      const buf: string[] = [];
       i += 1;
+      while (i < lines.length && !lines[i].trim().startsWith("```")) {
+        buf.push(lines[i]);
+        i += 1;
+      }
+      if (i < lines.length) i += 1;
+      blocks.push({ kind: "code", lang, content: buf.join("\n") });
+      continue;
+    }
+
+    if (HR_RE.test(trimmed)) {
+      blocks.push({ kind: "hr" });
+      i += 1;
+      continue;
+    }
+
+    const h = /^(#{1,4})\s+(.+)$/.exec(trimmed);
+    if (h) {
+      blocks.push({ kind: "heading", level: h[1].length as 1 | 2 | 3 | 4, text: h[2].trim() });
+      i += 1;
+      continue;
+    }
+
+    if (isTableStart(lines, i)) {
+      const headers = splitTableRow(lines[i]);
+      const aligns = parseAligns(lines[i + 1]);
+      i += 2;
+      const rows: string[][] = [];
+      while (i < lines.length && lines[i].trim().includes("|") && !TABLE_SEP_RE.test(lines[i].trim())) {
+        rows.push(splitTableRow(lines[i]));
+        i += 1;
+      }
+      blocks.push({ kind: "table", headers, aligns, rows });
+      continue;
+    }
+
+    if (trimmed.startsWith(">")) {
+      const qLines: string[] = [];
+      while (i < lines.length && lines[i].trim().startsWith(">")) {
+        qLines.push(lines[i].trim().replace(/^>\s?/, ""));
+        i += 1;
+      }
+      blocks.push({ kind: "quote", lines: qLines });
       continue;
     }
 
@@ -85,21 +169,18 @@ function parseBlocks(src: string): Block[] {
     }
 
     const para: string[] = [];
-    while (
-      i < lines.length &&
-      lines[i].trim() &&
-      !/^#{1,3}\s+/.test(lines[i].trim()) &&
-      !/^[-*•]\s+/.test(lines[i].trim()) &&
-      !/^\d+\.\s+/.test(lines[i].trim())
-    ) {
+    while (i < lines.length && !isSpecialLine(lines, i)) {
       para.push(lines[i].trim());
       i += 1;
     }
-    blocks.push({ kind: "p", lines: para });
+    if (para.length) blocks.push({ kind: "p", lines: para });
   }
 
   return blocks;
 }
+
+const alignClass = (a: "left" | "center" | "right" | undefined) =>
+  a === "right" ? "text-right" : a === "center" ? "text-center" : "text-left";
 
 export function MarkdownText({ text }: { text: string }) {
   const blocks = parseBlocks(text);
@@ -114,6 +195,56 @@ export function MarkdownText({ text }: { text: string }) {
                 ? "text-[15px] font-bold text-ink pt-1"
                 : "text-[14px] font-bold text-ink pt-0.5";
           return <h3 key={idx} className={cls}>{renderInline(b.text)}</h3>;
+        }
+        if (b.kind === "hr") {
+          return <hr key={idx} className="border-line my-2" />;
+        }
+        if (b.kind === "code") {
+          return (
+            <pre key={idx} className="code overflow-x-auto rounded-lg border border-line bg-surface-2 p-2.5 text-[12.5px] leading-snug text-ink">
+              <code>{b.content}</code>
+            </pre>
+          );
+        }
+        if (b.kind === "quote") {
+          return (
+            <blockquote key={idx} className="border-l-3 border-brand-400 bg-surface-2/60 rounded-r-lg px-3 py-1.5 text-ink-soft">
+              {b.lines.map((line, j) => (
+                <span key={j}>
+                  {j > 0 && <br />}
+                  {renderInline(line)}
+                </span>
+              ))}
+            </blockquote>
+          );
+        }
+        if (b.kind === "table") {
+          return (
+            <div key={idx} className="overflow-x-auto rounded-xl border border-line-2 bg-surface">
+              <table className="w-full border-collapse text-[13px] tabular-nums">
+                <thead className="bg-surface-2 border-b border-line-2">
+                  <tr>
+                    {b.headers.map((h, ci) => (
+                      <th key={ci} className={`px-3 py-2 font-bold text-ink ${alignClass(b.aligns[ci])}`}>
+                        {renderInline(h)}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {b.rows.map((r, ri) => (
+                    <tr key={ri} className="hover:bg-surface-2/60">
+                      {b.headers.map((_, ci) => (
+                        <td key={ci} className={`px-3 py-1.5 text-ink-body ${alignClass(b.aligns[ci])}`}>
+                          {renderInline(r[ci] ?? "")}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          );
         }
         if (b.kind === "ul") {
           return (
