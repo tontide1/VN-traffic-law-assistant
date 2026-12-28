@@ -1,3 +1,4 @@
+import { ChevronDown, Copy, Info } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatDate } from "../lib/format";
 import { ApiError } from "../lib/sse";
@@ -30,6 +31,7 @@ export function McpSettings({ connectionsRefreshKey = 0 }: { connectionsRefreshK
   const [revoking, setRevoking] = useState<string | null>(null);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [copyStatus, setCopyStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const [guide, setGuide] = useState<"claude" | "chatgpt" | null>(null);
   const revokingRef = useRef(false);
   const connectionsSeqRef = useRef(0);
   const revokedIdsRef = useRef(new Set<string>());
@@ -135,7 +137,8 @@ export function McpSettings({ connectionsRefreshKey = 0 }: { connectionsRefreshK
     }
   };
 
-  if (!prefs && !loadError) return null;
+  const showRerank = prefs && (prefs.rerank_available || prefs.mcp_rerank_enabled);
+  if ((!prefs && !loadError) || (connectionsOff && !showRerank)) return null;
 
   const endpoint = new URL("/mcp", window.location.origin);
 
@@ -159,102 +162,83 @@ export function McpSettings({ connectionsRefreshKey = 0 }: { connectionsRefreshK
 
   return (
     <section aria-label="Cài đặt MCP" className="flex flex-col gap-3 border-t border-line pt-4">
-      <h3 className="font-bold text-ink">Kết nối MCP</h3>
+      <h3 className="text-[16px] font-bold text-ink">Kết nối MCP</h3>
       {loadError && <p role="alert" className="text-[13px] text-err">{loadError}</p>}
 
       {prefs && connectionsChecked && !connectionsOff && endpoint.protocol === "https:" && (
-        <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface-2/50 p-3">
-          <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-2">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(148px,100%),1fr))] gap-2">
+            <div className="flex rounded-lg bg-brand-700 text-white">
+              <button type="button" onClick={openClaude}
+                className="flex-1 min-h-10 text-[13px] font-semibold rounded-l-lg hover:bg-white/10">
+                Thêm vào Claude
+              </button>
+              <button type="button" aria-label="Hướng dẫn Claude" title="Hướng dẫn Claude"
+                aria-expanded={guide === "claude"}
+                onClick={() => setGuide(guide === "claude" ? null : "claude")}
+                className="grid w-9 place-items-center border-l border-white/30 rounded-r-lg hover:bg-white/10 aria-expanded:bg-white/15">
+                <Info className="size-4" aria-hidden />
+              </button>
+            </div>
             <button
               type="button"
-              onClick={openClaude}
-              className="self-start h-9 px-3.5 rounded-lg bg-brand-700 text-white text-[13px] font-semibold disabled:opacity-60"
+              aria-expanded={guide === "chatgpt"}
+              onClick={() => { setGuide(guide === "chatgpt" ? null : "chatgpt"); setCopyStatus(null); }}
+              className="flex min-h-10 items-center justify-center gap-1 rounded-lg border border-line-2 text-ink text-[13px] font-semibold hover:bg-surface-2 aria-expanded:bg-surface-2"
             >
-              Thêm vào Claude
+              Hướng dẫn ChatGPT <ChevronDown className={`size-4 ${guide === "chatgpt" ? "rotate-180" : ""}`} aria-hidden />
             </button>
-            <p className="text-[13px] text-ink-soft leading-snug">
-              Kiểm tra địa chỉ và tên đã điền sẵn. Chọn <b>Continue</b> → <b>Confirm and add</b> → <b>Connect</b>,
-              rồi cho phép tra cứu.
-            </p>
-            <p className="text-[13px] text-ink-soft leading-snug">
-              <b>Claude Free</b> chỉ cho phép 1 kết nối tùy chỉnh. Nếu đã dùng hết, hãy kiểm tra kết nối hiện có trong Plugins.
-            </p>
           </div>
 
-          <div className="flex flex-col gap-1.5 border-t border-line pt-3">
-            <h4 className="font-semibold text-ink">Kết nối ChatGPT</h4>
-            <ol className="list-decimal pl-4 flex flex-col gap-1 text-[13px] text-ink-soft">
-              <li>
-                Mở{" "}
-                <a href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer"
-                  className="font-semibold text-ink underline underline-offset-2">
-                  Plugins trên ChatGPT
-                </a>
-                , chọn <b>+</b> → <b>Add custom MCP server</b>.
-              </li>
-              <li>
-                Đặt tên <b>{MCP_CONNECTOR_NAME}</b>, dán địa chỉ bên dưới vào <b>Server URL</b> và chọn <b>OAuth</b>.
-              </li>
-              <li>
-                Đọc cảnh báo. Nếu đồng ý, tích <b>I understand and want to continue</b>, chọn{" "}
-                <b>Create as a plugin</b> rồi cấp quyền khi được hỏi.
-              </li>
-            </ol>
-            <p className="text-[13px] text-ink-soft leading-snug">
-              Nếu thấy <b>Install plugin</b>, hãy chọn để cài. Trong cuộc trò chuyện mới, gõ <b>@</b> để chọn plugin.
-            </p>
-            <input
-              type="text"
-              readOnly
-              value={endpoint.href}
-              aria-label="Địa chỉ MCP"
-              onFocus={(e) => e.currentTarget.select()}
-              className="h-9 w-full min-w-0 rounded-lg border border-line bg-surface px-2.5 code text-ink outline-none focus:border-brand-400"
-            />
-            <button
-              type="button"
-              onClick={() => void copyMcpUrl()}
-              className="self-start h-8 px-3 rounded-lg border-[1.5px] border-line-3 hover:border-brand-400 text-[13px] font-semibold text-ink transition-colors"
-            >
-              Sao chép URL
-            </button>
-            {copyStatus && (
-              <p role={copyStatus.ok ? "status" : "alert"} className={`text-[13px] ${copyStatus.ok ? "text-ok" : "text-err"}`}>
-                {copyStatus.text}
-              </p>
-            )}
-            <p className="text-[13px] text-ink-soft leading-snug">
-              Nếu không thấy tùy chọn thêm máy chủ, hãy kiểm tra quyền của tài khoản hoặc hỏi quản trị viên.
-            </p>
-          </div>
-        </div>
-      )}
-
-      {prefs && (
-        <div className="flex items-center justify-between gap-3">
-          <label className="flex min-w-0 cursor-pointer items-start gap-2.5">
-            <input
-              type="checkbox"
-              role="switch"
-              className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--brand-700)]"
-              checked={prefs.mcp_rerank_enabled}
-              aria-checked={prefs.mcp_rerank_enabled}
-              disabled={saving || (!prefs.rerank_available && !prefs.mcp_rerank_enabled)}
-              onChange={(e) => void toggleRerank(e.target.checked)}
-            />
-            <span className="text-ink-soft font-semibold">Xếp lại kết quả MCP bằng Jev</span>
-          </label>
-          {!prefs.rerank_available && (
-            <span className="shrink-0 rounded-md border border-line bg-surface-2 px-2 py-0.5 text-[11px] font-semibold text-ink-mute">
-              Không khả dụng
-            </span>
+          {guide === "claude" && (
+            <div className="rounded-xl bg-surface-2 p-3 text-[13px] text-ink-soft">
+              <p><b>Continue</b> → <b>Confirm and add</b> → <b>Connect</b> → Cho phép.</p>
+              <p className="mt-1">Claude Free chỉ cho phép 1 kết nối tùy chỉnh.</p>
+            </div>
+          )}
+          {guide === "chatgpt" && (
+            <div className="flex flex-col gap-2 rounded-xl bg-surface-2 p-3 text-[13px] text-ink-soft">
+              <ol className="list-decimal pl-4 flex flex-col gap-1.5">
+                <li>
+                  <a href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer"
+                    className="font-semibold text-ink underline underline-offset-2">Plugins trên ChatGPT</a>
+                  {" → + → "}<b>Add custom MCP server</b>
+                </li>
+                <li>Tên: <b>{MCP_CONNECTOR_NAME}</b>. Dán URL vào <b>Server URL</b>, chọn <b>OAuth</b>.</li>
+                <li>Đọc và xác nhận cảnh báo → <b>Create as a plugin</b> → cấp quyền.</li>
+              </ol>
+              <p>Chọn <b>Install plugin</b> nếu có. Gõ <b>@</b> để dùng trong chat.</p>
+              <div className="flex items-center rounded-lg border border-line bg-surface focus-within:border-brand-400">
+                <input
+                  type="text"
+                  readOnly
+                  value={endpoint.href}
+                  aria-label="Địa chỉ MCP"
+                  onFocus={(e) => e.currentTarget.select()}
+                  className="h-10 flex-1 min-w-0 px-2.5 code bg-transparent text-ink outline-none"
+                />
+                <button
+                  type="button"
+                  aria-label="Sao chép URL"
+                  title="Sao chép URL"
+                  onClick={() => void copyMcpUrl()}
+                  className="grid size-10 shrink-0 place-items-center rounded-lg text-ink-soft hover:bg-brand-100"
+                >
+                  <Copy className="size-4" aria-hidden />
+                </button>
+              </div>
+              {copyStatus && (
+                <p role={copyStatus.ok ? "status" : "alert"} className={copyStatus.ok ? "text-ok" : "text-err"}>
+                  {copyStatus.text}
+                </p>
+              )}
+            </div>
           )}
         </div>
       )}
 
       {prefs && !connectionsOff && (
         <div className="flex flex-col gap-2">
-          <h4 className="font-semibold text-ink">Kết nối OAuth MCP</h4>
           {connectionsError && <p role="alert" className="text-[13px] text-err">{connectionsError}</p>}
           {connections === null && !connectionsError && (
             <p className="text-[13px] text-ink-mute">Đang tải danh sách kết nối…</p>
@@ -263,30 +247,33 @@ export function McpSettings({ connectionsRefreshKey = 0 }: { connectionsRefreshK
             <p className="text-[13px] text-ink-mute">Chưa có kết nối nào.</p>
           )}
           {connections !== null && connections.length > 0 && (
-            <ul className="flex flex-col gap-2">
+            <ul aria-label="Ứng dụng đã cấp quyền" className="divide-y divide-line rounded-xl bg-surface-2 px-3">
               {connections.map((connection) => (
                 <li
                   key={connection.grant_id}
-                  className="rounded-xl border border-line bg-surface-2/50 px-3 py-2.5 flex items-start justify-between gap-2"
+                  className="py-2.5 flex items-center justify-between gap-2"
                 >
-                  <div className="min-w-0 flex flex-col gap-0.5">
-                    <p className="font-semibold text-ink break-words">{connection.client_name}</p>
-                    <p className="text-[12px] text-ink-mute">
-                      Tạo {formatDate(connection.created_at) ?? connection.created_at} · Hết hạn{" "}
-                      {formatDate(connection.expires_at) ?? connection.expires_at}
-                    </p>
+                  <details className="group min-w-0 flex-1">
+                    <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+                      <span className="flex items-center gap-1 font-semibold text-ink">
+                        <span className="[overflow-wrap:anywhere]">{connection.client_name}</span>
+                        <ChevronDown className="size-3.5 shrink-0 text-ink-mute group-open:rotate-180" aria-hidden />
+                      </span>
+                      <span className="text-[12px] text-ink-mute">Hết hạn {formatDate(connection.expires_at) ?? connection.expires_at}</span>
+                    </summary>
+                    <p className="text-[12px] text-ink-mute">Tạo {formatDate(connection.created_at) ?? connection.created_at}</p>
                     <p className="text-[12px] text-ink-mute">
                       {connection.last_used_at
                         ? `Dùng gần nhất ${formatDate(connection.last_used_at) ?? connection.last_used_at}`
                         : "Chưa sử dụng"}
                     </p>
-                  </div>
+                  </details>
                   <button
                     type="button"
                     onClick={() => void revoke(connection.grant_id)}
                     disabled={revoking !== null}
                     title={`Thu hồi kết nối ${connection.client_name}`}
-                    className="shrink-0 h-8 px-2.5 rounded-lg border-[1.5px] border-line-3 hover:border-brand-400 text-[13px] font-semibold text-ink transition-colors disabled:opacity-60"
+                    className="shrink-0 h-9 px-2 rounded-lg hover:bg-surface text-[13px] font-semibold text-err disabled:opacity-60"
                   >
                     {revoking === connection.grant_id ? "Đang thu hồi…" : "Thu hồi"}
                   </button>
@@ -297,6 +284,20 @@ export function McpSettings({ connectionsRefreshKey = 0 }: { connectionsRefreshK
         </div>
       )}
 
+      {showRerank && (
+        <label className="flex items-center gap-2 text-[13px] text-ink-soft min-h-9">
+          <span className="mr-auto font-medium">{prefs.rerank_available ? "Xếp lại kết quả bằng Jev" : "Đã bật Jev khi khả dụng"}</span>
+          <input
+            type="checkbox"
+            role="switch"
+            className="h-5 w-9 shrink-0 appearance-none rounded-full bg-ink-faint p-0.5 before:block before:size-4 before:rounded-full before:bg-white checked:bg-brand-700 checked:before:translate-x-4 disabled:opacity-40 enabled:cursor-pointer focus-visible:outline-2 focus-visible:outline-brand-400 focus-visible:outline-offset-2"
+            checked={prefs.mcp_rerank_enabled}
+            aria-checked={prefs.mcp_rerank_enabled}
+            disabled={saving}
+            onChange={(e) => void toggleRerank(e.target.checked)}
+          />
+        </label>
+      )}
       {note && <p role="status" className={`text-[13px] ${note.ok ? "text-ok" : "text-err"}`}>{note.text}</p>}
     </section>
   );

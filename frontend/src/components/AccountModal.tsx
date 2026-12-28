@@ -1,4 +1,4 @@
-import { UserRound, X } from "lucide-react";
+import { ChevronDown, LogOut, ShieldCheck, UserRound, X } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { changePassword, login, register, updateProfile, type Account } from "../lib/account";
 import { formatDate } from "../lib/format";
@@ -10,11 +10,11 @@ const primary = "h-10 px-5 rounded-xl bg-brand-700 text-white text-[14px] font-s
 
 const message = (e: unknown) => (e instanceof ApiError && e.detail ? e.detail : "Không kết nối được máy chủ, hãy thử lại.");
 
-function Shell({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+function Shell({ title, onClose, children, wide = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   return (
     <div className="fixed inset-0 z-40 bg-[#2E3E58]/30 flex items-center justify-center p-3" onClick={onClose} role="presentation">
       <div role="dialog" aria-modal aria-labelledby="account-title" onClick={(e) => e.stopPropagation()}
-        className="w-[400px] max-w-full max-h-[92dvh] bg-surface rounded-xl flex flex-col overflow-hidden">
+        className={`${wide ? "w-[484px] rounded-2xl shadow-xl" : "w-[400px] rounded-xl"} max-w-full max-h-[92dvh] bg-surface flex flex-col overflow-hidden`}>
         <div className="px-5 pt-5 pb-3 shrink-0 flex items-start justify-between">
           <h2 id="account-title" className="text-[19px] font-extrabold text-ink">{title}</h2>
           <button type="button" onClick={onClose} aria-label="Đóng" className="w-8 h-8 rounded-lg flex items-center justify-center text-ink-faint"><X className="w-4 h-4" /></button>
@@ -155,22 +155,36 @@ export function SettingsModal({ account, onClose, onLogout }: { account: Account
   };
 
   return (
-    <Shell title="Cài đặt" onClose={onClose}>
-      <div className="px-5 pb-4 flex flex-col gap-4 text-[14px] overflow-y-auto min-h-0">
-        <form onSubmit={submit} className="flex flex-col gap-3">
-          <p className="text-ink-mute">Đăng nhập với <b className="text-ink">{account.email}</b></p>
-          <h3 className="font-bold text-ink">Đổi mật khẩu</h3>
-          <label className="flex flex-col gap-1 text-ink-soft font-semibold">Mật khẩu hiện tại
-            <input className={input} type="password" autoComplete="current-password" required value={oldPw} onChange={(e) => setOldPw(e.target.value)} /></label>
-          <label className="flex flex-col gap-1 text-ink-soft font-semibold">Mật khẩu mới (ít nhất 8 ký tự)
-            <input className={input} type="password" autoComplete="new-password" required minLength={8} maxLength={128} value={newPw} onChange={(e) => setNewPw(e.target.value)} /></label>
-          {note && <p role="status" className={`text-[13px] ${note.ok ? "text-ok" : "text-err"}`}>{note.text}</p>}
-          <button type="submit" disabled={busy} className={primary}>Lưu mật khẩu mới</button>
-        </form>
+    <Shell title="Cài đặt" onClose={onClose} wide>
+      <div className="px-5 pb-5 text-[14px] overflow-y-auto min-h-0 overscroll-contain">
+        <div className="flex items-center gap-2.5 rounded-xl bg-surface-2 p-2.5">
+          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-700 text-white font-bold" aria-hidden>
+            {Array.from(account.display_name?.trim() || account.email)[0]?.toUpperCase()}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-semibold text-ink">{account.display_name || "Tài khoản"}</p>
+            <p className="text-[13px] text-ink-mute [overflow-wrap:anywhere]">{account.email}</p>
+          </div>
+          <button type="button" onClick={onLogout} className="flex items-center gap-1.5 shrink-0 h-9 px-1.5 rounded-lg text-[13px] font-semibold text-ink-soft hover:bg-surface hover:text-err">
+            <LogOut className="size-4" aria-hidden />Đăng xuất
+          </button>
+        </div>
+        <details className="group">
+          <summary className="flex cursor-pointer items-center gap-2 py-4 font-semibold text-ink [&::-webkit-details-marker]:hidden">
+            <ShieldCheck className="size-[18px] text-ink-mute" aria-hidden />Đổi mật khẩu
+            <ChevronDown className="ml-auto size-4 text-ink-mute group-open:rotate-180" aria-hidden />
+          </summary>
+          <form onSubmit={submit} className="flex flex-col gap-3 pb-4">
+            <label className="flex flex-col gap-1 text-ink-soft font-semibold">Mật khẩu hiện tại
+              <input className={input} type="password" autoComplete="current-password" required value={oldPw} onChange={(e) => setOldPw(e.target.value)} /></label>
+            <label className="flex flex-col gap-1 text-ink-soft font-semibold">Mật khẩu mới (ít nhất 8 ký tự)
+              <input className={input} type="password" autoComplete="new-password" required minLength={8} maxLength={128} value={newPw} onChange={(e) => setNewPw(e.target.value)} /></label>
+            {note && <p role="status" className={`text-[13px] ${note.ok ? "text-ok" : "text-err"}`}>{note.text}</p>}
+            <p className="text-[13px] text-ink-mute">Đổi mật khẩu sẽ thu hồi tất cả kết nối MCP.</p>
+            <button type="submit" disabled={busy} className={primary}>Lưu mật khẩu mới</button>
+          </form>
+        </details>
         <McpSettings connectionsRefreshKey={connectionsRefreshKey} />
-      </div>
-      <div className="px-5 py-4 border-t border-line flex justify-end shrink-0">
-        <button type="button" onClick={onLogout} className="h-10 px-5 rounded-xl border-[1.5px] border-line-3 hover:border-brand-400 text-ink text-[14px] font-semibold transition-colors">Đăng xuất</button>
       </div>
     </Shell>
   );

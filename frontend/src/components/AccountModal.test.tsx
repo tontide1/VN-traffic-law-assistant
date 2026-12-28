@@ -175,8 +175,11 @@ describe("cài đặt MCP trong Cài đặt tài khoản", () => {
     const toggle = (await screen.findByRole("switch")) as HTMLInputElement;
     expect(toggle.checked).toBe(false);
     expect(screen.queryByText(/OpenRouter/)).toBeNull();
-    await screen.findByText(/Chưa sử dụng/);
-    expect(screen.getAllByText("Claude")).toHaveLength(2);
+    const grants = await screen.findAllByText("Claude");
+    fireEvent.click(grants[0]);
+    fireEvent.click(grants[1]);
+    expect(screen.getByText(/Chưa sử dụng/)).toBeTruthy();
+    expect(grants).toHaveLength(2);
     expect(screen.getByText(/05\/12\/2026/)).toBeTruthy();
 
     fireEvent.click(toggle);
@@ -205,12 +208,10 @@ describe("cài đặt MCP trong Cài đặt tài khoản", () => {
     });
     openSettings();
     const toggle = (await screen.findByRole("switch")) as HTMLInputElement;
-    expect(screen.getByText("Không khả dụng")).toBeTruthy();
-    expect(screen.queryByText(/Máy chủ hiện không hỗ trợ xếp lại bằng Jev/)).toBeNull();
+    expect(screen.queryByText("Không khả dụng")).toBeNull();
     expect(toggle.checked).toBe(true);
     fireEvent.click(toggle);
-    await waitFor(() => expect(toggle.disabled).toBe(true));
-    expect(toggle.checked).toBe(false);
+    await waitFor(() => expect(screen.queryByRole("switch")).toBeNull());
     expect(screen.getByText("Chưa có kết nối nào.")).toBeTruthy();
   });
 
@@ -235,7 +236,7 @@ describe("cài đặt MCP trong Cài đặt tài khoản", () => {
     expect(screen.queryByRole("region", { name: "Cài đặt MCP" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Kết nối MCP" })).toBeNull();
     expect(screen.queryByRole("switch")).toBeNull();
-    expect(screen.queryByText(/Kết nối OAuth MCP/)).toBeNull();
+    expect(screen.queryByRole("list", { name: "Ứng dụng đã cấp quyền" })).toBeNull();
     expect(sent.some((c) => c.url.startsWith("/oauth/account/connections"))).toBe(false);
   });
 
@@ -305,6 +306,8 @@ describe("cài đặt MCP trong Cài đặt tài khoản", () => {
 
     await screen.findByText("Claude");
     expect(connectionReads).toBe(1);
+    expect(screen.getByText("Đổi mật khẩu").closest("details")?.open).toBe(false);
+    fireEvent.click(screen.getByText("Đổi mật khẩu"));
     fireEvent.change(screen.getByLabelText("Mật khẩu hiện tại"), { target: { value: "matkhau1" } });
     fireEvent.change(screen.getByLabelText(/Mật khẩu mới/), { target: { value: "matkhau2" } });
     fireEvent.click(screen.getByRole("button", { name: "Lưu mật khẩu mới" }));
@@ -341,12 +344,17 @@ describe("cài đặt MCP trong Cài đặt tài khoản", () => {
     openSettings();
 
     const claude = await screen.findByRole("button", { name: "Thêm vào Claude" });
-    const url = screen.getByLabelText("Địa chỉ MCP") as HTMLInputElement;
-    expect(url.value).toBe("https://staging.vntrafficlawbot.app/mcp");
+    const guide = screen.getByRole("button", { name: "Hướng dẫn ChatGPT", expanded: false });
+    expect(screen.queryByLabelText("Địa chỉ MCP")).toBeNull();
+    expect(screen.queryByText(/Claude Free/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Hướng dẫn Claude" }));
+    expect(screen.getByText(/Claude Free chỉ cho phép 1 kết nối tùy chỉnh/)).toBeTruthy();
     expect(screen.getByText("Confirm and add")).toBeTruthy();
     expect(screen.getByText("Connect")).toBeTruthy();
-    expect(screen.getByText(/chỉ cho phép 1 kết nối tùy chỉnh/)).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Kết nối ChatGPT" })).toBeTruthy();
+    fireEvent.click(guide);
+    const url = screen.getByLabelText("Địa chỉ MCP") as HTMLInputElement;
+    expect(url.value).toBe("https://staging.vntrafficlawbot.app/mcp");
+    expect(screen.queryByText(/Claude Free/)).toBeNull();
     const steps = screen.getByRole("list").querySelectorAll("li");
     expect(steps).toHaveLength(3);
     const plugins = screen.getByRole("link", { name: "Plugins trên ChatGPT" });
@@ -355,13 +363,14 @@ describe("cài đặt MCP trong Cài đặt tài khoản", () => {
     expect(steps[1].textContent).toContain("Server URL");
     expect(steps[1].textContent).toContain("Luật giao thông Việt Nam");
     expect(steps[1].textContent).toContain("OAuth");
-    expect(steps[2].textContent).toContain("I understand and want to continue");
+    expect(steps[2].textContent).toContain("xác nhận cảnh báo");
     expect(steps[2].textContent).toContain("Create as a plugin");
     expect(screen.getByText("Install plugin")).toBeTruthy();
-    expect(screen.getByText(/Nếu không thấy tùy chọn thêm máy chủ/)).toBeTruthy();
 
     const toggle = screen.getByRole("switch");
     expect(claude.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Hướng dẫn ChatGPT", expanded: true }));
+    expect(screen.queryByLabelText("Địa chỉ MCP")).toBeNull();
   });
 
   for (const origin of ["https://staging.vntrafficlawbot.app", "https://law.example.org"]) {
@@ -377,6 +386,7 @@ describe("cài đặt MCP trong Cài đặt tài khoản", () => {
       openSettings();
 
       const endpoint = `${origin}/mcp`;
+      fireEvent.click(await screen.findByRole("button", { name: "Hướng dẫn ChatGPT" }));
       expect(await screen.findByDisplayValue(endpoint)).toBeTruthy();
       fireEvent.click(screen.getByRole("button", { name: "Sao chép URL" }));
       expect(writeText).toHaveBeenCalledWith(endpoint);
@@ -403,6 +413,7 @@ describe("cài đặt MCP trong Cài đặt tài khoản", () => {
     });
     openSettings();
     await screen.findByRole("button", { name: "Thu hồi" });
+    expect(screen.queryByRole("button", { name: "Hướng dẫn ChatGPT" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Thêm vào Claude" })).toBeNull();
     expect(screen.queryByLabelText("Địa chỉ MCP")).toBeNull();
     expect(screen.queryByRole("button", { name: "Sao chép URL" })).toBeNull();
@@ -520,13 +531,16 @@ describe("cài đặt MCP trong Cài đặt tài khoản", () => {
   it("sao chép đúng URL, báo thành công và vẫn chọn tay được khi trình duyệt chặn", async () => {
     stubOrigin();
     stubSettingsRoutes({
-      "GET /oauth/account/preferences": () => jsonResponse({ mcp_rerank_enabled: false, rerank_available: true }),
+      "GET /oauth/account/preferences": () => jsonResponse({ mcp_rerank_enabled: false, rerank_available: false }),
       "GET /oauth/account/connections": () => jsonResponse({ connections: [] }),
     });
     const writeText = vi.fn(async (_text: string) => {});
     stubClipboard(writeText);
     openSettings();
 
+    fireEvent.click(await screen.findByRole("button", { name: "Hướng dẫn ChatGPT" }));
+    expect(screen.queryByRole("switch")).toBeNull();
+    expect(screen.queryByText(/Jev|Không khả dụng/)).toBeNull();
     const input = (await screen.findByLabelText("Địa chỉ MCP")) as HTMLInputElement;
     expect(input.value).toBe("https://staging.vntrafficlawbot.app/mcp");
     expect(input.readOnly).toBe(true);
@@ -554,6 +568,7 @@ describe("cài đặt MCP trong Cài đặt tài khoản", () => {
     await waitFor(() => expect(sent.some((c) => c.url === "/oauth/account/connections")).toBe(true));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Thêm vào Claude" })).toBeNull());
     expect(screen.queryByText("Kết nối ChatGPT")).toBeNull();
-    expect(screen.queryByText("Kết nối OAuth MCP")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Hướng dẫn ChatGPT" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Ứng dụng đã cấp quyền" })).toBeNull();
   });
 });
