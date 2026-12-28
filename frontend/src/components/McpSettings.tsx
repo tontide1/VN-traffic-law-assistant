@@ -13,8 +13,6 @@ import {
 
 const CLAUDE_CONNECTOR_NAME = "Luật giao thông Việt Nam";
 
-const mcpUrl = () => new URL("/mcp", window.location.origin).toString();
-
 const claudeConnectorUrl = (url: string) =>
   "https://claude.ai/customize/connectors?modal=add-custom-connector" +
   `&connectorName=${encodeURIComponent(CLAUDE_CONNECTOR_NAME)}` +
@@ -125,9 +123,8 @@ export function McpSettings({ connectionsRefreshKey = 0 }: { connectionsRefreshK
     setNote(null);
     try {
       await revokeOAuthConnection(grantId);
-      // Bỏ mọi lượt tải danh sách đang chờ để phản hồi cũ không làm sống lại quyền vừa thu hồi.
+      // Lượt tải đang chờ có thể chứa cả quyền mới, chỉ loại quyền đã thu hồi.
       revokedIdsRef.current.add(grantId);
-      connectionsSeqRef.current += 1;
       setConnections((list) => (list ? list.filter((c) => c.grant_id !== grantId) : list));
       setNote({ ok: true, text: "Đã thu hồi kết nối OAuth MCP." });
     } catch (err) {
@@ -138,15 +135,19 @@ export function McpSettings({ connectionsRefreshKey = 0 }: { connectionsRefreshK
     }
   };
 
+  if (!prefs && !loadError) return null;
+
+  const endpoint = new URL("/mcp", window.location.origin);
+
   const openClaude = () => {
     claudeReturnPendingRef.current = true;
-    window.open(claudeConnectorUrl(mcpUrl()), "_blank", "noopener,noreferrer");
+    window.open(claudeConnectorUrl(endpoint.href), "_blank", "noopener,noreferrer");
   };
 
   const copyMcpUrl = async () => {
     try {
       if (!navigator.clipboard) throw new Error("clipboard_unavailable");
-      await navigator.clipboard.writeText(mcpUrl());
+      await navigator.clipboard.writeText(endpoint.href);
       setCopyStatus({ ok: true, text: "Đã sao chép URL." });
     } catch {
       setCopyStatus({
@@ -156,16 +157,12 @@ export function McpSettings({ connectionsRefreshKey = 0 }: { connectionsRefreshK
     }
   };
 
-  if (!prefs && !loadError) return null;
-
-  const endpoint = mcpUrl();
-
   return (
     <section aria-label="Cài đặt MCP" className="flex flex-col gap-3 border-t border-line pt-4">
       <h3 className="font-bold text-ink">Kết nối MCP</h3>
       {loadError && <p role="alert" className="text-[13px] text-err">{loadError}</p>}
 
-      {prefs && connectionsChecked && !connectionsOff && (
+      {prefs && connectionsChecked && !connectionsOff && endpoint.protocol === "https:" && (
         <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface-2/50 p-3">
           <div className="flex flex-col gap-1.5">
             <button
@@ -201,7 +198,7 @@ export function McpSettings({ connectionsRefreshKey = 0 }: { connectionsRefreshK
             <input
               type="text"
               readOnly
-              value={endpoint}
+              value={endpoint.href}
               aria-label="Địa chỉ MCP"
               onFocus={(e) => e.currentTarget.select()}
               className="h-9 w-full min-w-0 rounded-lg border border-line bg-surface px-2.5 code text-ink outline-none focus:border-brand-400"

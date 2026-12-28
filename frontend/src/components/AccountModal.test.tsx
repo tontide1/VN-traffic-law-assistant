@@ -359,31 +359,48 @@ describe("cài đặt MCP trong Cài đặt tài khoản", () => {
     expect(claude.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("mở Claude trong tab mới với tên và URL được mã hóa đúng một lần", async () => {
-    stubOrigin();
+  for (const origin of ["https://staging.vntrafficlawbot.app", "https://law.example.org"]) {
+    it(`dùng đúng URL cho ChatGPT và Claude tại ${origin}`, async () => {
+      stubOrigin(origin);
+      stubSettingsRoutes({
+        "GET /oauth/account/preferences": () => jsonResponse({ mcp_rerank_enabled: false, rerank_available: true }),
+        "GET /oauth/account/connections": () => jsonResponse({ connections: [] }),
+      });
+      const open = vi.spyOn(window, "open").mockReturnValue(null);
+      const writeText = vi.fn(async (_text: string) => {});
+      stubClipboard(writeText);
+      openSettings();
+
+      const endpoint = `${origin}/mcp`;
+      expect(await screen.findByDisplayValue(endpoint)).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Sao chép URL" }));
+      expect(writeText).toHaveBeenCalledWith(endpoint);
+      fireEvent.click(screen.getByRole("button", { name: "Thêm vào Claude" }));
+      expect(open).toHaveBeenCalledTimes(1);
+      const [href, target, features] = open.mock.calls[0];
+      expect(target).toBe("_blank");
+      expect(String(features)).toContain("noopener");
+      const parsed = new URL(String(href));
+      expect(`${parsed.origin}${parsed.pathname}`).toBe("https://claude.ai/customize/connectors");
+      expect(parsed.searchParams.get("modal")).toBe("add-custom-connector");
+      expect(parsed.searchParams.get("connectorName")).toBe("Luật giao thông Việt Nam");
+      expect(parsed.searchParams.get("connectorUrl")).toBe(endpoint);
+      expect(String(href)).toContain(`connectorName=${encodeURIComponent("Luật giao thông Việt Nam")}`);
+      expect(String(href)).toContain(`connectorUrl=${encodeURIComponent(endpoint)}`);
+    });
+  }
+
+  it("ẩn kết nối nhanh trên HTTP nhưng vẫn quản lý được quyền hiện có", async () => {
+    stubOrigin("http://law.example.org");
     stubSettingsRoutes({
       "GET /oauth/account/preferences": () => jsonResponse({ mcp_rerank_enabled: false, rerank_available: true }),
-      "GET /oauth/account/connections": () => jsonResponse({ connections: [] }),
+      "GET /oauth/account/connections": () => jsonResponse({ connections: [connection("grant-1")] }),
     });
-    const open = vi.spyOn(window, "open").mockReturnValue(null);
     openSettings();
-
-    fireEvent.click(await screen.findByRole("button", { name: "Thêm vào Claude" }));
-    expect(open).toHaveBeenCalledTimes(1);
-    const [href, target, features] = open.mock.calls[0];
-    expect(target).toBe("_blank");
-    expect(String(features)).toContain("noopener");
-    const parsed = new URL(String(href));
-    expect(`${parsed.origin}${parsed.pathname}`).toBe("https://claude.ai/customize/connectors");
-    expect(parsed.searchParams.get("modal")).toBe("add-custom-connector");
-    expect(parsed.searchParams.get("connectorName")).toBe("Luật giao thông Việt Nam");
-    expect(parsed.searchParams.get("connectorUrl")).toBe("https://staging.vntrafficlawbot.app/mcp");
-    expect(String(href)).toContain(
-      `connectorName=${encodeURIComponent("Luật giao thông Việt Nam")}`,
-    );
-    expect(String(href)).toContain(
-      `connectorUrl=${encodeURIComponent("https://staging.vntrafficlawbot.app/mcp")}`,
-    );
+    await screen.findByRole("button", { name: "Thu hồi" });
+    expect(screen.queryByRole("button", { name: "Thêm vào Claude" })).toBeNull();
+    expect(screen.queryByLabelText("Địa chỉ MCP")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Sao chép URL" })).toBeNull();
   });
 
   // Hợp đồng: quay lại từ Claude mới tải lại danh sách, đúng một lần cho mỗi lần mở kể cả khi hủy;
@@ -458,7 +475,7 @@ describe("cài đặt MCP trong Cài đặt tài khoản", () => {
     expect(screen.queryByRole("button", { name: "Thu hồi" })).toBeNull();
   });
 
-  it("phản hồi tải cũ không làm hiện lại quyền vừa thu hồi", async () => {
+  it("phản hồi đang chờ giữ quyền mới và loại quyền vừa thu hồi", async () => {
     stubOrigin();
     let reads = 0;
     let resolveStale!: (res: Response) => void;
@@ -488,11 +505,11 @@ describe("cài đặt MCP trong Cài đặt tài khoản", () => {
     expect(screen.queryByText("Claude")).toBeNull();
 
     await act(async () => {
-      resolveStale(jsonResponse({ connections: [connection("grant-1")] }));
+      resolveStale(jsonResponse({ connections: [connection("grant-1"), connection("grant-2", "Claude mới")] }));
     });
-    expect(screen.getByText("Chưa có kết nối nào.")).toBeTruthy();
+    expect(screen.getByText("Claude mới")).toBeTruthy();
     expect(screen.queryByText("Claude")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Thu hồi" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Thu hồi" })).toBeTruthy();
   });
 
   it("sao chép đúng URL, báo thành công và vẫn chọn tay được khi trình duyệt chặn", async () => {
