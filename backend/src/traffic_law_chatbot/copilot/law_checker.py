@@ -391,7 +391,7 @@ class LawCheckerService:
             items: list[SearchResult] = []
             search_errors: list[str] = []
             for query in queries:
-                resp = await search.search(query, max_results=5)
+                resp = await search.search_official(query, max_results=5)
                 if resp.error_code:
                     search_errors.append(resp.detail or resp.error_code)
                     continue
