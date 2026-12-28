@@ -15,6 +15,13 @@ Không ghi bí mật, khoá API, nội dung `.env`.
 
 ---
 
+## Phiên 2026-12-28 — Triển khai production local + Cloudflare Tunnel công khai
+
+- **Đã làm**: dựng stack Compose production trên máy này (`deploy/.env` gitignored, quyền `0600`; sinh mới `POSTGRES_PASSWORD`/`SETTINGS_KEY`, mount `corpus_v3` + cache ONNX, MCP `oauth`, `COOKIE_SECURE=true`, origin `https://chat.vntrafficlawbot.app` + local `http://127.0.0.1:8088`). Thêm `deploy/docker-compose.tunnel.yml` (cloudflared IP tĩnh `172.31.240.11`, đọc `TUNNEL_TOKEN` từ env) và cập nhật `deploy/nginx.conf` chặn `/admin`, `/admin/`, `/api/admin/*` bằng 404 khi request có `CF-Connecting-IP`, tin `real_ip_header CF-Connecting-IP` từ đúng IP cloudflared; Admin local vẫn chạy trên `127.0.0.1:8088`. Cài systemd user unit `vn-traffic-law.service` (enabled, linger bật) chạy `docker compose ... up -d --wait` để tự khởi động lại sau reboot.
+- **Kiểm chứng (2026-12-28)**: bootstrap nạp corpus 3.0 (`manifest_sha256` khớp), migration `0016`, toàn bộ container healthy; smoke local PASS; `https://chat.vntrafficlawbot.app` trả `/` 200, `/healthz` 200, `/admin` `/admin/` `/api/admin/session` và các biến thể encode/hoa 404; `/admin/` local 200; MCP discovery + 401 challenge đúng issuer; SSE chat stream qua Cloudflare nhận `analyzing/retrieving/evidence/generating`; `cloudflared` 4 connection tới edge. Một câu hỏi chat thử nghiệm bị `reason=timeout` ở bước generating cả local lẫn public (độ trễ provider/pipeline, không phải do tunnel); chưa chạy đủ T13 OAuth smoke vì cần tài khoản thử nghiệm.
+- **Việc còn dở**: T13/T14/T15 trên domain mới nếu muốn nghiệm thu MCP OAuth đầy đủ; các cổng vận hành thủ công còn lại (backup/restore `/mnt/hdd` + bản sao ngoài PC, cron/systemd backup/GC, ROADMAP.md:191); commit `e337379` chưa push.
+- **Trạng thái git**: commit triển khai `e337379` + commit ghi bàn giao này trên `master` (chưa push).
+
 ## Phiên 2026-12-28 — Cải thiện Copilot (`v1`→`v4`), mở rộng 100 ca và chốt nghiệm thu cả Workflow + Agent
 
 - **Đã làm**:
