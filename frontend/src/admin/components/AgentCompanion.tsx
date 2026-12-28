@@ -441,14 +441,11 @@ export function AgentCompanion({
                         <ShieldCheck className="mt-0.5 size-4.5 shrink-0 text-brand-700" />
                         <div className="min-w-0 flex-1 space-y-1.5">
                           <p className="font-bold text-ink">{c.description || c.title || "Thao tác cần Admin xác nhận"}</p>
-                          {c.impact && <p className="text-ink-soft">{c.impact}</p>}
-                          {c.endpoint && <p className="break-all font-mono text-[11.5px] text-ink-mute">{c.method ?? "POST"} {c.endpoint}</p>}
                           {c.missing_context && c.missing_context.length > 0 && (
                             <p className="text-[12px] font-semibold text-warn-title">
                               Thiếu ngữ cảnh công khai: {c.missing_context.join(", ")} — mở đúng hồ sơ/phản hồi rồi thử lại.
                             </p>
                           )}
-                          {!c.confirmed && <p className="text-[12px] text-ink-mute">Chưa gọi API ghi — bấm xác nhận để thực thi.</p>}
                           {c.action === "approve_case" || c.action === "approve_amendment" ? (
                             <button type="button" disabled={c.case_id == null}
                               className="pressable font-semibold text-brand-700 hover:underline disabled:opacity-50"
