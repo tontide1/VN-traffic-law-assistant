@@ -48,7 +48,7 @@ from traffic_law_chatbot.security.clock import Clock
 
 LOGGER = logging.getLogger(__name__)
 
-LAW_CHECK_MAX_TOKENS = 1200
+LAW_CHECK_MAX_TOKENS = 2000
 LAW_CHECK_MAX_FETCH_URLS = 2
 LAW_CHECK_FETCH_SNIPPET_CHARS = 2400
 LAW_CHECK_POLL_INTERVAL_SECONDS = 3600
@@ -494,7 +494,7 @@ class LawCheckerService:
                     tools=None,
                     tool_choice=None,
                     model=budget.configured_model,
-                    reasoning_effort="low",
+                    reasoning_effort="none",
                     max_tokens=LAW_CHECK_MAX_TOKENS,
                     provider=provider_routing,
                 )
