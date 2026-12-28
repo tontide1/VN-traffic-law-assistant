@@ -372,4 +372,22 @@ describe("Admin Law Check & AI Copilot UI", () => {
     expect(screen.getByText("15").tagName).toBe("TD");
     expect(screen.queryByText(/\|---\|/)).toBeNull();
   });
+
+  it("persists Copilot chat history across F5 reload and allows clearing", async () => {
+    setupMockFetch();
+    const first = render(<AdminApp />);
+    await screen.findByText("AI Copilot Quản trị");
+
+    fireEvent.click(screen.getByRole("button", { name: "Tóm tắt 7 ngày" }));
+    await screen.findByText(/7 ngày qua có 12 lượt hỏi/i);
+
+    // Giả lập F5: unmount và mount lại
+    first.unmount();
+    render(<AdminApp />);
+    expect(await screen.findByText(/7 ngày qua có 12 lượt hỏi/i)).toBeTruthy();
+
+    // Admin có thể chủ động xoá hội thoại khi muốn
+    fireEvent.click(screen.getByRole("button", { name: "Xoá hội thoại AI Agent" }));
+    expect(screen.queryByText(/7 ngày qua có 12 lượt hỏi/i)).toBeNull();
+  });
 });

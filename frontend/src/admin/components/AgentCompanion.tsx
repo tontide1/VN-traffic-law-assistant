@@ -8,6 +8,7 @@ import {
   Send,
   ShieldCheck,
   Square,
+  Trash2,
   X,
 } from "lucide-react";
 import { latestValue } from "../lib/run-events";
@@ -20,8 +21,10 @@ import {
   COPILOT_MIN_WIDTH,
   clampCopilotWidth,
   readCopilotDraft,
+  readCopilotMessages,
   readCopilotWidth,
   saveCopilotDraft,
+  saveCopilotMessages,
   saveCopilotWidth,
 } from "../lib/persistence";
 import { MarkdownText } from "./MarkdownText";
@@ -144,13 +147,19 @@ export function AgentCompanion({
     budget,
     runGate,
   } = useCopilot();
-  const [messages, setMessages] = useState<AgentMessage[]>([]);
+  const [messages, setMessages] = useState<AgentMessage[]>(() => readCopilotMessages<AgentMessage>());
   const [input, setInput] = useState(readCopilotDraft);
   const [busy, setBusy] = useState(false);
   const [confirmBusy, setConfirmBusy] = useState<string | null>(null);
   const [width, setWidth] = useState(readCopilotWidth);
   const [resizing, setResizing] = useState(false);
-  const seqRef = useRef(1);
+  const seqRef = useRef(
+    messages.reduce((max, m) => {
+      const n = Number(m.id.replace(/^m-/, ""));
+      return Number.isFinite(n) && n > max ? n : max;
+    }, 1),
+  );
+  useEffect(() => { saveCopilotMessages(messages); }, [messages]);
   useEffect(() => { saveCopilotDraft(input); }, [input]);
   useEffect(() => { saveCopilotWidth(width); }, [width]);
 
@@ -307,6 +316,17 @@ export function AgentCompanion({
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1">
+          {messages.length > 0 && (
+            <button
+              type="button"
+              aria-label="Xoá hội thoại AI Agent"
+              title="Xoá hội thoại hiện tại"
+              onClick={() => setMessages([])}
+              className="pressable flex size-8 items-center justify-center rounded-lg text-ink-mute hover:bg-surface-2 hover:text-err"
+            >
+              <Trash2 className="size-4" />
+            </button>
+          )}
           <button
             type="button"
             aria-label={mode === "docked" ? "Chuyển thành bóng bóng nổi" : "Ghim cạnh phải"}

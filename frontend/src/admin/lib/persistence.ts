@@ -8,6 +8,7 @@ const TAB_KEY = "tlc.admin.tab";
 const AGENT_MODE_KEY = "tlc.admin.agentMode";
 const LAW_CHECK_KEY = "tlc.admin.lawCheck";
 const COPILOT_DRAFT_KEY = "tlc.admin.copilotDraft";
+const COPILOT_MESSAGES_KEY = "tlc.admin.copilotMessages";
 const COPILOT_WIDTH_KEY = "tlc.admin.copilotWidth";
 const TRACES_KEY = "tlc.admin.traces";
 const ACCOUNTS_KEY = "tlc.admin.accounts";
@@ -120,6 +121,24 @@ export function saveCopilotDraft(v: string): void {
   try {
     if (v) sessionStorage.setItem(COPILOT_DRAFT_KEY, v);
     else sessionStorage.removeItem(COPILOT_DRAFT_KEY);
+  } catch {}
+}
+
+export function readCopilotMessages<T>(): T[] {
+  try {
+    const raw = sessionStorage.getItem(COPILOT_MESSAGES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as T[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveCopilotMessages<T>(messages: T[]): void {
+  try {
+    if (messages.length === 0) sessionStorage.removeItem(COPILOT_MESSAGES_KEY);
+    else sessionStorage.setItem(COPILOT_MESSAGES_KEY, JSON.stringify(messages.slice(-50)));
   } catch {}
 }
 
