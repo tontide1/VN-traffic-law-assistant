@@ -1,3 +1,4 @@
+import { AlertTriangle } from "lucide-react";
 import type { CompanionContext, CompanionUiAction } from "../api/copilot";
 import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
@@ -1004,10 +1005,41 @@ function OverviewTab() {
         </div>
       )}
       {data && totals && <>
-        {(totals.by_status.error > 0 || totals.by_status.budget > 0 || totals.cost_unknown > 0) &&
-          <p className="rounded-lg bg-warn-bg px-4 py-3 text-sm text-warn-title">
-            Cần kiểm tra: {count(totals.by_status.error)} lỗi, {count(totals.by_status.budget)} lượt vượt ngân sách, {count(totals.cost_unknown)} lượt thiếu chi phí.
-          </p>}
+        {(totals.by_status.error > 0 || totals.by_status.budget > 0 || totals.cost_unknown > 0) && (
+          <div
+            role="status"
+            className="animate-card-in flex flex-wrap items-center gap-2.5 rounded-xl border-[1.5px] border-warn-line border-l-4 border-l-err bg-warn-bg px-4 py-3 shadow-[var(--shadow-sm)]"
+          >
+            <div className="flex items-center gap-2 text-[14px] font-extrabold text-warn-title">
+              <span className="relative flex size-6 shrink-0 items-center justify-center rounded-lg bg-err-bg text-err">
+                <AlertTriangle className="size-4" />
+                <span className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-err animate-ping" aria-hidden />
+                <span className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-err" aria-hidden />
+              </span>
+              <span>Cần kiểm tra:</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-[13.5px]">
+              {totals.by_status.error > 0 && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-err/40 bg-err-bg px-3 py-0.5 font-bold text-err">
+                  <span className="size-1.5 rounded-full bg-err" aria-hidden />
+                  {count(totals.by_status.error)} lỗi
+                </span>
+              )}
+              {totals.by_status.budget > 0 && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-st-budget/40 bg-surface px-3 py-0.5 font-bold text-st-budget">
+                  <span className="size-1.5 rounded-full bg-st-budget" aria-hidden />
+                  {count(totals.by_status.budget)} lượt vượt ngân sách
+                </span>
+              )}
+              {totals.cost_unknown > 0 && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-warn-line bg-surface px-3 py-0.5 font-bold text-warn-title">
+                  <span className="size-1.5 rounded-full bg-st-warning" aria-hidden />
+                  {count(totals.cost_unknown)} lượt thiếu chi phí
+                </span>
+              )}
+            </div>
+          </div>
+        )}
         <Card title="Hoạt động theo ngày">
           <StackedBars columns={statusColumns(data.days)} legend={statusLegend} label="Lượt hỏi theo trạng thái" />
         </Card>
