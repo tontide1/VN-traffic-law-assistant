@@ -19,7 +19,7 @@ export type AgentMode = "docked" | "float" | "collapsed";
 
 const TAB_LABEL: Record<CompanionTab, string> = {
   overview: "Tổng quan",
-  cases: "Hồ sơ",
+  cases: "Kiểm tra luật",
   feedback: "Phản hồi",
   traces: "Trace",
   accounts: "Tài khoản",
@@ -96,7 +96,7 @@ export function AgentCompanion({
   };
   const subtitle = running
     ? `Đang chạy #${running.case_id}`
-    : activeTab === "cases" ? `${TAB_LABEL[activeTab]} · #${selectedCaseId ?? "—"}` : TAB_LABEL[activeTab];
+    : TAB_LABEL[activeTab];
 
   const send = async (raw: string) => {
     const text = raw.trim();
@@ -194,7 +194,7 @@ export function AgentCompanion({
             <Bot className="size-4" />
           </div>
           <div className="min-w-0">
-            <div className="truncate text-[14px] font-bold leading-tight text-ink">AI Agent Quản trị</div>
+            <div className="truncate text-[14px] font-bold leading-tight text-ink">AI Copilot Quản trị</div>
             <div className="truncate font-mono text-[11px] text-ink-faint">{subtitle}</div>
           </div>
         </div>
@@ -221,13 +221,16 @@ export function AgentCompanion({
       </header>
 
       <div className="flex gap-1.5 overflow-x-auto border-b border-line bg-paper px-3 py-2">
-        {activeTab === "cases" && selectedCaseId != null && (
-          <button type="button"
-            onClick={() => void send(`Điều tra #${selectedCaseId}`)}
-            className="shrink-0 rounded-lg border border-line-2 bg-surface px-2.5 py-1 text-[12px] font-semibold text-ink-mute hover:border-brand-400 hover:text-brand-600">
-            Điều tra #{selectedCaseId}
-          </button>
-        )}
+        <button type="button"
+          onClick={() => void send("Tóm tắt tình hình hệ thống 7 ngày qua")}
+          className="shrink-0 rounded-lg border border-line-2 bg-surface px-2.5 py-1 text-[12px] font-semibold text-ink-mute hover:border-brand-400 hover:text-brand-600">
+          Tóm tắt 7 ngày
+        </button>
+        <button type="button"
+          onClick={() => void send("Có văn bản luật nào đang bị outdated cần cập nhật không?")}
+          className="shrink-0 rounded-lg border border-line-2 bg-surface px-2.5 py-1 text-[12px] font-semibold text-ink-mute hover:border-brand-400 hover:text-brand-600">
+          Văn bản outdated
+        </button>
         <button type="button"
           onClick={() => void send("Kiểm tra trace lỗi")}
           className="shrink-0 rounded-lg border border-line-2 bg-surface px-2.5 py-1 text-[12px] font-semibold text-ink-mute hover:border-brand-400 hover:text-brand-600">

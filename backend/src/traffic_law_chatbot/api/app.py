@@ -21,6 +21,7 @@ from traffic_law_chatbot.api.admin_accounts import router as admin_accounts_rout
 from traffic_law_chatbot.api.admin_copilot import router as admin_copilot_router
 from traffic_law_chatbot.api.admin_copilot_companion import router as admin_copilot_companion_router
 from traffic_law_chatbot.api.admin_copilot_runs import router as admin_copilot_runs_router
+from traffic_law_chatbot.api.admin_law_check import router as admin_law_check_router
 from traffic_law_chatbot.api.admin_reads import router as admin_reads_router
 from traffic_law_chatbot.api.admin_session import router as admin_session_router
 from traffic_law_chatbot.api.admin_settings import router as admin_settings_router
@@ -39,6 +40,7 @@ from traffic_law_chatbot.api.turn_lease import PrincipalLimits
 from traffic_law_chatbot.config import PipelineConfig, Settings, load_pipeline_config
 from traffic_law_chatbot.copilot.agent_runner import build_agent_runner
 from traffic_law_chatbot.copilot.engine_policy import COPILOT_MODEL, EnginePolicyConfig
+from traffic_law_chatbot.copilot.law_checker import LAW_CHECK_POLL_INTERVAL_SECONDS, LawCheckerService
 from traffic_law_chatbot.copilot.runtime import CopilotEngineRunner, CopilotRunManager
 from traffic_law_chatbot.copilot.workflow_runner import build_workflow_runner
 from traffic_law_chatbot.db.accounts import AccountRepository, normalize_email
@@ -102,6 +104,7 @@ async def _orphan_cleanup_loop(app: FastAPI) -> None:
     """Mỗi vòng bọc `try/except` + log để lỗi DB không làm chết task dọn dẹp."""
     loop = asyncio.get_running_loop()
     next_grant_cleanup = loop.time()
+    next_law_check_poll = loop.time() + LAW_CHECK_POLL_INTERVAL_SECONDS
     while True:
         await asyncio.sleep(BUDGET_CLEANUP_INTERVAL_SECONDS)
         try:
@@ -122,6 +125,16 @@ async def _orphan_cleanup_loop(app: FastAPI) -> None:
                 await app.state.oauth_grant_repository.cleanup_expired(app.state.clock.now())
             except Exception:
                 LOGGER.exception("dọn grant OAuth hết hạn thất bại")
+        if loop.time() >= next_law_check_poll:
+            next_law_check_poll = loop.time() + LAW_CHECK_POLL_INTERVAL_SECONDS
+            checker: LawCheckerService | None = getattr(app.state, "law_checker", None)
+            if checker is not None:
+                try:
+                    await checker.run_scheduled_if_due()
+                except UndefinedTable:
+                    LOGGER.debug("bảng law_check_schedule chưa được migrate; bỏ qua kiểm tra lịch")
+                except Exception:
+                    LOGGER.exception("kiểm tra lịch rà soát văn bản 30 ngày thất bại")
 
 
 async def _bootstrap_super_admin(app: FastAPI) -> bool:
@@ -224,6 +237,14 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
                         http_client=app.state.http_client,
                     ),
                 }
+            )
+        if getattr(app.state, "law_checker", None) is None:
+            app.state.law_checker = LawCheckerService(
+                pool=pool,
+                settings=settings,
+                pipeline=pipeline,
+                clock=app.state.clock,
+                http_client=app.state.http_client,
             )
         if app.state.document_search is None:
             # Kiểm `corpus_meta` và dựng chỉ mục BM25 trước khi nhận request đầu tiên.
@@ -420,6 +441,7 @@ def create_app(
     app.include_router(admin_copilot_router)
     app.include_router(admin_copilot_companion_router)
     app.include_router(admin_copilot_runs_router)
+    app.include_router(admin_law_check_router)
 
     @app.get("/healthz", tags=["health"], responses={503: {"description": "database_khong_kha_dung"}})
     async def healthz(request: Request) -> JSONResponse:

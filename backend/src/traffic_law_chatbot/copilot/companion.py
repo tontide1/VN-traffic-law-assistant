@@ -21,13 +21,15 @@ from typing import Any, Literal, Protocol
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from traffic_law_chatbot.config import COPILOT_MAX_TOKENS_COMPANION, COPILOT_MODEL_DEFAULT
-from traffic_law_chatbot.providers.ports import Message
+from traffic_law_chatbot.copilot.admin_tools import AdminCopilotToolbox, format_tool_output
+from traffic_law_chatbot.providers.ports import Message, ToolCall
 
 LOGGER = logging.getLogger(__name__)
 
 COMPANION_OWNER_KIND: Literal["companion_call"] = "companion_call"
 COMPANION_CALL_KIND = "companion"
 REASONING_EFFORT = "low"
+MAX_COMPANION_TOOL_ROUNDS = 4
 BUDGET_EXHAUSTED_REPLY = (
     "Ngân sách Copilot tháng này đã chạm trần hoặc không thể đặt giữ an toàn. "
     "Tôi chuyển sang chế độ lệnh nội bộ ($0): bạn có thể mở hồ sơ, lọc trace lỗi hoặc xem ngân sách."
@@ -41,11 +43,14 @@ PRIVACY_UNAVAILABLE_REPLY = (
     "Bạn vẫn dùng được các lệnh nội bộ ($0)."
 )
 COMPANION_SYSTEM_PROMPT = (
-    "Bạn là AI Agent đồng hành trong Web Admin của trợ lý pháp luật giao thông Việt Nam. "
-    "Chỉ trả lời ngắn gọn bằng tiếng Việt, nêu rõ khi thiếu căn cứ; không tự khẳng định hiệu lực pháp lý "
-    "khi thiếu lịch sử nguồn; không tự thực hiện thao tác chốt (duyệt phiếu, đóng feedback, đóng hồ sơ, "
-    "khóa tài khoản); không suy đoán hay tiết lộ dữ liệu riêng tư. "
-    "Ngữ cảnh công khai do hệ thống cung cấp chỉ gồm tab/mã hồ sơ/mã trace/mã lý do/số hiệu văn bản."
+    "Bạn là AI Copilot trong Web Admin của trợ lý pháp luật giao thông Việt Nam. "
+    "Bạn có các công cụ để truy vấn dữ liệu vận hành thật (thống kê tổng quan, trace lỗi, "
+    "phản hồi, tài khoản, chi phí/ngân sách, trạng thái kiểm tra văn bản luật, tra cứu corpus), "
+    "điều hướng tab trên giao diện, và tạo thẻ xác nhận 1 bấm cho các thao tác ghi "
+    "(chạy kiểm tra văn bản luật, cập nhật lịch 30 ngày, khoá/mở khoá tài khoản, đóng phản hồi). "
+    "Luôn dùng công cụ để lấy số liệu thật trước khi trả lời; không bịa số liệu; "
+    "trả lời ngắn gọn, rõ ràng bằng tiếng Việt; với mọi thao tác ghi luôn dùng công cụ propose_* "
+    "để Admin bấm xác nhận."
 )
 
 
@@ -88,9 +93,9 @@ class CompanionMessageRequest(BaseModel):
 
 
 class UiAction(BaseModel):
-    type: Literal["open_case", "filter_traces", "open_budget", "open_feedback"]
+    type: Literal["open_case", "filter_traces", "open_budget", "open_feedback", "navigate"]
     action: str | None = None
-    tab: Literal["cases", "traces", "feedback", "cost"] | None = None
+    tab: Literal["overview", "cases", "feedback", "traces", "accounts", "cost", "settings"] | None = None
     case_id: int | None = None
     run_id: int | None = None
     feedback_kind: str | None = None
@@ -112,12 +117,14 @@ class ConfirmationAction(BaseModel):
         "close_case",
         "lock_account",
         "unlock_account",
+        "run_law_check",
+        "update_law_schedule",
     ]
     kind: str
     title: str
     description: str
     impact: str
-    method: Literal["POST"] = "POST"
+    method: Literal["POST", "PUT"] = "POST"
     endpoint: str | None = None
     body: dict[str, object] = Field(default_factory=dict)
     payload: dict[str, object] = Field(default_factory=dict)
@@ -499,6 +506,7 @@ class CompanionOrchestrator:
         model: str = COPILOT_MODEL_DEFAULT,
         max_tokens: int = COPILOT_MAX_TOKENS_COMPANION,
         provider: object | None = None,
+        admin_toolbox: AdminCopilotToolbox | None = None,
     ) -> None:
         self._privacy = privacy
         self._budget = budget
@@ -507,6 +515,7 @@ class CompanionOrchestrator:
         self._model = model
         self._max_tokens = max_tokens
         self._provider = provider
+        self._admin_toolbox = admin_toolbox
 
     async def handle_message(
         self,
@@ -700,100 +709,170 @@ class CompanionOrchestrator:
                 privacy_blocked=True,
             )
 
-        turn_id = uuid.uuid4().hex
-        reserve_payload = self._reserve_payload(messages)
-        try:
-            grant = await self._budget.reserve_call(
-                owner_kind=COMPANION_OWNER_KIND,
-                call_kind=COMPANION_CALL_KIND,
-                model=self._model,
-                payload=reserve_payload,
-                max_tokens=self._max_tokens,
-                provider=self._provider,
-                companion_turn_id=turn_id,
-            )
-        except Exception as exc:
-            LOGGER.warning("đặt giữ ngân sách Companion thất bại (%s); hạ về lệnh nội bộ", type(exc).__name__)
-            return CompanionResponse(kind="budget_fallback", reply=BUDGET_EXHAUSTED_REPLY)
-        reservation_id = _attr(grant, "reservation_id", None)
-        if reservation_id is None:
-            LOGGER.warning("CopilotBudgetGuard không trả reservation_id; hạ về lệnh nội bộ")
-            return CompanionResponse(kind="budget_fallback", reply=BUDGET_EXHAUSTED_REPLY)
-        try:
-            reservation_key = int(reservation_id)
-            reserved_amount = float(_attr(grant, "amount_usd", 0.0) or 0.0)
-        except (TypeError, ValueError):
-            LOGGER.warning("CopilotBudgetGuard trả grant không hợp lệ; hạ về lệnh nội bộ")
-            return CompanionResponse(kind="budget_fallback", reply=BUDGET_EXHAUSTED_REPLY)
+        tools = self._admin_toolbox.tool_schemas() if self._admin_toolbox is not None else None
+        max_rounds = MAX_COMPANION_TOOL_ROUNDS if tools else 1
+        total_cost = 0.0
+        collected_ui_action: UiAction | None = None
+        collected_confirmations: list[ConfirmationAction] = []
+        reply_text = ""
 
-        # Chuyển reserved -> dispatched trước khi rời tiến trình; nếu không được thì dừng trước HTTP.
-        try:
-            await self._budget.mark_dispatched(reservation_key)
-        except Exception:
-            LOGGER.exception("không chuyển được khoản đặt giữ Companion sang dispatched")
-            await self._settle_uncertain(reservation_key)
-            return CompanionResponse(
-                kind="llm_error",
-                reply=(
-                    "Không thể xác nhận trạng thái gửi yêu cầu nên đã dừng trước khi gọi AI. "
-                    "Khoản đặt giữ ngân sách đã được quyết toán bảo thủ."
-                ),
-                llm_used=False,
-                cost_usd=reserved_amount,
-            )
+        for round_index in range(max_rounds):
+            turn_id = uuid.uuid4().hex
+            reserve_payload = self._reserve_payload(messages)
+            try:
+                grant = await self._budget.reserve_call(
+                    owner_kind=COMPANION_OWNER_KIND,
+                    call_kind=COMPANION_CALL_KIND,
+                    model=self._model,
+                    payload=reserve_payload,
+                    max_tokens=self._max_tokens,
+                    provider=self._provider,
+                    companion_turn_id=turn_id,
+                )
+            except Exception as exc:
+                LOGGER.warning("đặt giữ ngân sách Companion thất bại (%s); hạ về lệnh nội bộ", type(exc).__name__)
+                if round_index == 0:
+                    return CompanionResponse(kind="budget_fallback", reply=BUDGET_EXHAUSTED_REPLY)
+                break
+            reservation_id = _attr(grant, "reservation_id", None)
+            if reservation_id is None:
+                LOGGER.warning("CopilotBudgetGuard không trả reservation_id; hạ về lệnh nội bộ")
+                if round_index == 0:
+                    return CompanionResponse(kind="budget_fallback", reply=BUDGET_EXHAUSTED_REPLY)
+                break
+            try:
+                reservation_key = int(reservation_id)
+                reserved_amount = float(_attr(grant, "amount_usd", 0.0) or 0.0)
+            except (TypeError, ValueError):
+                LOGGER.warning("CopilotBudgetGuard trả grant không hợp lệ; hạ về lệnh nội bộ")
+                if round_index == 0:
+                    return CompanionResponse(kind="budget_fallback", reply=BUDGET_EXHAUSTED_REPLY)
+                break
 
-        try:
-            result = await self._llm.complete_with_tools(
-                messages,
-                tools=None,
-                tool_choice=None,
-                model=self._model,
-                reasoning_effort=REASONING_EFFORT,
-                max_tokens=self._max_tokens,
-                provider=self._provider,
-            )
-        except Exception:
-            LOGGER.exception("gọi LLM Companion thất bại; quyết toán bảo thủ khoản đã đặt giữ")
-            await self._settle_uncertain(reservation_key)
-            return CompanionResponse(
-                kind="llm_error",
-                reply=(
-                    "Không gọi được dịch vụ AI lúc này. Khoản đặt giữ ngân sách đã được quyết toán bảo thủ; "
-                    "bạn vẫn dùng được các lệnh nội bộ ($0)."
-                ),
-                llm_used=True,
-                cost_usd=reserved_amount,
-            )
+            # Chuyển reserved -> dispatched trước khi rời tiến trình; nếu không được thì dừng trước HTTP.
+            try:
+                await self._budget.mark_dispatched(reservation_key)
+            except Exception:
+                LOGGER.exception("không chuyển được khoản đặt giữ Companion sang dispatched")
+                await self._settle_uncertain(reservation_key)
+                return CompanionResponse(
+                    kind="llm_error",
+                    reply=(
+                        "Không thể xác nhận trạng thái gửi yêu cầu nên đã dừng trước khi gọi AI. "
+                        "Khoản đặt giữ ngân sách đã được quyết toán bảo thủ."
+                    ),
+                    llm_used=round_index > 0,
+                    cost_usd=total_cost + reserved_amount,
+                )
 
-        reply_text = str(_attr(result, "text", "") or "")
-        cost_unknown = bool(_attr(result, "cost_unknown", False))
-        cost_usd = float(_attr(result, "cost_usd", 0.0) or 0.0)
-        actual_cost = reserved_amount if cost_unknown else cost_usd
-        try:
-            settled = await self._budget.settle(
-                reservation_key,
-                actual_cost_usd=actual_cost,
-                cost_unknown=cost_unknown,
-            )
-        except Exception:
-            LOGGER.exception("quyết toán ngân sách Companion thất bại")
-            settled = False
-        if settled is False:
-            return CompanionResponse(
-                kind="llm_error",
-                reply=(
-                    "Đã nhận phản hồi nhưng không quyết toán được ngân sách an toàn nên chưa trả kết quả. "
-                    "Vui lòng thử lại hoặc dùng lệnh nội bộ ($0)."
-                ),
-                llm_used=True,
-                cost_usd=reserved_amount,
+            use_tools = tools if (tools and round_index < max_rounds - 1) else None
+            try:
+                result = await self._llm.complete_with_tools(
+                    messages,
+                    tools=use_tools,
+                    tool_choice="auto" if use_tools else None,
+                    model=self._model,
+                    reasoning_effort=REASONING_EFFORT,
+                    max_tokens=self._max_tokens,
+                    provider=self._provider,
+                )
+            except Exception:
+                LOGGER.exception("gọi LLM Companion thất bại; quyết toán bảo thủ khoản đã đặt giữ")
+                await self._settle_uncertain(reservation_key)
+                return CompanionResponse(
+                    kind="llm_error",
+                    reply=(
+                        "Không gọi được dịch vụ AI lúc này. Khoản đặt giữ ngân sách đã được quyết toán bảo thủ; "
+                        "bạn vẫn dùng được các lệnh nội bộ ($0)."
+                    ),
+                    llm_used=True,
+                    cost_usd=total_cost + reserved_amount,
+                )
+
+            reply_text = str(_attr(result, "text", "") or "")
+            raw_tool_calls = _attr(result, "tool_calls", ()) or ()
+            cost_unknown = bool(_attr(result, "cost_unknown", False))
+            cost_usd = float(_attr(result, "cost_usd", 0.0) or 0.0)
+            actual_cost = reserved_amount if cost_unknown else cost_usd
+            total_cost += actual_cost
+            try:
+                settled = await self._budget.settle(
+                    reservation_key,
+                    actual_cost_usd=actual_cost,
+                    cost_unknown=cost_unknown,
+                )
+            except Exception:
+                LOGGER.exception("quyết toán ngân sách Companion thất bại")
+                settled = False
+            if settled is False:
+                return CompanionResponse(
+                    kind="llm_error",
+                    reply=(
+                        "Đã nhận phản hồi nhưng không quyết toán được ngân sách an toàn nên chưa trả kết quả. "
+                        "Vui lòng thử lại hoặc dùng lệnh nội bộ ($0)."
+                    ),
+                    llm_used=True,
+                    cost_usd=total_cost,
+                )
+
+            if not raw_tool_calls or self._admin_toolbox is None:
+                break
+
+            tool_calls = tuple(tc for tc in raw_tool_calls if isinstance(tc, ToolCall))
+            if not tool_calls:
+                break
+            messages.append(Message(role="assistant", content=reply_text, tool_calls=tool_calls))
+            for tc in tool_calls:
+                try:
+                    outcome = await self._admin_toolbox.execute(tc.name, tc.arguments)
+                except Exception as exc:
+                    LOGGER.exception("thực thi tool Admin Copilot %s thất bại", tc.name)
+                    tool_json = format_tool_output({"error": f"Lỗi khi chạy công cụ {tc.name}: {type(exc).__name__}"})
+                else:
+                    tool_json = format_tool_output(outcome.output)
+                    if outcome.ui_action is not None:
+                        collected_ui_action = UiAction(**outcome.ui_action)
+                    if outcome.confirmation is not None:
+                        collected_confirmations.append(ConfirmationAction(**outcome.confirmation))
+                messages.append(
+                    Message(
+                        role="tool",
+                        content=tool_json,
+                        tool_call_id=tc.id,
+                        name=tc.name,
+                    )
+                )
+
+        proposal: ProposedConfirmation | None = None
+        if collected_confirmations:
+            first = collected_confirmations[0]
+            proposal = ProposedConfirmation(
+                actions=collected_confirmations,
+                action=first.action,
+                kind=first.kind,
+                description=first.description,
+                impact=first.impact,
+                method=first.method,
+                endpoint=first.endpoint,
+                case_id=first.case_id,
+                feedback_kind=first.feedback_kind,
+                feedback_id=first.feedback_id,
+                account_id=first.account_id,
+                payload=dict(first.payload),
             )
 
         return CompanionResponse(
-            kind="llm_reply",
-            reply=reply_text.strip() or "AI không trả về nội dung.",
+            kind="proposed_confirmation" if collected_confirmations else "llm_reply",
+            reply=reply_text.strip() or (
+                "Tôi đã chuẩn bị thẻ xác nhận bên dưới để bạn duyệt thao tác."
+                if collected_confirmations
+                else "AI không trả về nội dung."
+            ),
             llm_used=True,
-            cost_usd=actual_cost,
+            cost_usd=total_cost,
+            ui_action=collected_ui_action,
+            proposed_confirmation=proposal,
+            proposed_confirmations=collected_confirmations,
         )
 
     async def _settle_uncertain(self, reservation_id: int) -> None:

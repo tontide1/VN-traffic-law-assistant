@@ -769,6 +769,14 @@ export async function proposeConfirmWrite(confirmation: ProposedConfirmation): P
     await call<unknown>("POST", `/api/admin/accounts/${account_id}/lock`, { locked: action === "lock_account" });
     return;
   }
+  if (action === "run_law_check") {
+    await call<unknown>("POST", "/api/admin/law-check/run", data);
+    return;
+  }
+  if (action === "update_law_schedule") {
+    await call<unknown>("PUT", "/api/admin/law-check/schedule", data);
+    return;
+  }
   throw new ApiError(400, "Thẻ xác nhận không có thao tác ghi được hỗ trợ.");
 }
 

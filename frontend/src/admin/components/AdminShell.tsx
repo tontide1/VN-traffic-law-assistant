@@ -1,11 +1,11 @@
 import {
   Activity,
   Bot,
-  FolderKanban,
   LayoutDashboard,
   LogOut,
   MessageSquare,
   Moon,
+  Scale,
   Settings,
   ShieldCheck,
   Sun,
@@ -19,7 +19,7 @@ import type { CopilotBudget } from "../api/copilot";
 /** Bảy tab quản trị trên thanh điều hướng ngang (Mẫu 2 đã chốt). */
 export const ADMIN_TABS = [
   ["overview", "Tổng quan", LayoutDashboard],
-  ["cases", "Hồ sơ", FolderKanban],
+  ["cases", "Kiểm tra luật", Scale],
   ["feedback", "Phản hồi", MessageSquare],
   ["traces", "Trace", Activity],
   ["accounts", "Tài khoản", Users],

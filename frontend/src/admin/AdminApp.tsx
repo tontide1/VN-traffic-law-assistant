@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AdminShell, type AdminTab } from "./components/AdminShell";
 import { AdminTabs } from "./components/AdminTabs";
 import { AgentCompanion, type AgentMode } from "./components/AgentCompanion";
-import { CasesPage } from "./pages/CasesPage";
+import { LawCheckPage } from "./pages/LawCheckPage";
 import { LoginScreen } from "./components/LoginScreen";
 import { CopilotProvider, useCopilot } from "./lib/copilot-controller";
 import { setSessionExpiredHandler, ApiError } from "./lib/api";
@@ -62,7 +62,7 @@ function AdminWorkspace({
       companion={<AgentCompanion mode={agentMode} onModeChange={setAgentMode} activeTab={tab} />}
     >
       {tab === "cases" ? (
-        <CasesPage />
+        <LawCheckPage onRefreshBudget={copilot.refreshBudget} />
       ) : (
         <AdminTabs
           tab={tab}

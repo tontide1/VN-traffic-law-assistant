@@ -41,6 +41,7 @@ def _build_orchestrator_from_state(state: object) -> CompanionOrchestrator | Non
         return None
     # Import cục bộ để router vẫn nạp được trước khi phân hệ Copilot được ghép đủ; thiếu module
     # thì fail-fast, không có nhánh fallback coi như chưa cấu hình.
+    from traffic_law_chatbot.copilot.admin_tools import AdminCopilotToolbox
     from traffic_law_chatbot.copilot.budget import CopilotBudgetGuard
     from traffic_law_chatbot.copilot.privacy import PostgresPrivacyStore, PrivacyGuard
 
@@ -58,6 +59,7 @@ def _build_orchestrator_from_state(state: object) -> CompanionOrchestrator | Non
         model=budget.configured_model,
         max_tokens=pipeline.copilot.max_tokens_companion,
         provider=budget.default_provider_routing(),
+        admin_toolbox=AdminCopilotToolbox(pool=pool, budget=budget, clock=clock),
     )
 
 
