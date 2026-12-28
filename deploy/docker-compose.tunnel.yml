@@ -1,0 +1,27 @@
+# Override công bố stack qua Cloudflare Tunnel (token nằm trong `deploy/.env`, không commit).
+#
+#   DC="docker compose --env-file deploy/.env -f deploy/docker-compose.yml -f deploy/docker-compose.tunnel.yml"
+#   $DC up -d --wait
+#
+# cloudflared chạy trong mạng `private` cạnh nginx với IP tĩnh 172.31.240.11 để
+# `real_ip_header CF-Connecting-IP` trong `deploy/nginx.conf` chỉ tin đúng proxy này.
+# Public Hostname trên Cloudflare trỏ Service URL về `http://nginx:80`; Admin/API Admin
+# bị nginx trả 404 khi request có CF-Connecting-IP (truy cập cục bộ 127.0.0.1 vẫn giữ nguyên).
+services:
+  cloudflared:
+    image: cloudflare/cloudflared@sha256:b94b96edf2c9c4360f8879c8580cfaa99077f19c849ec595ca2f711b27d4f344
+    dns: [1.1.1.1, 1.0.0.1]
+    # Token đọc từ env (deploy/.env), không truyền qua argv để tránh lộ trong `docker inspect`/ps.
+    command: [tunnel, --no-autoupdate, run]
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?đặt TUNNEL_TOKEN trong deploy/.env}
+    depends_on:
+      nginx:
+        condition: service_healthy
+    networks:
+      private:
+        ipv4_address: 172.31.240.11
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
