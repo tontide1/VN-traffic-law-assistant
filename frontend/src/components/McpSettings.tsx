@@ -103,8 +103,8 @@ export function McpSettings({ connectionsRefreshKey = 0 }: { connectionsRefreshK
       {loadError && <p role="alert" className="text-[13px] text-err">{loadError}</p>}
 
       {prefs && (
-        <div className="flex flex-col gap-1.5">
-          <label className="flex items-start gap-2.5 cursor-pointer">
+        <div className="flex items-center justify-between gap-3">
+          <label className="flex min-w-0 cursor-pointer items-start gap-2.5">
             <input
               type="checkbox"
               role="switch"
@@ -114,18 +114,13 @@ export function McpSettings({ connectionsRefreshKey = 0 }: { connectionsRefreshK
               disabled={saving || (!prefs.rerank_available && !prefs.mcp_rerank_enabled)}
               onChange={(e) => void toggleRerank(e.target.checked)}
             />
-            <span className="text-ink-soft font-semibold">Bật xếp lại kết quả MCP bằng Jev (OpenRouter)</span>
+            <span className="text-ink-soft font-semibold">Xếp lại kết quả MCP bằng Jev</span>
           </label>
           {!prefs.rerank_available && (
-            <p className="text-[13px] text-ink-soft">
-              Máy chủ hiện không hỗ trợ xếp lại bằng Jev.
-              {prefs.mcp_rerank_enabled && " Lựa chọn đã lưu sẽ có hiệu lực khi tính năng khả dụng trở lại. Bạn có thể tắt ngay."}
-            </p>
+            <span className="shrink-0 rounded-md border border-line bg-surface-2 px-2 py-0.5 text-[11px] font-semibold text-ink-mute">
+              Không khả dụng
+            </span>
           )}
-          <p className="text-[13px] text-ink-mute leading-snug">
-            Khi tính năng khả dụng và bạn cho phép, truy vấn tìm kiếm từ trợ lý AI bên ngoài sẽ được gửi tới OpenRouter
-            để xếp lại kết quả và có thể phát sinh chi phí.
-          </p>
         </div>
       )}
 
@@ -137,7 +132,7 @@ export function McpSettings({ connectionsRefreshKey = 0 }: { connectionsRefreshK
             <p className="text-[13px] text-ink-mute">Đang tải danh sách kết nối…</p>
           )}
           {connections !== null && connections.length === 0 && (
-            <p className="text-[13px] text-ink-mute">Chưa có kết nối OAuth MCP nào.</p>
+            <p className="text-[13px] text-ink-mute">Chưa có kết nối nào.</p>
           )}
           {connections !== null && connections.length > 0 && (
             <ul className="flex flex-col gap-2">
@@ -149,10 +144,8 @@ export function McpSettings({ connectionsRefreshKey = 0 }: { connectionsRefreshK
                   <div className="min-w-0 flex flex-col gap-0.5">
                     <p className="font-semibold text-ink break-words">{connection.client_name}</p>
                     <p className="text-[12px] text-ink-mute">
-                      Tạo {formatDate(connection.created_at) ?? connection.created_at}
-                    </p>
-                    <p className="text-[12px] text-ink-mute">
-                      Hết hạn {formatDate(connection.expires_at) ?? connection.expires_at}
+                      Tạo {formatDate(connection.created_at) ?? connection.created_at} · Hết hạn{" "}
+                      {formatDate(connection.expires_at) ?? connection.expires_at}
                     </p>
                     <p className="text-[12px] text-ink-mute">
                       {connection.last_used_at

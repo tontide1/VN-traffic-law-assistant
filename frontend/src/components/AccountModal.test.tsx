@@ -141,8 +141,8 @@ describe("cài đặt MCP trong Cài đặt tài khoản", () => {
   const openSettings = () =>
     render(<SettingsModal account={{ email: "a@b.co", is_admin: false }} onClose={() => {}} onLogout={() => {}} />);
 
-  // Hợp đồng: công tắc đọc/ghi /oauth/account/preferences (kèm cảnh báo OpenRouter) và
-  // mỗi kết nối cùng ứng dụng thu hồi độc lập qua DELETE, không đụng PATCH /api/auth/me.
+  // Hợp đồng: công tắc đọc/ghi /oauth/account/preferences và mỗi kết nối cùng ứng dụng
+  // thu hồi độc lập qua DELETE, không đụng PATCH /api/auth/me.
   it("đọc và đổi tuỳ chọn Jev, thu hồi độc lập hai kết nối cùng client", async () => {
     const sent = stubSettingsRoutes({
       "GET /oauth/account/preferences": () => jsonResponse({ mcp_rerank_enabled: false, rerank_available: true }),
@@ -173,9 +173,7 @@ describe("cài đặt MCP trong Cài đặt tài khoản", () => {
 
     const toggle = (await screen.findByRole("switch")) as HTMLInputElement;
     expect(toggle.checked).toBe(false);
-    expect(
-      screen.getByText(/truy vấn tìm kiếm từ trợ lý AI bên ngoài sẽ được gửi tới OpenRouter/),
-    ).toBeTruthy();
+    expect(screen.queryByText(/OpenRouter/)).toBeNull();
     await screen.findByText(/Chưa sử dụng/);
     expect(screen.getAllByText("Claude")).toHaveLength(2);
     expect(screen.getByText(/05\/12\/2026/)).toBeTruthy();
@@ -206,12 +204,13 @@ describe("cài đặt MCP trong Cài đặt tài khoản", () => {
     });
     openSettings();
     const toggle = (await screen.findByRole("switch")) as HTMLInputElement;
-    expect(screen.getByText(/Máy chủ hiện không hỗ trợ xếp lại bằng Jev/)).toBeTruthy();
+    expect(screen.getByText("Không khả dụng")).toBeTruthy();
+    expect(screen.queryByText(/Máy chủ hiện không hỗ trợ xếp lại bằng Jev/)).toBeNull();
     expect(toggle.checked).toBe(true);
     fireEvent.click(toggle);
     await waitFor(() => expect(toggle.disabled).toBe(true));
     expect(toggle.checked).toBe(false);
-    expect(screen.getByText("Chưa có kết nối OAuth MCP nào.")).toBeTruthy();
+    expect(screen.getByText("Chưa có kết nối nào.")).toBeTruthy();
   });
 
   it("OAuth tắt (404) thì ẩn vùng MCP cả khi đang chờ lẫn sau phản hồi, không gọi danh sách kết nối", async () => {
@@ -310,7 +309,7 @@ describe("cài đặt MCP trong Cài đặt tài khoản", () => {
     fireEvent.click(screen.getByRole("button", { name: "Lưu mật khẩu mới" }));
 
     expect(await screen.findByText("Đã đổi mật khẩu.")).toBeTruthy();
-    await waitFor(() => expect(screen.getByText("Chưa có kết nối OAuth MCP nào.")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Chưa có kết nối nào.")).toBeTruthy());
     expect(connectionReads).toBe(2);
     expect(screen.queryByText("Claude")).toBeNull();
     expect(sent.filter((c) => c.method === "POST" && c.url === "/api/auth/password")).toHaveLength(1);
