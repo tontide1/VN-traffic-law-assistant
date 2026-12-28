@@ -1813,3 +1813,23 @@ def test_trim_history_for_budget_drops_oldest_turns_preserving_tool_pairs() -> N
     # Lượt mới nhất (call-7) luôn được giữ trọn cả assistant lẫn tool.
     assert trimmed[-1]["tool_call_id"] == "call-7"
     assert trimmed[-2]["role"] == "assistant"
+
+
+def test_final_submit_turn_restricts_tools_to_submit_draft() -> None:
+    """Khi gần chạm trần bước hoặc tool calls (còn 2 slot), chỉ giữ duy nhất tool submit_draft."""
+    from traffic_law_chatbot.copilot.agent_graph import _is_final_submit_turn, _select_turn_tools
+    from traffic_law_chatbot.copilot.tools import openai_tool_definitions
+
+    limits = AgentLimits(max_steps=8, max_total_tool_calls_per_run=12)
+    assert _is_final_submit_turn(step_seq=4, tool_calls_total=6, limits=limits) is False
+    assert _is_final_submit_turn(step_seq=8, tool_calls_total=4, limits=limits) is True
+    assert _is_final_submit_turn(step_seq=5, tool_calls_total=10, limits=limits) is True
+
+    # Giới hạn nhỏ dùng trong test max_total_tool_calls_per_run=2 không kích hoạt ép sớm ở 0/1.
+    tight = AgentLimits(max_steps=4, max_total_tool_calls_per_run=2)
+    assert _is_final_submit_turn(step_seq=2, tool_calls_total=1, limits=tight) is False
+
+    all_tools = openai_tool_definitions()
+    restricted = _select_turn_tools(all_tools, final_submit_turn=True)
+    assert [item["function"]["name"] for item in restricted] == ["submit_draft"]
+    assert len(_select_turn_tools(all_tools, final_submit_turn=False)) == len(all_tools)

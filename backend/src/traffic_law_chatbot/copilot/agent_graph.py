@@ -1194,6 +1194,37 @@ async def _init_context(
     return st
 
 
+_FINAL_SUBMIT_NOTE = (
+    "\n\nLƯU Ý LƯỢT CUỐI: Đã gần chạm giới hạn bước/công cụ thu thập. "
+    "Hãy gọi ngay submit_draft để tổng hợp kết luận từ toàn bộ bằng chứng đã có "
+    "(nếu chưa đủ căn cứ thì đặt verdict='unverified' và liệt kê rõ các mục còn thiếu)."
+)
+
+
+def _is_final_submit_turn(
+    *, step_seq: int, tool_calls_total: int, limits: AgentLimits
+) -> bool:
+    """Chừa lượt cuối cho submit_draft thay vì để Agent gọi thêm tool thu thập rồi chạm trần."""
+    return (limits.max_steps > 1 and step_seq >= limits.max_steps) or (
+        limits.max_total_tool_calls_per_run > 2
+        and tool_calls_total >= limits.max_total_tool_calls_per_run - 2
+    )
+
+
+def _select_turn_tools(
+    all_tools: Sequence[Mapping[str, Any]], *, final_submit_turn: bool
+) -> list[dict[str, Any]]:
+    if not final_submit_turn:
+        return [dict(item) for item in all_tools]
+    submit_only = [
+        dict(item)
+        for item in all_tools
+        if isinstance(item.get("function"), Mapping)
+        and item["function"].get("name") == "submit_draft"
+    ]
+    return submit_only or [dict(item) for item in all_tools]
+
+
 def _history_turn_groups(history: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
     """Gom lịch sử thành từng nhóm (assistant + các tool liền sau) để không cắt đứt tool_call_id."""
     groups: list[list[dict[str, Any]]] = []
@@ -1281,10 +1312,18 @@ async def _agent_decide(
         st["terminal_reason"] = "privacy_violation"
         return st
     history = _scrub_history(st.get("messages", []), revoked_texts)
-    tools = [dict(item) for item in openai_tool_definitions()]
     step_seq = _safe_int(st.get("step_count")) + 1
+    final_submit_turn = _is_final_submit_turn(
+        step_seq=step_seq,
+        tool_calls_total=_safe_int(st.get("tool_calls_total")),
+        limits=limits,
+    )
+    tools = _select_turn_tools(openai_tool_definitions(), final_submit_turn=final_submit_turn)
+    public_text = _render_public_payload(public_payload)
+    if final_submit_turn:
+        public_text += _FINAL_SUBMIT_NOTE
     history, payload_messages, budget_payload = _trim_history_for_budget(
-        public_text=_render_public_payload(public_payload),
+        public_text=public_text,
         history=history,
         tools=tools,
         deps=deps,
