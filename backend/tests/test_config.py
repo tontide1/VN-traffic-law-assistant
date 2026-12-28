@@ -23,8 +23,8 @@ def test_committed_pipeline_config_is_valid() -> None:
     assert config.generator.reasoning_effort == "low"
     assert config.rerank.batch_size == 20
     assert config.rerank.timeout_seconds == 3.0
-    assert config.generator.timeout_seconds == 8.0
-    assert config.turn.deadline_seconds == 25.0
+    assert config.generator.timeout_seconds == 20.0
+    assert config.turn.deadline_seconds == 45.0
     assert config.budget.turn_cost_reserve_usd == 0.005
     assert config.bm25.ambiguous_expansion_weight == 0.5
     assert config.mcp.call_deadline_seconds == 15.0

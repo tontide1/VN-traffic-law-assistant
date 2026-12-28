@@ -14,7 +14,7 @@ Tài liệu tham chiếu: [AGENTS.md](AGENTS.md) · [ARCHITECTURE.md](ARCHITECTU
 | **M1 — Walking skeleton** | Spikes + P1 + P2 + P3 | Một câu hỏi đi hết pipeline RAG thật qua `/api/chat` SSE + kiểm trích dẫn (đã đạt) |
 | **M2 — Sản phẩm dùng được** | P4 | Auth, hội thoại lưu/replay, hạn mức, Budget Guard nguyên tử, feedback & báo lỗi (đã đạt) |
 | **M3 — Vận hành được** | P5 + P6 | Admin SPA chạy backend thật, E2E sạch không mock (đã kiểm chứng P6) |
-| **M4 — Phát hành** | P7 + P8 + P9 | Nghiệm thu theo [ADR-0012](docs/adr/0012-p7-independent-benchmark-acceptance.md) và [independent-benchmark.md](docs/benchmarks/independent-benchmark.md) (cổng nhị phân `Trích provision đã bãi bỏ = 0`), Docker Compose + gia cố (**đã đạt**) |
+| **M4 — Phát hành** | P7 + P8 + P9 | Nghiệm thu theo [ADR-0012](docs/adr/0012-p7-independent-benchmark-acceptance.md) (lịch sử; cấu hình Generator hiện theo [ADR-0016](docs/adr/0016-generator-token-and-timeout-budget.md)) và [independent-benchmark.md](docs/benchmarks/independent-benchmark.md) (cổng nhị phân `Trích provision đã bãi bỏ = 0`), Docker Compose + gia cố (**đã đạt**) |
 
 > **Rà soát docs 2026-12-09**: đối chiếu checklist với code/artefact/git tại `master` (`2c07a9e`, đã merge PR #6) và chạy lại kiểm chứng — backend `ruff` sạch + **348 passed**, frontend **116 passed**, embedding-service **17 passed** (+1 deselected `model_gate`), `corpus_v2` **86/86**. Kết quả tại mốc đó: P4-02 đóng tick (xem mục P4); P7–P9 và 2 backlog khi đó chưa có artefact.
 

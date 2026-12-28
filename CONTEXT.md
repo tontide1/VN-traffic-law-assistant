@@ -2,10 +2,10 @@
 
 Tài liệu tham chiếu vận hành cho AI agent: trạng thái repo, bản đồ monorepo, lưu ý dữ liệu `corpus_v2`/`corpus_v3`, hợp đồng HTTP/SSE mà `frontend/` đang tiêu thụ, và lệnh chạy chuẩn. Cập nhật lần cuối: 2026-12-28.
 
-- Thiết kế hai làn, bất biến hệ thống và danh sách 15 ADR (0001–0015): xem [ARCHITECTURE.md](ARCHITECTURE.md) và [docs/adr/](docs/adr/).
+- Thiết kế hai làn, bất biến hệ thống và danh sách 16 ADR (0001–0016): xem [ARCHITECTURE.md](ARCHITECTURE.md) và [docs/adr/](docs/adr/).
 - Từ điển thuật ngữ miền: xem [GLOSSARY.md](GLOSSARY.md).
 - Lộ trình và checklist triển khai: xem [ROADMAP.md](ROADMAP.md).
-- Nghiệm thu benchmark P7/M4: xem [docs/benchmarks/independent-benchmark.md](docs/benchmarks/independent-benchmark.md) và [ADR-0012](docs/adr/0012-p7-independent-benchmark-acceptance.md).
+- Nghiệm thu benchmark P7/M4: xem [docs/benchmarks/independent-benchmark.md](docs/benchmarks/independent-benchmark.md) và [ADR-0012](docs/adr/0012-p7-independent-benchmark-acceptance.md); cấu hình Generator hiện hành theo [ADR-0016](docs/adr/0016-generator-token-and-timeout-budget.md) (`max_tokens=4096`, `timeout=20.0s`, `turn.deadline=45.0s`).
 - Vận hành corpus và ký duyệt: xem [docs/runbooks/legal-corpus-operations.md](docs/runbooks/legal-corpus-operations.md), [docs/approvals/qcvn41/](docs/approvals/qcvn41/).
 - Remote MCP + OAuth 2.1: xem [ADR-0011](docs/adr/0011-remote-mcp-server-and-oauth.md) và [deploy/staging-oauth-runbook.md](deploy/staging-oauth-runbook.md).
 - Admin AI Copilot (ADR-0015): xem [ADR-0015](docs/adr/0015-admin-ai-copilot-dual-engine.md), [docs/runbooks/copilot-local-ops.md](docs/runbooks/copilot-local-ops.md) và [docs/benchmarks/copilot-dual-engine-benchmark.md](docs/benchmarks/copilot-dual-engine-benchmark.md). Cổng nghiệm thu live AC10 **đã đạt** trên bộ 100 ca `copilot-eval-100-v1` (`copilot-dual-engine-v4`: `workflow 95/100`, `agent 96/100`, `0 CRIT`); `backend/config/pipeline.toml` trỏ tới `config/copilot-acceptance-report.json` → `engine_policy=accepted`, `allowed_engines=["workflow", "agent"]`, `default_engine="agent"`. Các cổng vận hành thực địa (migrate DB thật, diễn tập `/mnt/hdd`, cron/systemd backup/GC, kiểm chặn `/admin` từ hostname công khai) vẫn cần thực hiện trên máy triển khai.
@@ -14,11 +14,11 @@ Tài liệu tham chiếu vận hành cho AI agent: trạng thái repo, bản đ�
 
 | Thành phần | Đường dẫn | Trạng thái |
 |---|---|---|
-| Tài liệu kiến trúc, 15 ADR, từ điển, benchmark, runbook | `ARCHITECTURE.md`, `GLOSSARY.md`, `docs/adr/0001–0015`, `docs/benchmarks/`, `docs/runbooks/`, `docs/approvals/` | Hoàn chỉnh |
+| Tài liệu kiến trúc, 16 ADR, từ điển, benchmark, runbook | `ARCHITECTURE.md`, `GLOSSARY.md`, `docs/adr/0001–0016`, `docs/benchmarks/`, `docs/runbooks/`, `docs/approvals/` | Hoàn chỉnh |
 | Sơ đồ pipeline | `RAG-PIPELINE.svg`, `RAG-PIPELINE.png` | Hoàn chỉnh (đã khớp pgvector / ONNX CPU / kiểm trích dẫn phân tầng) |
 | Corpus đóng băng | `corpus_v2/`, `corpus_v3/` | `corpus_v2` (2.0) chỉ đọc, `MANIFEST.sha256` 86/86; `corpus_v3` (3.0, [ADR-0014](docs/adr/0014-corpus-v3-qcvn41-annex-contract.md) thay thế ADR-0002) 4.132 chunk (3.190 nền v2 + 942 QCVN 41: 473 chữ, 119 bảng, 350 `visual_only`), `MANIFEST.sha256` 87/87; dữ liệu nặng gitignored, phát hành qua Release `corpus-v3-4e70abffaeeb` |
 | Frontend Chat + Admin SPA | `frontend/` | Hoàn chỉnh, 23 tệp / 147 test pass, build pass; thêm trang `/mcp-consent` (`ConsentPage.tsx`) cho OAuth 2.1 và UI Admin AI Copilot (ADR-0015) |
-| Backend FastAPI + PG/pgvector + LangGraph | `backend/` (`traffic_law_chatbot`) | **P1–P9 đã kiểm chứng (M1–M4)**: migrations `0001–0016`, `/api/documents*`, RAG + `/api/chat` SSE, auth/phiên, quota, Budget Guard, lưu/replay hội thoại, feedback/báo lỗi trích dẫn, API quản trị `/api/admin/*`, Remote MCP Streamable HTTP `/mcp` + OAuth 2.1 (ADR-0011: `mcp/`, `oauth/`, `api/mcp_transport.py`), kiểm trích dẫn mở rộng theo ADR-0013 (đơn vị mm/cm/m, hệ số công thức), phân hệ Admin AI Copilot song nhánh theo ADR-0015 (`copilot/`, `api/admin_copilot*.py`, `copilot_gc.py`, đã nghiệm thu live 100 ca `v4` mở cả `workflow` + `agent`). Tổng **934 test** (`tests/test_copilot*.py` + `test_docs_adr.py`: **275 passed** ngày 2026-12-28; full suite `REQUIRE_CORPUS_V3=1`: **932 passed** trước commit mở rộng test). |
+| Backend FastAPI + PG/pgvector + LangGraph | `backend/` (`traffic_law_chatbot`) | **P1–P9 đã kiểm chứng (M1–M4)**: migrations `0001–0016`, `/api/documents*`, RAG + `/api/chat` SSE, auth/phiên, quota, Budget Guard, lưu/replay hội thoại, feedback/báo lỗi trích dẫn, API quản trị `/api/admin/*`, Remote MCP Streamable HTTP `/mcp` + OAuth 2.1 (ADR-0011: `mcp/`, `oauth/`, `api/mcp_transport.py`), kiểm trích dẫn mở rộng theo ADR-0013 (đơn vị mm/cm/m, hệ số công thức), phân hệ Admin AI Copilot song nhánh theo ADR-0015 (`copilot/`, `api/admin_copilot*.py`, `copilot_gc.py`, đã nghiệm thu live 100 ca `v4` mở cả `workflow` + `agent`). Tổng **935 test** (`tests/test_copilot*.py` + `test_docs_adr.py`: **275 passed** ngày 2026-12-28; full suite `REQUIRE_CORPUS_V3=1` (với `CORPUS_DIR=./corpus_v2`): **935 passed** ngày 2026-12-28). |
 | Dịch vụ embedding ONNX CPU | `embedding-service/` | Hoàn chỉnh (P2: FastAPI `/healthz` + `/v1/embeddings`, CLI `fetch-model`, ONNX CPU FP32 rev `dea33aa1`, `17` unit/API test + cổng `cosine >= 0.995` pass) |
 | Triển khai (compose, nginx, staging) | `deploy/` | Đã có `docker-compose.dev.yml` (PG/pgvector `:5433`), `dev-stack.sh` + `e2e/run_e2e.py` (P6), `docker-compose.yml` + `nginx.conf` + `smoke-test.sh` (P8), `p9-stack-test.sh`/`p9-resilience-test.py` (P9), `staging-oauth-runbook.md`; staging MCP hiện chạy image cũ, cần kiểm ingress/cho phép tuyến Chat–Admin trước khi phát hành ([deploy/README.md](deploy/README.md)) |
 | Golden set & eval harness | `backend/eval/` | **P7/M4 đã đóng theo [ADR-0012](docs/adr/0012-p7-independent-benchmark-acceptance.md)** (supersedes ADR-0010): nghiệm thu bằng bộ benchmark độc lập trong [docs/benchmarks/independent-benchmark.md](docs/benchmarks/independent-benchmark.md) (`dev 400` · `gold 600` · `OOD 200`; Answer Correctness `0.902`, Faithfulness `0.943`, Citation Precision `0.928`, Citation Recall `0.910`, Abstention `0.905`, Recall@10 `0.912`, context P/R `0.892/0.917`, p95 `3.04 s`, `$0.00094/câu`, trích provision bãi bỏ `0/1.740`). Harness Golden Set **108 ca / 120 lượt** và CLI `validate`/`retrieval`/`e2e` vẫn giữ để chạy hồi quy cục bộ ([README](backend/eval/README.md)), không còn là cổng nghiệm thu phát hành. |
@@ -35,7 +35,7 @@ Tài liệu tham chiếu vận hành cho AI agent: trạng thái repo, bản đ�
 ├── .env.example               # Danh sách biến môi trường chuẩn
 ├── RAG-PIPELINE.svg/.png      # Sơ đồ đường ống
 ├── docs/
-│   ├── adr/                   # 15 quyết định kiến trúc (0001–0015)
+│   ├── adr/                   # 16 quyết định kiến trúc (0001–0016)
 │   ├── agents/                # Quy ước domain docs và issue tracker cục bộ
 │   ├── benchmarks/            # Số liệu benchmark P7/M4 (ADR-0012) & Admin AI Copilot v1–v4 (ADR-0015)
 │   ├── approvals/qcvn41/      # Hồ sơ ký duyệt Chặng C/D, kiểm chứng VBPL và SHA256SUMS
@@ -188,7 +188,7 @@ uv run ruff check
 REQUIRE_CORPUS_V3=1 \
   DATABASE_URL=postgresql://traffic_law:traffic_law@127.0.0.1:5433/traffic_law \
   TEST_DATABASE_URL=postgresql://traffic_law:traffic_law@127.0.0.1:5433/traffic_law_test \
-  uv run pytest -q                 # mặc định -m "not live"; tổng 934 test (2026-12-28)
+  uv run pytest -q                 # mặc định -m "not live"; tổng 935 test (2026-12-28)
 uv run pytest -m live            # tuỳ chọn, gọi OpenRouter thật, cần OPENROUTER_API_KEY
 
 # Embedding Service (từ P2, dùng uv; cần chạy fetch-model hoặc đặt EMBEDDING_MODEL_DIR trước)
@@ -219,4 +219,4 @@ Quy ước kiểm thử và cấu hình theo [ADR-0009](docs/adr/0009-backend-v1
 - **Test PostgreSQL**: dùng image `pgvector/pgvector:0.8.7-pg17` (`deploy/docker-compose.dev.yml`); fixture phiên tạo DB sạch từ `TEST_DATABASE_URL` → `alembic upgrade head` → drop khi xong; thiếu `TEST_DATABASE_URL` phải báo lỗi (không `skip`).
 - **Test provider ngoài (3 lớp)**: (1) Port `Protocol` (`DecisionClient`, `LLMClient`, `EmbeddingClient`) + bản Fake tất định tiêm qua `create_app(...)`; (2) test HTTP adapter bằng `respx` với fixture đã lọc bí mật ở `backend/tests/fixtures/openrouter/`; (3) `@pytest.mark.live` loại khỏi mặc định và CI.
 - **Cấu hình**: biến env khớp `.env.example` (gồm cả nhóm `MCP_*`/`MCP_OAUTH_*` của ADR-0011); tham số hành vi/ablation nằm trong `backend/config/pipeline.toml` (`PIPELINE_CONFIG`); hằng số hợp đồng khoá trong code.
-- **Chi tiết kỹ thuật theo ADR mới**: kiểm trích dẫn/đơn vị theo [ADR-0013](docs/adr/0013-citation-check-length-units-and-formulas.md); corpus v3 theo [ADR-0014](docs/adr/0014-corpus-v3-qcvn41-annex-contract.md); Copilot theo [ADR-0015](docs/adr/0015-admin-ai-copilot-dual-engine.md); benchmark nghiệm thu theo [ADR-0012](docs/adr/0012-p7-independent-benchmark-acceptance.md); MCP/OAuth theo [ADR-0011](docs/adr/0011-remote-mcp-server-and-oauth.md).
+- **Chi tiết kỹ thuật theo ADR mới**: kiểm trích dẫn/đơn vị theo [ADR-0013](docs/adr/0013-citation-check-length-units-and-formulas.md); corpus v3 theo [ADR-0014](docs/adr/0014-corpus-v3-qcvn41-annex-contract.md); Copilot theo [ADR-0015](docs/adr/0015-admin-ai-copilot-dual-engine.md); benchmark nghiệm thu theo [ADR-0012](docs/adr/0012-p7-independent-benchmark-acceptance.md) và cấu hình Generator theo [ADR-0016](docs/adr/0016-generator-token-and-timeout-budget.md); MCP/OAuth theo [ADR-0011](docs/adr/0011-remote-mcp-server-and-oauth.md).

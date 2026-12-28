@@ -17,7 +17,8 @@ from traffic_law_chatbot.pipeline.types import CheckErrorData, CitationCheckOutc
 from traffic_law_chatbot.providers.ports import LLMClient, LLMResult, Message
 
 MAX_ANSWER_WORDS = 250
-GENERATOR_MAX_TOKENS = 1400
+# Reasoning dùng chung ngân sách `max_tokens`; 4096 chừa chỗ cho câu hỏi nhiều bằng chứng (ADR-0016).
+GENERATOR_MAX_TOKENS = 4096
 SENTINEL = "KHONG_DU_CAN_CU"
 _CITE = re.compile(r"\[\d+\]")
 
@@ -165,7 +166,7 @@ async def generate_answer(
     timeout_seconds: float | None = None,
     documents: Sequence[DocumentGuard] = (),
 ) -> LLMResult:
-    """Gọi Generator với cấu hình khoá ở ADR-0005/0009."""
+    """Gọi Generator với cấu hình khoá ở ADR-0005/0009/0016."""
     return await client.complete(
         build_generator_messages(question, evidence, documents=documents),
         model=settings.generator_model,

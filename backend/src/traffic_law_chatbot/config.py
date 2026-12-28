@@ -129,12 +129,12 @@ class RewriterConfig(_Section):
 
 class GeneratorConfig(_Section):
     reasoning_effort: ReasoningEffort = "low"
-    timeout_seconds: float = Field(default=8.0, gt=0, le=180)
+    timeout_seconds: float = Field(default=20.0, gt=0, le=180)
     max_regenerations: int = Field(default=MAX_REGENERATIONS, ge=0)
 
 
 class TurnConfig(_Section):
-    deadline_seconds: float = Field(default=25.0, gt=0, le=120)
+    deadline_seconds: float = Field(default=45.0, gt=0, le=120)
     history_turns: int = Field(default=HISTORY_TURNS, gt=0)
     history_turn_max_chars: int = Field(default=2000, gt=0)
     history_max_chars: int = Field(default=6000, gt=0)

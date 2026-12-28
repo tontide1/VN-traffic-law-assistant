@@ -103,7 +103,7 @@ class _HoldingLLM:
         *,
         model: str | None = None,
         reasoning_effort: str = "none",
-        max_tokens: int = 1400,
+        max_tokens: int = 4096,
         response_schema: dict[str, object] | None = None,
         timeout_seconds: float | None = None,
     ) -> LLMResult:

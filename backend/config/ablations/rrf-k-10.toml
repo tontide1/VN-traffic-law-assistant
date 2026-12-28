@@ -33,11 +33,11 @@ max_tokens = 400
 
 [generator]
 reasoning_effort = "low"
-timeout_seconds = 8.0
+timeout_seconds = 20.0
 max_regenerations = 1
 
 [turn]
-deadline_seconds = 25.0
+deadline_seconds = 45.0
 history_turns = 6
 history_turn_max_chars = 2000
 history_max_chars = 6000

@@ -171,7 +171,7 @@ class LLMClient(Protocol):
         *,
         model: str | None = None,
         reasoning_effort: ReasoningEffort = "none",
-        max_tokens: int = 1400,
+        max_tokens: int = 4096,
         response_schema: dict[str, object] | None = None,
         timeout_seconds: float | None = None,
     ) -> LLMResult:

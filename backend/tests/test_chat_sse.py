@@ -817,7 +817,7 @@ def test_generator_timeout_skips_retry_reserve_when_retry_cannot_fit() -> None:
         pipeline=load_pipeline_config(),
         settings=Settings(openrouter_api_key="test-key"),
     )
-    recorder = graph_module.TurnRecorder(started=0.0, deadline_seconds=8.3, clock=lambda: 0.0)
+    recorder = graph_module.TurnRecorder(started=0.0, deadline_seconds=20.3, clock=lambda: 0.0)
     runner = graph_module._TurnRunner(
         question=LEGAL_Q,
         context=ChatContext(),
@@ -826,8 +826,27 @@ def test_generator_timeout_skips_retry_reserve_when_retry_cannot_fit() -> None:
         emit=lambda frame: None,
     )
 
-    # Còn 8.3s: không đủ 8.4s dự phòng Retry nên Generator #1 nhận 7.5s, không bị bóp 50ms.
-    assert runner._generator_timeout(1) == pytest.approx(7.5)
+    # Còn 20.3s: không đủ 20.4s dự phòng Retry nên Generator #1 nhận 19.5s, không bị bóp 50ms.
+    assert runner._generator_timeout(1) == pytest.approx(19.5)
+
+
+def test_generator_and_retry_use_extended_budget() -> None:
+    dependencies = SimpleNamespace(
+        pool=None,
+        pipeline=load_pipeline_config(),
+        settings=Settings(openrouter_api_key="test-key"),
+    )
+    recorder = graph_module.TurnRecorder(started=0.0, deadline_seconds=45.0, clock=lambda: 0.0)
+    runner = graph_module._TurnRunner(
+        question=LEGAL_Q,
+        context=ChatContext(),
+        dependencies=dependencies,  # type: ignore[arg-type]
+        recorder=recorder,
+        emit=lambda frame: None,
+    )
+
+    assert runner._generator_timeout(1) == pytest.approx(20.0)
+    assert runner._generator_timeout(2) == pytest.approx(19.6)
 
 
 def test_unknown_conversation_id_falls_back_to_guest(chat_database: str) -> None:

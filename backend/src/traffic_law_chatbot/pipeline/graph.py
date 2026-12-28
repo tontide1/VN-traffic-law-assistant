@@ -76,14 +76,15 @@ from traffic_law_chatbot.retrieval.structure import LegalStructureStep, Structur
 
 LOGGER = logging.getLogger(__name__)
 
-# Trần thời gian tĩnh của spec §4.4; giá trị chạy thực luôn là min(cấu hình, remaining - reserve).
+# Trần thời gian tĩnh của spec §4.4 (Generator/Retry nới theo ADR-0016); giá trị chạy thực
+# luôn là min(cấu hình, remaining - reserve).
 ANALYZER_CAP_SECONDS = 3.5
 EMBEDDING_CAP_SECONDS = 2.3
 RERANK_CAP_SECONDS = 2.0
-GENERATOR_CAP_SECONDS = 8.0
-RETRY_CAP_SECONDS = 7.6
-GENERAL_RESERVE_SECONDS = 8.8
-GENERATOR_RESERVE_SECONDS = 8.4
+GENERATOR_CAP_SECONDS = 20.0
+RETRY_CAP_SECONDS = 19.6
+GENERAL_RESERVE_SECONDS = 20.8
+GENERATOR_RESERVE_SECONDS = 20.4
 RETRY_RESERVE_SECONDS = 0.8
 MIN_RETRY_BUDGET_SECONDS = 2.0
 

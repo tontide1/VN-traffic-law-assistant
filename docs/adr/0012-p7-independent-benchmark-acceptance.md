@@ -1,8 +1,8 @@
 # Nghiệm thu P7 / M4 theo bộ benchmark độc lập
 
-Status: active
+Status: superseded
 Supersedes: ADR-0010
-Superseded-by: -
+Superseded-by: ADR-0016
 
 P7 và mốc M4 được nghiệm thu theo kết quả benchmark độc lập đã ghi nhận tại [docs/benchmarks/independent-benchmark.md](../benchmarks/independent-benchmark.md) trên cấu hình thực tế của repo (`backend/config/pipeline.toml`). ADR này thay thế tiêu chí/ngưỡng nghiệm thu của [ADR-0010](0010-p7-release-evaluation.md) và giữ nguyên toàn bộ quyết định runtime hiện hành (PostgreSQL/`pgvector`, ONNX CPU FP32 `AITeamVN/Vietnamese_Embedding`, BM25F stdlib + RRF `k=60`, `typesafe/jev-1.14` `batch_size=20`, `deepseek/deepseek-v4.1-flash` `reasoning_effort="low"`, Bước cấu trúc pháp lý và kiểm trích dẫn phân tầng).
 
