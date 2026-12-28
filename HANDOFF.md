@@ -15,6 +15,13 @@ Không ghi bí mật, khoá API, nội dung `.env`.
 
 ---
 
+## Phiên 2026-12-28 — Nới ngân sách token/thời gian Generator cho `reasoning_effort="low"` (ADR-0016)
+
+- **Đã làm**: thêm [docs/adr/0016-generator-token-and-timeout-budget.md](docs/adr/0016-generator-token-and-timeout-budget.md) thay thế phần cấu hình runtime của ADR-0012 (đổi header ADR-0012 sang `superseded`). Đặt `GENERATOR_MAX_TOKENS=4096`, `generator.timeout_seconds=20.0`, trần Retry `19.6s`, các khoản dự phòng `GENERAL_RESERVE_SECONDS=20.8`/`GENERATOR_RESERVE_SECONDS=20.4`, `turn.deadline_seconds=45.0`; đồng bộ `backend/config/pipeline.toml`, hai ablation, default trong `config.py`/`ports.py`/`openrouter.py`, tests (`test_chat_sse.py`, `test_config.py`, `test_generator.py`), comment `deploy/nginx.conf` và tài liệu (`ARCHITECTURE.md`, `CONTEXT.md`, `ROADMAP.md`, `docs/benchmarks/independent-benchmark.md`). Rebuild image và recreate `api` production.
+- **Kiểm chứng (2026-12-28)**: `cd backend && uv run ruff check` sạch; full suite với PostgreSQL dev `:5433` (`CORPUS_DIR=./corpus_v2 REQUIRE_CORPUS_V3=1 TEST_DATABASE_URL=... uv run pytest -q`) → **935 passed, 1 warning**; test trọng tâm 89 passed; `test_docs_adr.py` 3 passed. Câu hỏi lỗi "Đi trong khu dân cư mà cứ bấm còi liên tục có bị phạt không?" qua production đã trả đủ SSE `answer`/`done`: local trace `15` (`12.72s`, `2100` completion token), public trace `14` (`15.65s`, `2265` completion token), cả hai `finish_reason="stop"`. Trước khi chốt, thử `max_tokens=3200`/`timeout=15.0s` vẫn có lượt chạm trần `3200` (`finish_reason="length"`) và lượt timeout `15.0s`, nên nới tiếp lên `4096`/`20.0s`; container production `healthy`.
+- **Việc còn dở**: chưa chạy lại benchmark độc lập P7/M4 cho cấu hình mới (các số liệu cũ trong `docs/benchmarks/independent-benchmark.md` là lịch sử); chưa push `master`.
+- **Trạng thái git**: commit `b47ae1b` + commit ghi bàn giao này trên `master` (chưa push).
+
 ## Phiên 2026-12-28 — Triển khai production local + Cloudflare Tunnel công khai
 
 - **Đã làm**: dựng stack Compose production trên máy này (`deploy/.env` gitignored, quyền `0600`; sinh mới `POSTGRES_PASSWORD`/`SETTINGS_KEY`, mount `corpus_v3` + cache ONNX, MCP `oauth`, `COOKIE_SECURE=true`, origin `https://chat.vntrafficlawbot.app` + local `http://127.0.0.1:8088`). Thêm `deploy/docker-compose.tunnel.yml` (cloudflared IP tĩnh `172.31.240.11`, đọc `TUNNEL_TOKEN` từ env) và cập nhật `deploy/nginx.conf` chặn `/admin`, `/admin/`, `/api/admin/*` bằng 404 khi request có `CF-Connecting-IP`, tin `real_ip_header CF-Connecting-IP` từ đúng IP cloudflared; Admin local vẫn chạy trên `127.0.0.1:8088`. Cài systemd user unit `vn-traffic-law.service` (enabled, linger bật) chạy `docker compose ... up -d --wait` để tự khởi động lại sau reboot.
