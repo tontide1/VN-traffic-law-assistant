@@ -95,9 +95,6 @@ export function LandingPage({ dark, onTheme, onStartChat, onAskSample, onOpenDoc
           <h1 className="text-[32px] sm:text-[46px] font-extrabold tracking-[-0.03em] leading-[1.12] text-ink text-balance">
             Tra cứu luật giao thông, trích dẫn nguyên văn
           </h1>
-          <p className="mt-4 max-w-2xl text-[16px] sm:text-[17px] leading-[1.65] text-ink-mute">
-            Hỏi đáp Luật 36/2024/QH15, Nghị định 168/2024/NĐ-CP và QCVN 41:2024/BGTVT với đối chiếu trực tiếp từng điều, khoản, điểm.
-          </p>
 
           <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
             <button
