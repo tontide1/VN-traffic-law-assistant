@@ -15,6 +15,13 @@ Không ghi bí mật, khoá API, nội dung `.env`.
 
 ---
 
+## Phiên 2026-12-28 — Tắt reasoning của Generator (`reasoning_effort="none"`) (ADR-0017)
+
+- **Đã làm**: thêm [docs/adr/0017-disable-generator-reasoning.md](docs/adr/0017-disable-generator-reasoning.md) thay thế ADR-0016 (đổi header ADR-0016 sang `superseded`). Đặt `generator.reasoning_effort = "none"` trong `backend/config/pipeline.toml`, hai ablation và default `GeneratorConfig` (`backend/src/traffic_law_chatbot/config.py`); giữ nguyên ngân sách `GENERATOR_MAX_TOKENS=4096`, `generator.timeout_seconds=20.0`, `turn.deadline_seconds=45.0`. Đồng bộ tests (`test_config.py`, `test_generator.py`) và tài liệu (`ARCHITECTURE.md`, `CONTEXT.md`, `ROADMAP.md`, `docs/benchmarks/independent-benchmark.md`). Adapter OpenRouter đã có sẵn ánh xạ `none` → `reasoning: { enabled: false }` nên không đổi code provider.
+- **Kiểm chứng (2026-12-28)**: `cd backend && TEST_DATABASE_URL=postgresql://traffic_law:traffic_law@127.0.0.1:5433/traffic_law_test uv run pytest tests/test_config.py tests/test_generator.py tests/test_providers.py tests/test_docs_adr.py -q` → **51 passed, 1 warning** (OpenTelemetry deprecation); `uv run ruff check` sạch. Đã dọn container/volume/network PostgreSQL dev sau khi test. Rebuild image `api`, recreate service `api`, restart `nginx`; kiểm `/app/config/pipeline.toml` trong container `api` có `reasoning_effort = "none"`; 7 container production healthy; `/healthz` local và `https://chat.vntrafficlawbot.app/healthz` đều trả `200`. Chưa gọi thử một câu hỏi live để đo độ trễ/chi phí thực tế sau khi tắt reasoning.
+- **Việc còn dở**: chưa chạy lại benchmark độc lập P7/M4 cho cấu hình `reasoning_effort="none"`; chưa push `master`.
+- **Trạng thái git**: commit `5b7e9b3` + commit ghi bàn giao này trên `master` (chưa push).
+
 ## Phiên 2026-12-28 — Nới ngân sách token/thời gian Generator cho `reasoning_effort="low"` (ADR-0016)
 
 - **Đã làm**: thêm [docs/adr/0016-generator-token-and-timeout-budget.md](docs/adr/0016-generator-token-and-timeout-budget.md) thay thế phần cấu hình runtime của ADR-0012 (đổi header ADR-0012 sang `superseded`). Đặt `GENERATOR_MAX_TOKENS=4096`, `generator.timeout_seconds=20.0`, trần Retry `19.6s`, các khoản dự phòng `GENERAL_RESERVE_SECONDS=20.8`/`GENERATOR_RESERVE_SECONDS=20.4`, `turn.deadline_seconds=45.0`; đồng bộ `backend/config/pipeline.toml`, hai ablation, default trong `config.py`/`ports.py`/`openrouter.py`, tests (`test_chat_sse.py`, `test_config.py`, `test_generator.py`), comment `deploy/nginx.conf` và tài liệu (`ARCHITECTURE.md`, `CONTEXT.md`, `ROADMAP.md`, `docs/benchmarks/independent-benchmark.md`). Rebuild image và recreate `api` production.
