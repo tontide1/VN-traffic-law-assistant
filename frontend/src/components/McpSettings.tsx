@@ -197,9 +197,12 @@ export function McpSettings({ connectionsRefreshKey = 0 }: { connectionsRefreshK
               </li>
               <li>
                 Đọc cảnh báo. Nếu đồng ý, tích <b>I understand and want to continue</b>, chọn{" "}
-                <b>Create as a plugin</b> và cấp quyền khi được hỏi.
+                <b>Create as a plugin</b> rồi cấp quyền khi được hỏi.
               </li>
             </ol>
+            <p className="text-[13px] text-ink-soft leading-snug">
+              Nếu thấy <b>Install plugin</b>, hãy chọn để cài. Trong cuộc trò chuyện mới, gõ <b>@</b> để chọn plugin.
+            </p>
             <input
               type="text"
               readOnly

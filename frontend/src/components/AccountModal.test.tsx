@@ -357,6 +357,7 @@ describe("cài đặt MCP trong Cài đặt tài khoản", () => {
     expect(steps[1].textContent).toContain("OAuth");
     expect(steps[2].textContent).toContain("I understand and want to continue");
     expect(steps[2].textContent).toContain("Create as a plugin");
+    expect(screen.getByText("Install plugin")).toBeTruthy();
     expect(screen.getByText(/Nếu không thấy tùy chọn thêm máy chủ/)).toBeTruthy();
 
     const toggle = screen.getByRole("switch");
