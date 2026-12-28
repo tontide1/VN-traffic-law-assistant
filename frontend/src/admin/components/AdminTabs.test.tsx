@@ -141,6 +141,8 @@ describe("tab Tài khoản", () => {
     // Vẫn có nút đặt mật khẩu tạm
     expect(within(myRow).getByRole("button", { name: "Đặt mật khẩu tạm" })).toBeTruthy();
 
+    expect(within(row("user@example.com")).queryByText("$0.2500")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Hiện hoạt động" }));
     // Dòng của người khác (user@example.com, đang khoá): menu thao tác có các mục ghi
     const menu = await openMenu("user@example.com");
     expect(within(menu).getByRole("menuitem", { name: "Mở khoá" })).toBeTruthy();

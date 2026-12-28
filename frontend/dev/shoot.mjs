@@ -149,7 +149,7 @@ await session(DESK, async (page) => {
   }
   await newChat(page); await ask(page, "x".repeat(520)); await page.getByText("Câu hỏi hơi dài").waitFor(); await shot(page, "16-desktop-cau-hoi-qua-dai");
   await page.getByRole("button", { name: "Hướng dẫn" }).click(); await page.getByRole("dialog").waitFor(); await shot(page, "17-desktop-huong-dan");
-  await page.getByRole("button", { name: "Đã hiểu" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Đóng" }).click();
   await newChat(page); await ask(page, "Vượt đèn đỏ xe máy"); await page.locator("[data-cite='1']").first().waitFor(); await settled(page);
   await page.locator("[data-cite='1']").first().click();
   await page.getByLabel("Chuyển chế độ giao diện").click(); await page.waitForTimeout(200);
@@ -162,8 +162,7 @@ await session(MOB, async (page) => {
   await shot(page, "20-mobile-trang-chu"); await noHScroll(page, "mobile trang chủ");
   await page.getByLabel("Mở thanh bên").click(); await page.waitForTimeout(150); await shot(page, "21-mobile-sidebar"); await noHScroll(page, "mobile sidebar");
   await page.getByRole("button", { name: "Đóng thanh bên" }).click();
-  // Câu gợi ý đổi ngày 15/11 (Home.tsx, chủ dự án chọn trong live mode): bấm câu đang có trên trang.
-  await page.getByText("Đi xe máy không đội mũ bảo hiểm bị phạt bao nhiêu?").click();
+  await page.getByText("Đi xe máy không đội mũ bị phạt bao nhiêu?").click();
   await page.locator(".answer").waitFor(); await settled(page); await page.waitForTimeout(200);
   await shot(page, "22-mobile-da-tra-loi"); await noHScroll(page, "mobile đã trả lời");
   await answerContract(page, "mobile light");
@@ -177,7 +176,7 @@ await session(MOB, async (page) => {
   await ask(page, "timeout"); await page.getByText("Trợ lý chưa trả lời kịp").waitFor(); await settled(page);
   await shot(page, "25-mobile-loi"); await noHScroll(page, "mobile lỗi");
   await page.getByRole("button", { name: "Hướng dẫn" }).click(); await page.getByRole("dialog").waitFor(); await shot(page, "26-mobile-huong-dan"); await noHScroll(page, "mobile hướng dẫn");
-  await page.getByRole("button", { name: "Đã hiểu" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Đóng" }).click();
   // Lượt cuối (25) là lỗi hệ thống nên chưa có màn đã trả lời: hỏi tiếp ngay trong cuộc trò chuyện này.
   await ask(page, "kiểm tra đánh số trích dẫn"); await page.locator(".answer").waitFor(); await settled(page);
   await page.getByLabel("Chuyển chế độ giao diện").click(); await page.waitForTimeout(300);

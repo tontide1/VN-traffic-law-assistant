@@ -14,7 +14,7 @@ import { type Account, fetchConversations, fetchMe, fetchTurns, logout } from ".
 import { THEME_KEY, applyTheme, switchTheme } from "./lib/theme";
 import { displayOrder } from "./lib/answerText";
 import { loadHistory, saveHistory } from "./lib/history";
-import { postChat } from "./lib/sse";
+import { ApiError, postChat } from "./lib/sse";
 import { abortTurn, applyEvent, historyPayload, httpErrorReason, newTurn } from "./lib/turn";
 import type { Conversation, Turn } from "./lib/types";
 
@@ -45,6 +45,12 @@ function ChatApp() {
   const [dark, setDark] = useState(initialTheme);
   const [sidebarOpen, setSidebarOpen] = useState(initialSidebar);
   const [account, setAccount] = useState<Account | null>(null);
+  const [history, setHistory] = useState<"loading" | "error" | null>(null);
+  const [reading, setReading] = useState<"loading" | "error" | null>(null);
+  const [logoutState, setLogoutState] = useState<"pending" | "error" | null>(null);
+  const historyRequest = useRef(0);
+  const turnRequest = useRef(0);
+  const drafts = useRef(new Map<string, string>());
   const [authModal, setAuthModal] = useState(false);
   const [profileModal, setProfileModal] = useState(false);
   const [settingsModal, setSettingsModal] = useState(false);
@@ -62,13 +68,36 @@ function ChatApp() {
   // Tài khoản: lịch sử ở PG, không ghi đè lịch sử khách trong localStorage (spec: không đồng bộ).
   useEffect(() => { if (!busy && !account) saveHistory(convs); }, [convs, busy, account]);
 
-  const enter = useCallback(async (a: Account | null) => {
+  const loadHistoryList = useCallback(async () => {
+    const request = ++historyRequest.current;
+    setHistory("loading");
+    try {
+      const list = await fetchConversations();
+      if (request !== historyRequest.current) return;
+      setConvs(current => {
+        const known = new Set(current.map(c => c.serverId));
+        return [...current, ...list.filter(c => !known.has(c.serverId))];
+      });
+      setHistory(null);
+    } catch {
+      if (request === historyRequest.current) setHistory("error");
+    }
+  }, []);
+
+  const enter = useCallback((a: Account | null) => {
+    ++historyRequest.current;
+    ++turnRequest.current;
+    drafts.current.clear();
+    setReading(null);
+    setHistory(null);
+    setLogoutState(null);
     setAccount(a);
     setView("chat");
     setActiveId(null);
     setPanel(null);
-    setConvs(a ? await fetchConversations().catch(() => []) : restore());
-  }, []);
+    setConvs(a ? [] : restore());
+    if (a) void loadHistoryList();
+  }, [loadHistoryList]);
   useEffect(() => { fetchMe().then((a) => { if (a) void enter(a); }); }, [enter]);
 
   const active = convs.find((c) => c.id === activeId) ?? null;
@@ -161,11 +190,20 @@ function ChatApp() {
   const panelTurn = useMemo(() => active?.turns.find((t) => t.id === panel?.turnId), [active, panel]);
   const last = active?.turns[active.turns.length - 1];
   const locked = last?.status === "budget" && new Date(active!.updatedAt).toDateString() === new Date().toDateString();
-  const open = (id: string) => {
+  const open = (id: string | null) => {
+    const request = ++turnRequest.current;
+    setReading(null);
     setActiveId(id); setPanel(null); setMenu(false); setView("chat");
     const c = convs.find((x) => x.id === id);
     if (c?.serverId && !c.turns.length) {
-      fetchTurns(c.serverId).then((turns) => setConvs((cs) => cs.map((x) => x.id === id ? { ...x, turns } : x))).catch(() => {});
+      setReading("loading");
+      fetchTurns(c.serverId).then((turns) => {
+        if (request !== turnRequest.current) return;
+        setConvs(cs => cs.map(x => x.id === id ? { ...x, turns } : x));
+        setReading(null);
+      }).catch(() => {
+        if (request === turnRequest.current) setReading("error");
+      });
     }
   };
   // `id` có thể là id hội thoại trên máy chủ (tài khoản) hoặc id local (khách).
@@ -173,9 +211,22 @@ function ChatApp() {
     setFocusTrace(traceId);
     open(id);
   };
-  const signOut = () => logout().catch(() => {}).finally(() => void enter(null));
+  const signOut = async () => {
+    if (logoutState === "pending") return;
+    setLogoutState("pending");
+    try {
+      await logout();
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 401)) {
+        setLogoutState("error");
+        return;
+      }
+    }
+    abortRef.current?.abort();
+    enter(null);
+  };
   const sidebar = <Sidebar list={convs} activeId={activeId} account={account}
-    onNew={() => { setView("chat"); setActiveId(null); setPanel(null); setMenu(false); }} onOpen={open} onOpenAt={openAt}
+    onNew={() => open(null)} onOpen={open} onOpenAt={openAt}
     onClose={() => setMenu(false)}
     onLogin={() => { setAuthModal(true); setMenu(false); }}
     onProfile={() => { setProfileModal(true); setMenu(false); }}
@@ -209,10 +260,20 @@ function ChatApp() {
       <main className="flex-1 h-full flex flex-col bg-dot-grid min-w-0 transition-[all] duration-[380ms] ease-[cubic-bezier(0.16,1,0.3,1)]">
         <Topbar title={active?.title ?? null} dark={dark} onGuide={() => setGuide(true)} onTheme={onTheme} onMenu={() => setMenu(true)}
           onDocuments={() => { setView("documents"); setPanel(null); setMenu(false); }} sidebarOpen={sidebarOpen} onSidebar={() => setSidebarOpen((v) => !v)} />
+        {logoutState && <p role={logoutState === "error" ? "alert" : "status"} className="p-3 text-center text-sm bg-surface">
+          {logoutState === "pending" ? "Đang đăng xuất…" : <><span className="text-err">Chưa đăng xuất được.</span> <button className="underline" onClick={signOut}>Thử lại</button></>}
+        </p>}
+        {history && <p role={history === "error" ? "alert" : "status"} className="p-3 text-center text-sm text-ink-soft">
+          {history === "loading" ? "Đang tải lịch sử…" : <>Không tải được lịch sử. <button className="underline" onClick={loadHistoryList}>Thử lại</button></>}
+        </p>}
         {view === "documents" ? (
           <div className="flex-1 overflow-y-auto overflow-x-hidden">
             <DocumentsView onBack={() => setView("chat")} />
           </div>
+        ) : active && reading ? (
+          <p role={reading === "error" ? "alert" : "status"} className="m-auto text-sm text-ink-soft">
+            {reading === "loading" ? "Đang tải hội thoại…" : <>Không tải được hội thoại. <button className="underline" onClick={() => open(active.id)}>Thử lại</button></>}
+          </p>
         ) : active ? (
           <>
             <div className="relative flex-1 min-h-0 flex flex-col">
@@ -231,18 +292,15 @@ function ChatApp() {
               <TurnBookmarks turns={active.turns} activeId={activeTurnId} onJump={jumpToTurn} />
             </div>
             <div className="shrink-0 px-4 sm:px-6 pb-4 max-w-[1000px] mx-auto w-full">
-              <Composer placeholder={locked ? "Tạm ngừng nhận câu hỏi đến hết hôm nay" : "Hỏi tiếp về luật giao thông…"} busy={busy} locked={!!locked} onSend={send} onStop={() => abortRef.current?.abort()} />
+              <Composer key={active.id} drafts={drafts.current} draftId={active.id} placeholder={locked ? "Tạm ngừng nhận câu hỏi đến hết hôm nay" : "Hỏi tiếp về luật giao thông…"} busy={busy} locked={!!locked} onSend={send} onStop={() => abortRef.current?.abort()} />
             </div>
           </>
         ) : (
           <div className="flex-1 overflow-y-auto overflow-x-hidden">
-            <div className="flex flex-col items-center px-4 sm:px-6 max-w-[1000px] mx-auto w-full pb-6">
+            <div className="flex flex-col items-center px-4 sm:px-6 max-w-[800px] mx-auto w-full pb-6 sm:pt-[6vh]">
               <Home onAsk={send} disabled={busy} composer={
-                <Composer placeholder="Bạn muốn hỏi gì về luật giao thông?" busy={busy} locked={false} onSend={send} onStop={() => abortRef.current?.abort()} note={false} />} />
-              <p className="home-note">
-                <span className="claim">Chatbot là một AI và có thể mắc sai sót.</span>
-                <span className="facts">Thông tin chỉ mang tính tham khảo, không thay thế tư vấn pháp lý.</span>
-              </p>
+                <Composer key={account?.email ?? "guest"} drafts={drafts.current} placeholder="Bạn muốn hỏi gì?" busy={busy} locked={false} onSend={send} onStop={() => abortRef.current?.abort()} note={false} />} />
+              <p className="mt-6 text-center text-[13px] text-ink-mute">AI có thể sai. Hãy kiểm tra căn cứ pháp lý.</p>
             </div>
           </div>
         )}

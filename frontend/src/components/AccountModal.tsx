@@ -4,6 +4,7 @@ import { changePassword, login, register, updateProfile, type Account } from "..
 import { formatDate } from "../lib/format";
 import { ApiError } from "../lib/sse";
 import { McpSettings } from "./McpSettings";
+import { Modal } from "./Modal";
 
 const input = "h-10 px-3 rounded-xl bg-surface-2 border-[1.5px] border-line-3 text-[14px] text-ink outline-none focus:border-brand-400";
 const primary = "h-10 px-5 rounded-xl bg-brand-700 text-white text-[14px] font-semibold disabled:opacity-60";
@@ -12,16 +13,14 @@ const message = (e: unknown) => (e instanceof ApiError && e.detail ? e.detail : 
 
 function Shell({ title, onClose, children, wide = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   return (
-    <div className="fixed inset-0 z-40 bg-[#2E3E58]/30 flex items-center justify-center p-3" onClick={onClose} role="presentation">
-      <div role="dialog" aria-modal aria-labelledby="account-title" onClick={(e) => e.stopPropagation()}
+      <Modal titleId="account-title" onClose={onClose}
         className={`${wide ? "w-[484px] rounded-2xl shadow-xl" : "w-[400px] rounded-xl"} max-w-full max-h-[92dvh] bg-surface flex flex-col overflow-hidden`}>
         <div className="px-5 pt-5 pb-3 shrink-0 flex items-start justify-between">
           <h2 id="account-title" className="text-[19px] font-extrabold text-ink">{title}</h2>
           <button type="button" onClick={onClose} aria-label="Đóng" className="w-8 h-8 rounded-lg flex items-center justify-center text-ink-faint"><X className="w-4 h-4" /></button>
         </div>
         {children}
-      </div>
-    </div>
+      </Modal>
   );
 }
 
@@ -54,7 +53,7 @@ export function AuthModal({ onClose, onDone }: { onClose: () => void; onDone: (a
   return (
     <Shell title={mode === "login" ? "Đăng nhập" : "Tạo tài khoản"} onClose={onClose}>
       <form onSubmit={submit} className="px-5 pb-5 flex flex-col gap-3 text-[14px]">
-        <p className="text-ink-mute">Lịch sử hội thoại của tài khoản được lưu trên máy chủ. Lịch sử khách trong trình duyệt này không được chuyển sang.</p>
+        <p className="text-ink-mute">Lịch sử khách chỉ lưu trên trình duyệt này.</p>
         <label className="flex flex-col gap-1 text-ink-soft font-semibold">Email
           <input className={input} type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
         <label className="flex flex-col gap-1 text-ink-soft font-semibold">Mật khẩu
@@ -107,7 +106,7 @@ export function ProfileModal({ account, onClose, onSaved }: { account: Account; 
           <div className="w-11 h-11 shrink-0 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center"><UserRound className="w-5 h-5" /></div>
           <div className="min-w-0">
             <p className="font-bold text-ink truncate">{account.display_name || account.email}</p>
-            <p className="text-[13px] text-ink-mute leading-snug">{account.is_admin ? "Quản trị viên" : "Tài khoản người dùng"}{created ? ` · Tham gia ${created}` : ""}</p>
+            <p className="text-[13px] text-ink-mute leading-snug">{account.is_admin ? "Quản trị viên" : "Thành viên"}{created ? ` · Từ ${created}` : ""}</p>
           </div>
         </div>
         <label className="flex flex-col gap-1 text-ink-soft font-semibold">Tên hiển thị

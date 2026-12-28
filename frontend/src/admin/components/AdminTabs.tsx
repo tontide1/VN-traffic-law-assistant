@@ -119,14 +119,14 @@ function AccountsOverview({ rows }: { rows: Row[] }) {
         <Kpi
           label="Lượt có tài khoản"
           value={data ? percent(data.totals.accounts, data.totals.turns) : "—"}
-          hint="30 ngày, còn lại là guest"
+          hint="30 ngày"
         />
         <Kpi label="Tài khoản có lượt" value={count(top.length)} hint="trong 6 tài khoản dùng nhiều nhất" />
       </div>
       {error && <p role="alert" className="text-err">{error}</p>}
       {data && (
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
-          <Card title="Lượt hỏi theo nguồn" hint="guest = chưa đăng nhập">
+          <Card title="Lượt hỏi theo nguồn">
             <StackedBars
               columns={data.days.map((d) => ({
                 label: dayShort(d.day),
@@ -137,7 +137,7 @@ function AccountsOverview({ rows }: { rows: Row[] }) {
               }))}
               legend={[
                 { label: "Tài khoản", fill: "fill-brand-400" },
-                { label: "Guest", fill: "fill-st-refusal" },
+                { label: "Khách", fill: "fill-st-refusal" },
               ]}
               label="Số lượt hỏi theo ngày, chia tài khoản và guest"
             />
@@ -160,6 +160,7 @@ function AccountsTab({ me, role = "admin" }: { me: string; role?: "user" | "admi
   const myAccount = data?.find((a) => a.email === me);
   const isSuper = myAccount ? myAccount.role === "super_admin" : role === "super_admin";
   const [query, setQuery] = useState("");
+  const [showUsage, setShowUsage] = useState(false);
   const [resetId, setResetId] = useState<number | null>(null);
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [purge, setPurge] = useState(false);
@@ -203,20 +204,22 @@ function AccountsTab({ me, role = "admin" }: { me: string; role?: "user" | "admi
 
   return (
     <div className="flex flex-col gap-3">
-      {all.length > 0 && <AccountsOverview rows={all} />}
+      {all.length > 0 && <details><summary className="admin-summary">Thống kê tài khoản</summary><AccountsOverview rows={all} /></details>}
       {note && <p role="status" className={note.ok ? "text-ok" : "text-err"}>{note.text}</p>}
       <TableShell
         toolbar={
           <div className="flex flex-wrap items-center justify-between gap-2">
             <input
-              className={`${input} w-64`}
+              className={`${input} w-64 max-w-full`}
               type="search"
               placeholder="Tìm email…"
               aria-label="Tìm email"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
-            <p className="text-[13px] tabular-nums text-ink-mute">{count(all.length)} tài khoản</p>
+            <button type="button" className={btn} aria-pressed={showUsage} onClick={() => setShowUsage(!showUsage)}>
+              {showUsage ? "Ẩn hoạt động" : "Hiện hoạt động"}
+            </button>
           </div>
         }
       >
@@ -225,14 +228,16 @@ function AccountsTab({ me, role = "admin" }: { me: string; role?: "user" | "admi
             <SortTh label="Tài khoản" sortKey="email" sort={sort} onSort={onSort} />
             <StaticTh label="Vai trò" />
             <StaticTh label="Trạng thái" />
-            <SortTh label="Lượt 30 ngày" sortKey="turns" sort={sort} onSort={onSort} align="right" />
-            <SortTh label="Chi phí 30 ngày" sortKey="cost" sort={sort} onSort={onSort} align="right" />
-            <StaticTh label="Hoạt động cuối" />
-            <StaticTh label="Tạo lúc" hide="hidden xl:table-cell" />
+            {showUsage && <>
+              <SortTh label="Lượt 30 ngày" sortKey="turns" sort={sort} onSort={onSort} align="right" />
+              <SortTh label="Chi phí 30 ngày" sortKey="cost" sort={sort} onSort={onSort} align="right" />
+              <StaticTh label="Hoạt động cuối" />
+              <StaticTh label="Tạo lúc" />
+            </>}
             <StaticTh label="Thao tác" />
           </tr></thead>
           <tbody>
-            <TableState colSpan={8} error={error} empty={!!data && !rows.length}
+            <TableState colSpan={showUsage ? 8 : 4} error={error} empty={!!data && !rows.length}
               loading={!data && !error} onRetry={reload}
               emptyText={query ? `Không có tài khoản nào khớp “${query.trim()}”.` : "Chưa có tài khoản nào."} />
             {sorted.map((a) => {
@@ -241,7 +246,7 @@ function AccountsTab({ me, role = "admin" }: { me: string; role?: "user" | "admi
               return (
                 <Fragment key={a.id}>
                   <tr className="border-t border-line hover:bg-surface-2 transition-colors">
-                    <td className={td}><span className="block max-w-[220px] truncate" title={a.email}>{a.email}</span></td>
+                    <td className={`${td} record-title`}><span className="block max-w-[220px] [overflow-wrap:anywhere] font-semibold" title={a.email}>{a.email}</span></td>
                     <td className={`${td} whitespace-nowrap`}>
                       {accountRole === "super_admin" ? "Super Admin" : accountRole === "admin" ? "Admin" : "Thành viên"}
                     </td>
@@ -250,15 +255,17 @@ function AccountsTab({ me, role = "admin" }: { me: string; role?: "user" | "admi
                         ? <Badge dot="bg-st-error" tone="bg-err-bg text-err">Đang khoá</Badge>
                         : <Badge dot="bg-st-answer" tone="bg-surface-2 border border-line text-ink-soft">Hoạt động</Badge>}
                     </td>
-                    <td className={`${tdNum} ${(a.usage?.turns ?? 0) === 0 ? "text-ink-mute" : "font-medium text-ink"}`}>{a.usage?.turns ?? 0}</td>
-                    <td className={`${tdNum} ${(a.usage?.cost_usd ?? 0) === 0 ? "text-ink-mute" : "font-medium text-ink"}`}>{usd(a.usage?.cost_usd ?? 0)}</td>
-                    <td className={`${td} whitespace-nowrap`}>
-                      {a.usage?.last_active_at ? when(a.usage.last_active_at) : "—"}
-                      {a.usage?.last_status && (
-                        <span className="text-ink-mute"> · {STATUS_META[a.usage.last_status as keyof typeof STATUS_META]?.label ?? a.usage.last_status}</span>
-                      )}
-                    </td>
-                    <td className={`${td} hidden xl:table-cell whitespace-nowrap`}>{when(a.created_at)}</td>
+                    {showUsage && <>
+                      <td data-label="Lượt 30 ngày" className={tdNum}>{a.usage?.turns ?? 0}</td>
+                      <td data-label="Chi phí" className={tdNum}>{usd(a.usage?.cost_usd ?? 0)}</td>
+                      <td data-label="Gần nhất" className={td}>
+                        {a.usage?.last_active_at ? when(a.usage.last_active_at) : "—"}
+                        {a.usage?.last_status && (
+                          <span className="text-ink-mute"> · {STATUS_META[a.usage.last_status as keyof typeof STATUS_META]?.label ?? a.usage.last_status}</span>
+                        )}
+                      </td>
+                      <td data-label="Ngày tạo" className={td}>{when(a.created_at)}</td>
+                    </>}
                     <td className={`${td} relative`}>
                       {!isSuper ? (
                         <span className="text-ink-mute text-[13px]">Chỉ xem</span>
@@ -310,10 +317,10 @@ function AccountsTab({ me, role = "admin" }: { me: string; role?: "user" | "admi
                   </tr>
                   {resetId === a.id && (
                     <tr className="border-t border-line bg-surface-2">
-                      <td className={td} colSpan={8}>
+                      <td className={td} colSpan={showUsage ? 8 : 4}>
                         <form onSubmit={(e) => reset(e, a)} className="flex flex-wrap items-center gap-2">
                           <input className={input} type="password" autoComplete="new-password" required minLength={8} maxLength={128}
-                            placeholder="Mật khẩu tạm (ít nhất 8 ký tự)" value={password} onChange={(e) => setPassword(e.target.value)} />
+                            aria-label="Mật khẩu tạm" placeholder="Mật khẩu tạm (ít nhất 8 ký tự)" value={password} onChange={(e) => setPassword(e.target.value)} />
                           <button type="submit" className={`${btn} bg-brand-700 text-white border-brand-700`}>Lưu</button>
                           <button type="button" className={btn} onClick={() => setResetId(null)}>Huỷ</button>
                         </form>
@@ -322,7 +329,7 @@ function AccountsTab({ me, role = "admin" }: { me: string; role?: "user" | "admi
                   )}
                   {deleteId === a.id && (
                     <tr className="border-t border-line bg-surface-2">
-                      <td className={td} colSpan={8}>
+                      <td className={td} colSpan={showUsage ? 8 : 4}>
                         <div className="flex flex-wrap items-center gap-3">
                           <p className="text-ink">
                             Xoá vĩnh viễn <span className="font-semibold">{a.email}</span>? Hội thoại và tin nhắn mất hết;
@@ -369,18 +376,18 @@ function TraceHealth({ stats }: { stats: Stats }) {
           label="Chi phí chưa đủ"
           value={count(totals.cost_unknown)}
           tone={totals.cost_unknown ? "text-st-warning" : undefined}
-          hint={`${count(totals.degraded)} lượt degraded`}
+          hint={`${count(totals.degraded)} lượt hạn chế`}
         />
       </div>
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
-        <Card title="Trạng thái theo ngày" hint="cột = lượt, tính cả guest">
+        <Card title="Trạng thái theo ngày">
           <StackedBars
             columns={statusColumns(stats.days)}
             legend={statusLegend}
             label="Số lượt theo ngày, chia theo trạng thái trả lời"
           />
         </Card>
-        <Card title="Độ trễ p50 / p95" hint="bỏ lượt lỗi và lượt vượt ngân sách">
+        <Card title="Độ trễ phản hồi" hint="Không tính lỗi và vượt ngân sách">
           <LineChart
             series={[
               { key: "p50", label: "p50", stroke: "text-brand-400", values: stats.days.map((d) => d.latency_p50_ms), connect: true },
@@ -458,7 +465,12 @@ function StatusTabs({ status, onStatus }: { status: string; onStatus: (s: string
     ...TRACE_STATUSES.map((s) => ({ value: s, label: STATUS_META[s].label })),
   ];
   return (
-    <div role="tablist" aria-label="Lọc theo trạng thái" className="flex min-w-full items-center gap-2 border-b border-line-2 px-1">
+    <>
+    <select aria-label="Lọc theo trạng thái" value={status} onChange={e => onStatus(e.target.value)}
+      className="h-10 rounded-lg bg-surface border border-line-2 px-3 text-sm text-ink lg:hidden">
+      {tabs.map(t => <option key={t.value} value={t.value} label={t.value ? t.label : "Tất cả trạng thái"} />)}
+    </select>
+    <div role="tablist" aria-label="Lọc theo trạng thái" className="hidden lg:flex flex-wrap items-center gap-2 border-b border-line-2 px-1">
       {tabs.map((t) => {
         const on = t.value === status;
         return (
@@ -470,6 +482,7 @@ function StatusTabs({ status, onStatus }: { status: string; onStatus: (s: string
         );
       })}
     </div>
+    </>
   );
 }
 
@@ -522,7 +535,7 @@ function TracesTab({ navigation, onContext }: TabSync) {
 
   return (
     <div className="flex flex-col gap-3">
-      {stats.data && <TraceHealth stats={stats.data} />}
+      {stats.data && <details><summary className="admin-summary">Thống kê Trace</summary><TraceHealth stats={stats.data} /></details>}
       <TableShell
         toolbar={<StatusTabs status={status} onStatus={(s) => { setStatus(s); setOffset(0); closePanel(); }} />}
         pager={<TablePager offset={offset} setOffset={setOffset} rows={data?.length ?? 0} pageSize={PAGE} />}
@@ -545,9 +558,9 @@ function TracesTab({ navigation, onContext }: TabSync) {
                 <td className={`${td} whitespace-nowrap`}>{when(t.created_at)}</td>
                 <td className={td}><TraceBadge status={t.status} /></td>
                 <td className={`${td} hidden lg:table-cell`}>{t.intent ?? "—"}</td>
-                <td className={tdNum}>{usd(t.cost_usd)}</td>
-                <td className={tdNum}>{fmtMs(t.latency_ms)}</td>
-                <td className={`${td} max-w-[280px]`}><span className="block truncate" title={t.cau_hoi ?? ""}>{t.cau_hoi ?? "—"}</span></td>
+                <td data-label="Chi phí" className={tdNum}>{usd(t.cost_usd)}</td>
+                <td data-label="Độ trễ" className={tdNum}>{fmtMs(t.latency_ms)}</td>
+                <td className={`${td} record-title max-w-[280px]`}><button type="button" aria-label={`Xem Trace ${t.id}`} className="block w-full truncate text-left font-semibold text-brand-600" title={t.cau_hoi ?? ""}>{t.cau_hoi || `Trace #${t.id}`}</button></td>
               </tr>
             ))}
           </tbody>
@@ -738,7 +751,7 @@ function FeedbackTab({ onInvestigate, navigation, onContext }: TabSync & { onInv
   };
   return (
     <div className="flex flex-col gap-3">
-      <FeedbackOverview />
+      <details><summary className="admin-summary">Thống kê phản hồi</summary><FeedbackOverview /></details>
       {filtered && <button type="button" className={btn} onClick={() => { setFiltered(false); setOffset(0); setOpenId(null); }}>Xem tất cả phản hồi</button>}
       {openError && <p role="alert" className="text-[13px] font-semibold text-err">{openError}</p>}
       <TableShell
@@ -773,8 +786,8 @@ function FeedbackTab({ onInvestigate, navigation, onContext }: TabSync & { onInv
                     {f.reason ? <span className="font-medium text-warn-title">{CITATION_REASON_LABEL[f.reason] ?? f.reason}</span> : "—"}
                   </span>
                 </td>
-                <td className={td}><Badge dot="bg-line-2" tone="bg-surface-2 border border-line text-ink-soft">{f.status}</Badge></td>
-                <td className={`${td} max-w-[240px]`}><span className="block truncate" title={f.cau_hoi ?? ""}>{f.cau_hoi ?? "—"}</span></td>
+                <td className={td}><TraceBadge status={f.status} /></td>
+                <td className={`${td} record-title max-w-[240px]`}><button type="button" aria-label={`Xem phản hồi ${f.id}`} className="block w-full truncate text-left font-semibold text-brand-600" title={f.cau_hoi ?? ""}>{f.cau_hoi || `Phản hồi #${f.id}`}</button></td>
                 <td className={td}>
                   {onInvestigate && (
                     <button type="button" className={btn}
@@ -809,7 +822,7 @@ function CostTab() {
   });
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-ink-mute">Theo ngày giờ Việt Nam, 30 ngày gần nhất — ngày không có lượt vẫn hiện 0.</p>
+      <p className="text-sm text-ink-mute">30 ngày gần nhất · Giờ Việt Nam</p>
       {error && !data && <StatusBlock error={error} onRetry={reload} />}
       {data && totals && (
         <>
@@ -917,13 +930,16 @@ function SettingsTab({ role = "admin" }: { role?: "user" | "admin" | "super_admi
               ? <span className="font-semibold">{data.masked} · version {data.version}</span>
               : <span className="font-semibold text-err">chưa cấu hình</span>}
           </p>
-          <p className="text-ink-mute">
+          <details className="text-sm text-ink-mute">
+          <summary className="cursor-pointer">Chi tiết cấu hình</summary>
+          <p className="mt-2">
             Nguồn: {data.source === "db" ? "cơ sở dữ liệu" : data.source === "env" ? "biến môi trường (dự phòng)" : "—"}
             {data.env_fallback ? " · có OPENROUTER_API_KEY trong môi trường" : ""}
           </p>
           <p className="text-ink-mute">
             Jev: {data.jev.enabled ? "đang bật" : "đang tắt"} — {data.jev.reason} · model {data.jev.model}
           </p>
+          </details>
           {data.jev.warning && <p role="alert" className="text-err">{data.jev.warning}</p>}
           {data.updated_by && <p className="text-ink-mute">Người đặt gần nhất: {data.updated_by} · {data.updated_at ? when(data.updated_at) : "—"}</p>}
           {data.reason && <p role="alert" className="text-err">{data.reason}</p>}
@@ -931,11 +947,8 @@ function SettingsTab({ role = "admin" }: { role?: "user" | "admin" | "super_admi
       )}
       {isSuper ? (
         <>
-          <p className="text-ink-mute">
-            Khoá lưu mã hoá trong PostgreSQL; giao diện chỉ hiển thị bản che. Dán khoá mới để thay thế, áp dụng ngay không cần restart.
-          </p>
           <form onSubmit={submit} className="flex flex-wrap items-center gap-2">
-            <input className={`${input} flex-1 min-w-[280px]`} type="password" autoComplete="off" spellCheck={false}
+            <input aria-label="Khoá OpenRouter mới" className={`${input} flex-1 min-w-0`} type="password" autoComplete="off" spellCheck={false}
               placeholder={data?.configured ? "Dán khoá mới để thay thế" : "sk-or-v1-…"} value={key}
               onChange={(e) => { setKey(e.target.value); setConfirming(false); }} />
             {confirming ? (
@@ -968,7 +981,8 @@ function OverviewTab() {
   const all = totals ? Object.values(totals.by_status).reduce((a, b) => a + b, 0) : 0;
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-ink-mute">Tổng quan vận hành 30 ngày gần nhất — chỉ đọc dữ liệu nội bộ, không tự gọi dịch vụ ngoài.</p>
+      <h1 className="text-lg font-bold text-ink">Tổng quan <span className="ml-2 text-sm font-normal text-ink-mute">30 ngày gần nhất</span></h1>
+      {!data && !error && <p role="status">Đang tải thống kê…</p>}
       {error && !data && <StatusBlock error={error} onRetry={reload} />}
       {data && totals && (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -979,6 +993,15 @@ function OverviewTab() {
             tone={totals.by_status.error ? "text-st-error" : undefined} hint="lượt không trả lời được" />
         </div>
       )}
+      {data && totals && <>
+        {(totals.by_status.error > 0 || totals.by_status.budget > 0 || totals.cost_unknown > 0) &&
+          <p className="rounded-lg bg-warn-bg px-4 py-3 text-sm text-warn-title">
+            Cần kiểm tra: {count(totals.by_status.error)} lỗi, {count(totals.by_status.budget)} lượt vượt ngân sách, {count(totals.cost_unknown)} lượt thiếu chi phí.
+          </p>}
+        <Card title="Hoạt động theo ngày">
+          <StackedBars columns={statusColumns(data.days)} legend={statusLegend} label="Lượt hỏi theo trạng thái" />
+        </Card>
+      </>}
     </div>
   );
 }

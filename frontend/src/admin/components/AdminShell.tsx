@@ -78,12 +78,16 @@ export function AdminShell({
             <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-ink">
               <Brand />
             </div>
-            <div className="hidden flex-col leading-tight sm:flex">
+            <div className="hidden flex-col leading-tight 2xl:flex">
               <span className="sidebar-brand">Trợ lý luật giao thông</span>
               <span className="text-[11px] font-bold uppercase tracking-[0.05em] text-ink-faint">Quản trị</span>
             </div>
           </div>
-          <nav aria-label="Mục quản trị" className="flex min-w-0 items-center gap-1 overflow-x-auto">
+          <select aria-label="Chọn mục quản trị" value={tab} onChange={e => onTab(e.target.value as AdminTab)}
+            className="min-w-0 h-10 bg-surface text-sm font-bold text-ink xl:hidden">
+            {ADMIN_TABS.map(([key, label]) => <option key={key} value={key} label={label} />)}
+          </select>
+          <nav aria-label="Mục quản trị" className="hidden xl:flex min-w-0 items-center gap-1 overflow-x-auto">
             {ADMIN_TABS.map(([key, label, Icon]) => {
               const on = key === tab;
               return (
@@ -112,11 +116,11 @@ export function AdminShell({
             data-warning={budgetWarn ? "true" : "false"}
             data-blocked={budgetBlocked ? "true" : "false"}
             title={budgetTitle ?? "Ngân sách Copilot tháng này (trần cứng $2.00, cảnh báo từ $1.60)"}
-            className={`hidden items-center rounded-xl border px-2.5 py-1 font-mono text-[12px] font-medium sm:inline-flex ${chipTone}`}
+            className={`hidden items-center rounded-xl border px-2.5 py-1 font-mono text-[12px] font-medium md:inline-flex ${chipTone}`}
           >
             Copilot ${spent.toFixed(3)} / ${limit.toFixed(2)}
           </span>
-          <span className="hidden max-w-[180px] truncate text-[12.5px] text-ink-mute xl:inline" title={email}>
+          <span className="hidden max-w-[150px] truncate text-[12.5px] text-ink-mute lg:inline" title={email}>
             <ShieldCheck className="mr-1 inline size-3.5 text-ink-faint" />{email}
           </span>
           {onToggleAgent && (
@@ -131,7 +135,7 @@ export function AdminShell({
               }`}
             >
               <Bot className="size-4" />
-              {agentMode === "docked" ? "Ẩn cột Agent" : "Ghim Agent"}
+              <span className="sr-only">{agentMode === "docked" ? "Ẩn cột Agent" : "Ghim Agent"}</span>
             </button>
           )}
           <button
@@ -146,15 +150,16 @@ export function AdminShell({
           <button
             type="button"
             onClick={onLogout}
+            aria-label="Đăng xuất"
             className="flex h-9 items-center gap-1.5 rounded-xl border-[1.5px] border-line-3 bg-surface px-2.5 text-[12.5px] font-semibold text-ink-mute shadow-[var(--shadow-xs)] transition-all hover:border-brand-400 hover:text-ink"
           >
-            <LogOut className="size-4" /><span>Đăng xuất</span>
+            <LogOut className="size-4" /><span className="hidden sm:inline">Đăng xuất</span>
           </button>
         </div>
       </header>
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        <main className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden bg-dot-grid px-4 py-5 sm:px-6">
+        <main key={tab} className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-4 py-5 sm:px-6">
           <div className="mx-auto w-full max-w-6xl pb-24">{children ?? <p className="text-[14px] text-ink-soft">Chưa có nội dung.</p>}</div>
         </main>
         {companion}

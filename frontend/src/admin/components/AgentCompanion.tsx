@@ -67,14 +67,7 @@ export function AgentCompanion({
     budget,
     runGate,
   } = useCopilot();
-  const [messages, setMessages] = useState<AgentMessage[]>([
-    {
-      id: "m-welcome",
-      role: "agent",
-      time: nowTime(),
-      text: "Chào Admin. Tôi chỉ đọc dữ liệu nội bộ khi bạn mở khung này; không tự điều tra hay gọi dịch vụ ngoài. Hãy chọn lệnh nhanh hoặc nhắn yêu cầu cụ thể.",
-    },
-  ]);
+  const [messages, setMessages] = useState<AgentMessage[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirmBusy, setConfirmBusy] = useState<string | null>(null);
@@ -194,7 +187,7 @@ export function AgentCompanion({
   };
 
   const panel = (
-    <div className="flex h-full flex-col bg-surface text-ink-soft">
+    <div className="flex h-full flex-col overflow-y-auto bg-surface text-ink-soft">
       <header className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
         <div className="flex min-w-0 items-center gap-2.5">
           <div className="flex size-8 shrink-0 items-center justify-center rounded-xl border border-brand-200 bg-brand-50 text-brand-600">
@@ -251,7 +244,7 @@ export function AgentCompanion({
         <div className={`border-b border-line px-3 py-1.5 text-[11.5px] ${
           runGate ? "bg-warn-bg text-warn-title" : "bg-surface text-ink-mute"
         }`}>
-          {running ? `Đang điều tra #${running.case_id} · ${usd(running.cost_usd)}` : paused ? `Tạm dừng sau khởi động lại #${paused.case_id} — cần Admin bấm Tiếp tục` : "Sẵn sàng · chưa gọi dịch vụ ngoài"}
+          {running ? `Đang điều tra #${running.case_id} · ${usd(running.cost_usd)}` : paused ? `Tạm dừng #${paused.case_id} · Chọn Tiếp tục để chạy lại` : "Sẵn sàng"}
           {activeTab === "cases" && caseDetail?.case.id === selectedCaseId && caseDetail?.case.feedback_kind ? ` · ngữ cảnh công khai: ${caseDetail.case.feedback_kind}` : ""}
         </div>
       )}
@@ -295,7 +288,7 @@ export function AgentCompanion({
         </section>
       )}
 
-      <div role="log" aria-label="Hội thoại AI Agent" className="flex-1 space-y-3 overflow-y-auto bg-paper p-3.5">
+      <div role="log" aria-label="Hội thoại AI Agent" className="min-h-32 flex-1 space-y-3 overflow-y-auto bg-paper p-3.5">
         {messages.map((m) => (
           <div key={m.id} className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}>
             <div className={`max-w-[92%] rounded-xl px-3.5 py-2.5 text-[13.5px] leading-relaxed ${
@@ -386,10 +379,11 @@ export function AgentCompanion({
   }
 
   return (
-    <div className="fixed bottom-5 right-5 z-40 flex flex-col items-end gap-3">
+    <div className="fixed bottom-4 right-4 z-40 flex flex-col items-end gap-3"
+      onKeyDown={e => { if (e.key === "Escape" && mode === "float") onModeChange("collapsed"); }}>
       {mode === "float" && (
         <section aria-label="Cửa sổ AI Agent nổi"
-          className="animate-slide-up h-[520px] w-[min(400px,calc(100vw-2rem))] overflow-hidden rounded-2xl border-[1.5px] border-line-2 bg-surface shadow-[var(--shadow-md)]">
+          className="animate-slide-up fixed inset-0 h-dvh w-screen overflow-hidden bg-surface shadow-[var(--shadow-md)] lg:static lg:h-[min(520px,calc(100dvh-6rem))] lg:w-[400px] lg:rounded-2xl lg:border lg:border-line-2">
           {panel}
         </section>
       )}
@@ -397,11 +391,12 @@ export function AgentCompanion({
         type="button"
         aria-label={mode === "collapsed" ? "Mở AI Agent" : "Thu gọn Agent"}
         onClick={() => onModeChange(mode === "float" ? "collapsed" : "float")}
-        className="flex items-center gap-2.5 rounded-full border-[1.5px] border-brand-700 bg-brand-700 px-4 py-3 text-[13.5px] font-semibold text-white shadow-[var(--shadow-md)] transition-all hover:bg-brand-600"
+        title={mode === "collapsed" ? "Mở AI Agent" : "Thu gọn Agent"}
+        className={`relative size-12 items-center justify-center rounded-full bg-brand-700 text-white shadow-md hover:bg-brand-600 ${mode === "float" ? "hidden lg:flex" : "flex"}`}
       >
-        <span className={`size-2.5 rounded-full ${running ? "animate-pulse bg-[#FCD34D]" : "bg-[#4ADE80]"}`} />
-        <Bot className="size-4" />
-        <span>
+        <span className={`absolute top-0 right-0 size-3 rounded-full border-2 border-surface ${running || paused ? "bg-[#FCD34D]" : "bg-[#4ADE80]"}`} />
+        <Bot className="size-6" />
+        <span className="sr-only" role="status">
           {running
             ? `Agent đang chạy #${running.case_id}`
             : paused

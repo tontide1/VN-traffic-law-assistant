@@ -35,7 +35,8 @@ export function McpSettings({ connectionsRefreshKey = 0 }: { connectionsRefreshK
   const revokingRef = useRef(false);
   const connectionsSeqRef = useRef(0);
   const revokedIdsRef = useRef(new Set<string>());
-  const claudeReturnPendingRef = useRef(false);
+  const connectorPending = useRef(false);
+  const [confirmJev, setConfirmJev] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -88,8 +89,8 @@ export function McpSettings({ connectionsRefreshKey = 0 }: { connectionsRefreshK
 
   useEffect(() => {
     const reloadIfReturned = () => {
-      if (!claudeReturnPendingRef.current || document.visibilityState === "hidden") return;
-      claudeReturnPendingRef.current = false;
+      if (!connectorPending.current || document.visibilityState === "hidden") return;
+      connectorPending.current = false;
       void loadConnections();
     };
     const onVisibilityChange = () => {
@@ -143,7 +144,7 @@ export function McpSettings({ connectionsRefreshKey = 0 }: { connectionsRefreshK
   const endpoint = new URL("/mcp", window.location.origin);
 
   const openClaude = () => {
-    claudeReturnPendingRef.current = true;
+    connectorPending.current = true;
     window.open(claudeConnectorUrl(endpoint.href), "_blank", "noopener,noreferrer");
   };
 
@@ -201,6 +202,7 @@ export function McpSettings({ connectionsRefreshKey = 0 }: { connectionsRefreshK
               <ol className="list-decimal pl-4 flex flex-col gap-1.5">
                 <li>
                   <a href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer"
+                    onClick={() => { connectorPending.current = true; }}
                     className="font-semibold text-ink underline underline-offset-2">Plugins trên ChatGPT</a>
                   {" → + → "}<b>Add custom MCP server</b>
                 </li>
@@ -294,9 +296,21 @@ export function McpSettings({ connectionsRefreshKey = 0 }: { connectionsRefreshK
             checked={prefs.mcp_rerank_enabled}
             aria-checked={prefs.mcp_rerank_enabled}
             disabled={saving}
-            onChange={(e) => void toggleRerank(e.target.checked)}
+            onChange={(e) => e.target.checked ? setConfirmJev(true) : void toggleRerank(false)}
           />
         </label>
+      )}
+      {confirmJev && (
+        <div className="rounded-xl bg-surface-2 p-3 text-[13px]">
+          <p role="alert">Bật Jev sẽ gửi truy vấn MCP đến OpenRouter để xếp lại kết quả.</p>
+          <div className="mt-2 flex justify-end gap-2">
+            <button type="button" className="px-3 py-2" onClick={() => setConfirmJev(false)}>Huỷ</button>
+            <button type="button" className="rounded-lg bg-brand-700 px-3 py-2 text-white" onClick={() => {
+              setConfirmJev(false);
+              void toggleRerank(true);
+            }}>Bật Jev</button>
+          </div>
+        </div>
       )}
       {note && <p role="status" className={`text-[13px] ${note.ok ? "text-ok" : "text-err"}`}>{note.text}</p>}
     </section>

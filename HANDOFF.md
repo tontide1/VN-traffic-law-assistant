@@ -15,6 +15,12 @@ Không ghi bí mật, khoá API, nội dung `.env`.
 
 ---
 
+## Phiên 2026-12-28 — Tinh giản Chat và Admin sau rà soát UI/UX
+
+- **Thay đổi**: `frontend/src/App.tsx` và `components/` phân biệt lỗi tải với lịch sử rỗng, giữ nháp trong bộ nhớ theo hội thoại, xác nhận trước khi bật Jev và tải lại quyền khi trở về từ liên kết ChatGPT. `frontend/src/admin/` mở Tổng quan mặc định, thu gọn thống kê, điều hướng và bảng trên màn hình nhỏ. Cả hai ứng dụng báo lỗi khi đăng xuất thất bại.
+- **Kiểm chứng**: `frontend/`: `bun run test` đạt 159/159, `bun run build` đạt cả Chat và Admin. Playwright với API giả lập: 7 mục Admin ở 320, 390, 1366 px; Agent ở 844 × 390; thao tác bàn phím, lỗi 503, thử lại và nháp Chat. Chưa chạy E2E với dịch vụ thật.
+- **Triển khai**: thay đổi nằm trong commit cùng mục bàn giao này trên `master`, kế tiếp `3a0e17e`. Chưa push hoặc triển khai bản mới. Khi phát hành cần kiểm tra riêng cả `web-chat` và `web-admin`, đặc biệt luồng Copilot với dữ liệu thật.
+
 ## Phiên 2026-12-28 — Tắt reasoning của Generator (`reasoning_effort="none"`) (ADR-0017)
 
 - **Đã làm**: thêm [docs/adr/0017-disable-generator-reasoning.md](docs/adr/0017-disable-generator-reasoning.md) thay thế ADR-0016 (đổi header ADR-0016 sang `superseded`). Đặt `generator.reasoning_effort = "none"` trong `backend/config/pipeline.toml`, hai ablation và default `GeneratorConfig` (`backend/src/traffic_law_chatbot/config.py`); giữ nguyên ngân sách `GENERATOR_MAX_TOKENS=4096`, `generator.timeout_seconds=20.0`, `turn.deadline_seconds=45.0`. Đồng bộ tests (`test_config.py`, `test_generator.py`) và tài liệu (`ARCHITECTURE.md`, `CONTEXT.md`, `ROADMAP.md`, `docs/benchmarks/independent-benchmark.md`). Adapter OpenRouter đã có sẵn ánh xạ `none` → `reasoning: { enabled: false }` nên không đổi code provider.

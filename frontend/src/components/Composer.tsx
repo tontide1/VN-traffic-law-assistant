@@ -9,14 +9,17 @@ interface Props {
   onSend: (q: string) => void;
   onStop: () => void;
   note?: boolean;
+  drafts?: Map<string, string>;
+  draftId?: string;
 }
 
-export function Composer({ placeholder, busy, locked, onSend, onStop, note = true }: Props) {
-  const [v, setV] = useState("");
+export function Composer({ placeholder, busy, locked, onSend, onStop, note = true, drafts, draftId = "" }: Props) {
+  const [v, setV] = useState(() => drafts?.get(draftId) ?? "");
   const submit = () => {
     const q = v.trim();
     if (!q || busy || locked) return;
     onSend(q);
+    drafts?.delete(draftId);
     setV("");
   };
   return (
@@ -26,7 +29,7 @@ export function Composer({ placeholder, busy, locked, onSend, onStop, note = tru
         <div className="flex items-end gap-2">
           <textarea
             value={v} rows={rowsFor(v)} disabled={locked} placeholder={placeholder} aria-label="Câu hỏi"
-            onChange={(e) => setV(e.target.value)}
+            onChange={(e) => { setV(e.target.value); drafts?.set(draftId, e.target.value); }}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }}
             className="flex-1 min-w-0 resize-none bg-transparent outline-none text-[14px] font-medium leading-5 text-ink disabled:cursor-not-allowed"
           />

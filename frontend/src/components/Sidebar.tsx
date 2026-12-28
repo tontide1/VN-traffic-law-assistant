@@ -197,8 +197,8 @@ export function Sidebar({ list, activeId, account, onNew, onOpen, onOpenAt, onCl
             <div key={label} className="flex flex-col gap-1">
               <span className="text-[13px] font-semibold text-ink-mute px-2">{label}</span>
               {items.map((c) => (
-                <button key={c.id} type="button" onClick={() => onOpen(c.id)}
-                  className={`flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left ${c.id === activeId ? "bg-brand-50 border-2 border-brand-200 text-ink font-semibold" : "text-ink-mute"}`}>
+                <button key={c.id} type="button" onClick={() => onOpen(c.id)} aria-current={c.id === activeId ? "page" : undefined}
+                  className={`flex items-center gap-2.5 px-2.5 py-2.5 rounded-lg text-left ${c.id === activeId ? "bg-brand-100 text-ink font-semibold" : "text-ink-mute hover:bg-surface-2"}`}>
                   <MessageSquare className={`w-4 h-4 shrink-0 ${c.id === activeId ? "text-brand-400" : "text-ink-ghost"}`} /><span className="truncate">{c.title}</span>
                 </button>
               ))}

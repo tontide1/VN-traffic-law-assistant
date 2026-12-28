@@ -18,6 +18,50 @@ const mount = () => {
 };
 
 describe("khung ứng dụng chat", () => {
+  it("phân biệt lỗi tải danh sách với lịch sử trống và cho tải lại", async () => {
+    let failed = true;
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (url === "/api/auth/me") return Response.json({ email: "user@example.org" });
+      if (url === "/api/conversations" && !failed) {
+        return Response.json([{ id: 9, title: "Lịch sử đã lưu", updated_at: new Date().toISOString() }]);
+      }
+      return new Response("{}", { status: 503 });
+    });
+    render(<App />);
+    expect((await screen.findByRole("alert")).textContent).toContain("Không tải được lịch sử");
+    failed = false;
+    fireEvent.click(screen.getByText("Thử lại"));
+    expect(await screen.findByText("Lịch sử đã lưu")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("cho thử lại lịch sử, giữ nháp từng hội thoại và báo lỗi đăng xuất", async () => {
+    let failed = true;
+    Element.prototype.scrollIntoView = () => {};
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (url === "/api/auth/me") return Response.json({ id: 1, email: "test@example.org" });
+      if (url === "/api/conversations") return Response.json([1, 2].map(id => ({
+        id, title: `Hội thoại ${id}`, updated_at: new Date().toISOString(),
+      })));
+      if (url.startsWith("/api/conversations/") && !failed) return Response.json([]);
+      return new Response("{}", { status: 503 });
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByText("Hội thoại 1"));
+    expect((await screen.findByRole("alert")).textContent).toContain("Không tải được hội thoại");
+    failed = false;
+    fireEvent.click(screen.getByText("Thử lại"));
+    fireEvent.change(await screen.findByRole("textbox"), { target: { value: "Nháp A" } });
+    fireEvent.click(screen.getByText("Hội thoại 2"));
+    expect((await screen.findByRole("textbox") as HTMLTextAreaElement).value).toBe("");
+    fireEvent.click(screen.getByText("Hội thoại 1"));
+    expect((await screen.findByRole("textbox") as HTMLTextAreaElement).value).toBe("Nháp A");
+    fireEvent.click(screen.getByText("test@example.org"));
+    fireEvent.click(screen.getByText("Đăng xuất"));
+    expect((await screen.findByRole("alert")).textContent).toContain("Chưa đăng xuất");
+    expect(screen.getByText("test@example.org")).toBeTruthy();
+  });
+
   it("thanh bên desktop thu gọn thì inert, mở lại thì bỏ inert", () => {
     // jsdom không cài đặt hành vi của `inert` (focus vẫn vào được), nên ca này chỉ
     // canh đúng thuộc tính: đó là cơ chế duy nhất chặn bàn phím khi sidebar co về w-0.

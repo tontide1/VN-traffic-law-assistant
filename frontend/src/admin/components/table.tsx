@@ -27,8 +27,8 @@ export function SortTh<T>({
   const on = sort.key === sortKey && sort.dir !== 0;
   const Icon = on ? (sort.dir === 1 ? ArrowUp : ArrowDown) : ArrowUpDown;
   return (
-    <th scope="col" className={`p-0 ${align === "right" ? "text-right" : ""} ${hide}`}>
-      <button type="button" onClick={() => onSort(sortKey)} aria-sort={on ? (sort.dir === 1 ? "ascending" : "descending") : "none"}
+    <th scope="col" aria-sort={on ? (sort.dir === 1 ? "ascending" : "descending") : "none"} className={`p-0 ${align === "right" ? "text-right" : ""} ${hide}`}>
+      <button type="button" onClick={() => onSort(sortKey)}
         className={`flex h-11 w-full items-center gap-1 whitespace-nowrap px-3 text-xs font-semibold uppercase tracking-[0.03em] ${align === "right" ? "flex-row-reverse" : ""} ${on ? "text-ink" : "text-ink-soft hover:text-ink"}`}>
         {label}
         <Icon className={`size-3.5 shrink-0 ${on ? "text-brand-600" : "text-ink-mute"}`} />
@@ -144,7 +144,7 @@ export function TableShell({ toolbar, pager, children }: { toolbar?: ReactNode; 
     <div className="flex flex-col gap-2">
       {toolbar}
       <div className="overflow-hidden rounded-xl border-[1.5px] border-line-2 bg-surface shadow-[var(--shadow-sm)]">
-        <div className="overflow-x-auto">{children}</div>
+        <div className="admin-records overflow-x-auto">{children}</div>
         {pager && <Fragment>{pager}</Fragment>}
       </div>
     </div>

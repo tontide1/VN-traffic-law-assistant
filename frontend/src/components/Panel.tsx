@@ -39,6 +39,14 @@ export function Panel({ chunks, n, onN, onClose, order }: Props) {
   const [tab, setTab] = useState<Tab>("trich_dan");
   const [fullText, setFullText] = useState<Record<string, FullText>>({});
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const previous = document.activeElement;
+    closeRef.current?.focus({ preventScroll: true });
+    return () => {
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true });
+    };
+  }, []);
 
   const c = chunks[n - 1];
   // `#pN` là hậu tố ID máy của VBHN; backend nhận `doc_id` gốc.
@@ -90,7 +98,7 @@ export function Panel({ chunks, n, onN, onClose, order }: Props) {
   return (
     <>
       <div className="fixed inset-0 z-20 bg-[#2E3E58]/30 min-[1280px]:hidden animate-scrim" onClick={onClose} role="presentation" />
-      <aside aria-label="Nguyên văn trích dẫn"
+      <aside aria-label="Nguyên văn trích dẫn" onKeyDown={e => { if (e.key === "Escape") onClose(); }}
         className="fixed z-30 inset-x-0 bottom-0 h-[78vh] animate-sheet-up min-[1280px]:static min-[1280px]:z-auto min-[1280px]:h-full min-[1280px]:w-[min(540px,42vw)] min-[1280px]:shrink-0 min-[1280px]:p-3 min-[1280px]:pl-0 min-[1280px]:animate-panel-in">
         <div className="h-full bg-surface rounded-t-2xl min-[1280px]:rounded-xl border-[1.5px] border-line-2 flex flex-col overflow-hidden shadow-xl min-[1280px]:shadow-[var(--shadow-sm)]">
           <div className="h-14 px-4 sm:px-5 flex items-end justify-between border-b border-line shrink-0">
@@ -109,7 +117,7 @@ export function Panel({ chunks, n, onN, onClose, order }: Props) {
                   <button type="button" onClick={next} aria-label="Trích dẫn sau" className="w-7 h-7 rounded-lg border-[1.5px] border-line-3 hover:border-brand-400 flex items-center justify-center transition-colors"><ChevronRight className="w-4 h-4" /></button>
                 </>
               )}
-              <button type="button" onClick={onClose} title="Đóng" aria-label="Đóng" className="ml-2 w-7 h-7 rounded-lg flex items-center justify-center"><X className="w-4 h-4" /></button>
+              <button ref={closeRef} type="button" onClick={onClose} title="Đóng" aria-label="Đóng" className="ml-2 size-9 rounded-lg flex items-center justify-center"><X className="w-4 h-4" /></button>
             </div>
           </div>
           <div role="tabpanel" className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 flex flex-col gap-4 min-w-0">

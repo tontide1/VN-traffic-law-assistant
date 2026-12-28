@@ -131,6 +131,18 @@ function Feedback({ t, onRated }: { t: Turn; onRated: (r: 1 | -1) => void }) {
   const [note, setNote] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "ok" | "err">("idle");
   const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState(false);
+  const copyAnswer = async () => {
+    setCopyError(false);
+    try {
+      await navigator.clipboard.writeText(answerForCopy(t.text, t.chunks.length));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setCopied(false);
+      setCopyError(true);
+    }
+  };
   const [reportOpen, setReportOpen] = useState(false);
   const [reportChunk, setReportChunk] = useState(t.chunks[0]?.chunk_id ?? "");
   const [reportReason, setReportReason] = useState<CitationReason>(CITATION_REASONS[0][0]);
@@ -139,7 +151,7 @@ function Feedback({ t, onRated }: { t: Turn; onRated: (r: 1 | -1) => void }) {
   const noTrace = t.traceId == null;
   const canReport = t.traceId != null && t.chunks.length > 0;
   const reportDone = reportState === "ok" || reportState === "dup";
-  const btn = "w-8 h-8 rounded-lg flex items-center justify-center disabled:opacity-40";
+  const btn = "size-10 rounded-lg flex items-center justify-center enabled:hover:bg-surface-2 disabled:opacity-40";
   const send = async () => {
     if (pick == null || t.traceId == null) return;
     setState("sending");
@@ -161,11 +173,14 @@ function Feedback({ t, onRated }: { t: Turn; onRated: (r: 1 | -1) => void }) {
       <div className="flex items-center gap-1 text-ink-mute flex-wrap">
         <button type="button" disabled={noTrace || t.rating != null} title={noTrace ? "Chưa gửi đánh giá được cho câu này" : "Câu trả lời hữu ích"} aria-label="Hữu ích" aria-pressed={(t.rating ?? pick) === 1} onClick={() => setPick(1)} className={`${btn} ${(t.rating ?? pick) === 1 ? "text-brand-500 bg-brand-50" : ""}`}><ThumbsUp className="w-4 h-4" /></button>
         <button type="button" disabled={noTrace || t.rating != null} title={noTrace ? "Chưa gửi đánh giá được cho câu này" : "Câu trả lời chưa tốt"} aria-label="Chưa tốt" aria-pressed={(t.rating ?? pick) === -1} onClick={() => setPick(-1)} className={`${btn} ${(t.rating ?? pick) === -1 ? "text-brand-500 bg-brand-50" : ""}`}><ThumbsDown className="w-4 h-4" /></button>
-        <button type="button" aria-label="Sao chép câu trả lời" title={copied ? "Đã sao chép" : "Sao chép"} onClick={() => { navigator.clipboard?.writeText(answerForCopy(t.text, t.chunks.length)); setCopied(true); setTimeout(() => setCopied(false), 1500); }} className={btn}><Copy className="w-4 h-4" /></button>
+        <button type="button" aria-label="Sao chép câu trả lời" title={copied ? "Đã sao chép" : "Sao chép"} onClick={copyAnswer} className={btn}>
+          {copied ? <Check className="size-4 text-ok" /> : <Copy className="size-4" />}
+        </button>
         <span className="w-px h-4 bg-line-2 mx-1" />
         <button type="button" aria-label="Báo lỗi trích dẫn" aria-expanded={reportOpen && !reportDone} disabled={!canReport || reportDone} title={canReport ? "Báo lỗi trích dẫn sai" : "Chưa báo lỗi được cho câu này"} onClick={() => setReportOpen(!reportOpen)} className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg text-[13px] font-medium disabled:opacity-40 disabled:cursor-not-allowed">Báo lỗi trích dẫn</button>
         {t.rating != null && <span className="text-[13px] ml-1">Cảm ơn bạn đã đánh giá.</span>}
       </div>
+      {copyError && <p role="alert" className="text-[13px] text-err">Không sao chép được. Hãy chọn văn bản để sao chép.</p>}
       {reportOpen && !reportDone && (
         <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
           <select value={reportChunk} onChange={(e) => setReportChunk(e.target.value)} aria-label="Trích dẫn" className="h-9 px-3 rounded-lg border border-line-3 bg-surface text-[13px] text-ink outline-none max-w-[260px]">
@@ -288,8 +303,9 @@ export function TurnView({ t, activeN, onCite, onRetry, onAsk, onRated }: Props)
             )}
             <AnswerView text={displayedText} chunks={t.chunks} loi={t.loi} activeN={activeN} onCite={onCite} streaming={isTyping} />
             {!isTyping && cited.length > 0 && (
-              <section className="animate-slide-up bg-transparent">
-                <div className="flex items-center gap-2.5 text-[14px] font-bold text-ink">
+              <section>
+                <details className="group/sources" open={mismatch.size > 0 || cited.some(n => noteLine(t.chunks[n - 1]))}>
+                <summary className="flex cursor-pointer items-center gap-2.5 text-[14px] font-bold text-ink">
                   <span className="w-7 h-7 rounded-lg bg-brand-50 border border-brand-200 flex items-center justify-center text-brand-500 shrink-0">
                     <Scale className="w-4 h-4" />
                   </span>
@@ -297,7 +313,8 @@ export function TurnView({ t, activeN, onCite, onRetry, onAsk, onRated }: Props)
                   <span className="text-[12px] font-semibold text-ink-mute">
                     {cited.length} điều khoản
                   </span>
-                </div>
+                  <ChevronDown className="size-4 group-open/sources:rotate-180" />
+                </summary>
                 <ul className="mt-2 flex flex-col gap-1.5 text-[13px] list-disc pl-5 marker:text-ink-faint">
                   {cited.map((n) => { const c = t.chunks[n - 1]; return (
                     <li key={n}>
@@ -308,6 +325,7 @@ export function TurnView({ t, activeN, onCite, onRetry, onAsk, onRated }: Props)
                       {noteLine(c) && <p className="mt-0.5 text-[13px] text-ink-mute">{noteLine(c)}</p>}
                     </li>); })}
                 </ul>
+                </details>
                 {extraNotes.map((g) => (
                   <div key={g} className="mt-2 text-[13px] text-ink-mute flex items-center gap-1.5">
                     <span className="w-1.5 h-1.5 rounded-full bg-brand-400 shrink-0" />
@@ -339,7 +357,7 @@ export function TurnView({ t, activeN, onCite, onRetry, onAsk, onRated }: Props)
                 <Compass className="w-5 h-5 text-ink-mute shrink-0 mt-1" />
                 <div className="text-[14px] leading-[1.75]" style={{ color: "var(--ink-body)" }}>
                   <p className="font-semibold text-ink">Câu hỏi này nằm ngoài phạm vi của trợ lý</p>
-                  <p className="mt-1">Trợ lý chỉ trả lời các câu hỏi về <b className="text-ink">luật giao thông đường bộ Việt Nam</b> — luật, nghị định, thông tư về quy tắc giao thông, xử phạt vi phạm, giấy phép lái xe và trừ điểm, đăng ký xe, đào tạo sát hạch, vận tải đường bộ.</p>
+                  <p className="mt-1">Hãy hỏi về <b className="text-ink">luật giao thông đường bộ Việt Nam</b>.</p>
                 </div>
               </div>
               <div>
@@ -358,9 +376,9 @@ export function TurnView({ t, activeN, onCite, onRetry, onAsk, onRated }: Props)
           : t.errorReason === "da_dung"
           ? <Notice role="status" icon={<CircleAlert className="w-5 h-5 text-ink-mute" />} title="Bạn đã dừng câu trả lời" action={retry} />
           : t.errorReason === "mat_ket_noi"
-          ? <Notice icon={<CircleAlert className="w-5 h-5 text-err" />} title="Mất kết nối với máy chủ" action={retry}>Chưa nhận được câu trả lời. Bạn có thể gửi lại câu hỏi.</Notice>
+          ? <Notice icon={<CircleAlert className="w-5 h-5 text-err" />} title="Mất kết nối với máy chủ" action={retry} />
           : t.errorReason === "timeout"
-          ? <Notice icon={<CircleAlert className="w-5 h-5 text-err" />} title="Trợ lý chưa trả lời kịp" action={retry}>Quá thời gian chờ nên câu trả lời bị huỷ. Bạn có thể gửi lại câu hỏi.</Notice>
+          ? <Notice icon={<CircleAlert className="w-5 h-5 text-err" />} title="Trợ lý chưa trả lời kịp" action={retry} />
           : <Notice icon={<CircleAlert className="w-5 h-5 text-err" />} title="Trợ lý chưa trả lời được" action={retry}>{t.errorMessage ?? "Đã có lỗi hệ thống. Bạn thử lại sau nhé."}</Notice>)}
       </article>
     </>

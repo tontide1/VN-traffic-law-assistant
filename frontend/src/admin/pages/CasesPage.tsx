@@ -1154,7 +1154,7 @@ export function CasesPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <FolderKanban className="size-4 text-brand-600" />
           <h1 className="text-[16px] font-bold text-ink">Hồ sơ rà soát</h1>
           {budget && (
@@ -1195,7 +1195,6 @@ export function CasesPage() {
       <div className="grid items-start gap-4 xl:grid-cols-[290px_minmax(0,1fr)]">
         <CasesList cases={cases} selectedId={selectedCaseId} onSelect={selectCase} />
         <div className="min-w-0 space-y-4">
-          {!selectedCaseId && !detailLoading && <p className="text-[13px] text-ink-mute">Chọn một hồ sơ ở danh sách bên trái.</p>}
           {detailLoading && !detail && <p className="text-[13px] text-ink-mute">Đang tải chi tiết hồ sơ…</p>}
           {detailError && <p role="alert" className="text-[13px] font-semibold text-err">{detailError}</p>}
           {detail && caseInfo && (

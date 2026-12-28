@@ -12,7 +12,7 @@ interface Sent {
 }
 
 const reply = (status: number, body: unknown = {}) =>
-  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 /** Mock `fetch` theo (method, url); ghi lại call để kiểm header CSRF và payload. */
 const stub = (handler: (method: string, url: string) => Response) => {
@@ -29,7 +29,7 @@ const ADMIN = { email: "admin@example.com", is_admin: true, role: "super_admin" 
 const ACCOUNT_ROW = { id: 1, email: ADMIN.email, is_admin: true, role: "super_admin" as const, locked: false, created_at: "2026-11-01T02:00:00Z" };
 const OTHER_ROW = { id: 2, email: "other@example.com", is_admin: false, role: "user" as const, locked: false, created_at: "2026-11-02T02:00:00Z" };
 
-/** Dữ liệu tối thiểu để tab Tài khoản (tab mặc định) render xong. */
+/** Dữ liệu tối thiểu cho Tổng quan và Tài khoản. */
 const EMPTY_STATS = {
   days: [],
   totals: {
@@ -78,7 +78,8 @@ describe("ứng dụng quản trị: phiên riêng ở /api/admin", () => {
     await nav();
     expect(screen.getByRole("main")).toBeTruthy();
     expect(screen.getByText(ADMIN.email)).toBeTruthy();
-    // Tab mặc định (Tài khoản) đã nạp dữ liệu qua phiên quản trị.
+    expect(await screen.findByText("Tổng lượt")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Tài khoản" }));
     expect(await screen.findByText("Chưa có tài khoản nào.")).toBeTruthy();
 
     const post = sent.find((c) => c.method === "POST");
@@ -141,6 +142,17 @@ describe("ứng dụng quản trị: phiên riêng ở /api/admin", () => {
     expect(alerts[0].textContent).toContain("Email hoặc mật khẩu không đúng.");
   });
 
+  it("đăng xuất lỗi vẫn giữ phiên và cảnh báo", async () => {
+    stub((method, url) => url === "/api/admin/session"
+      ? method === "DELETE" ? reply(503) : reply(200, ADMIN)
+      : emptyTabs(method, url) ?? reply(200, {}));
+    render(<AdminApp />);
+    await nav();
+    fireEvent.click(screen.getByRole("button", { name: "Đăng xuất" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Chưa đăng xuất");
+    expect(screen.getByRole("navigation")).toBeTruthy();
+  });
+
   it("đăng xuất gọi DELETE kèm X-Requested-With rồi về màn đăng nhập", async () => {
     const sent = stub((method, url) => {
       if (url !== "/api/admin/session") return emptyTabs(method, url) ?? reply(401);
@@ -181,6 +193,7 @@ describe("ứng dụng quản trị: phiên riêng ở /api/admin", () => {
     await nav();
     expect(screen.queryByRole("heading", { name: "Đăng nhập quản trị" })).toBeNull();
     expect(screen.getByRole("button", { name: "Đăng xuất" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Tài khoản" }));
     expect((await screen.findAllByText("Hoạt động")).length).toBeGreaterThan(0);
     // Dòng của chính admin đang đăng nhập: ẩn nút không dùng được (đóng R1/K11-6).
     const table = screen.getByRole("table");

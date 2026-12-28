@@ -81,7 +81,8 @@ export function AdminApp() {
   const [session, setSession] = useState<AdminSession | null>(null);
   const [checking, setChecking] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
-  const [tab, setTab] = useState<AdminTab>("accounts");
+  const [tab, setTab] = useState<AdminTab>("overview");
+  const [logoutState, setLogoutState] = useState<"pending" | "error" | null>(null);
   const [dark, setDark] = useState(() => savedTheme() === "dark");
   const [agentMode, setAgentMode] = useState<AgentMode>(() => (isDesktop() ? "docked" : "collapsed"));
 
@@ -119,10 +120,11 @@ export function AdminApp() {
       .finally(() => setChecking(false));
   }, []);
 
-  // Xoá trạng thái cục bộ kể cả khi DELETE lỗi: người dùng đã yêu cầu ra khỏi phiên.
   const logout = useCallback(() => {
-    endSession().catch(() => {}).finally(() => setSession(null));
-  }, []);
+    if (logoutState === "pending") return;
+    setLogoutState("pending");
+    endSession().then(() => setSession(null)).catch(() => setLogoutState("error"));
+  }, [logoutState]);
 
   if (checking) {
     return <p className="min-h-dvh flex items-center justify-center text-[14px] text-ink-soft">Đang kiểm tra phiên…</p>;
@@ -131,6 +133,8 @@ export function AdminApp() {
     return (
       <LoginScreen
         onDone={(s) => {
+          setLogoutState(null);
+          setTab("overview");
           setNotice(null);
           setSession(s);
         }}
@@ -142,6 +146,9 @@ export function AdminApp() {
     );
   return (
     <CopilotProvider activeTab={tab} onTabChange={(next) => setTab(next as AdminTab)}>
+      {logoutState && <p role={logoutState === "error" ? "alert" : "status"} className="fixed z-50 top-16 left-1/2 -translate-x-1/2 rounded-xl bg-surface shadow-xl p-3 text-sm text-ink">
+        {logoutState === "pending" ? "Đang đăng xuất…" : <>Chưa đăng xuất được. <button className="underline" onClick={logout}>Thử lại</button></>}
+      </p>}
       <AdminWorkspace
         session={session}
         tab={tab}

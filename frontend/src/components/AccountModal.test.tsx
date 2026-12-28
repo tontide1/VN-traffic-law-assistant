@@ -183,6 +183,9 @@ describe("cài đặt MCP trong Cài đặt tài khoản", () => {
     expect(screen.getByText(/05\/12\/2026/)).toBeTruthy();
 
     fireEvent.click(toggle);
+    expect(screen.getByRole("alert").textContent).toContain("OpenRouter");
+    expect(sent.some(c => c.method === "PATCH")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Bật Jev" }));
     await waitFor(() => expect((screen.getByRole("switch") as HTMLInputElement).checked).toBe(true));
     expect(sent.find((c) => c.method === "PATCH" && c.url === "/oauth/account/preferences")?.body).toEqual({
       mcp_rerank_enabled: true,
@@ -419,9 +422,7 @@ describe("cài đặt MCP trong Cài đặt tài khoản", () => {
     expect(screen.queryByRole("button", { name: "Sao chép URL" })).toBeNull();
   });
 
-  // Hợp đồng: quay lại từ Claude mới tải lại danh sách, đúng một lần cho mỗi lần mở kể cả khi hủy;
-  // không suy ra quyền từ cú bấm và không gọi trùng khi cả focus lẫn visibilitychange cùng bắn.
-  it("quay lại từ Claude tải lại quyền đúng một lần và chỉ tin dữ liệu máy chủ", async () => {
+  it("quay lại từ Claude hoặc ChatGPT chỉ tải lại quyền một lần mỗi lần mở", async () => {
     stubOrigin();
     let connections = [connection("grant-old", "Ứng dụng cũ")];
     let reads = 0;
@@ -463,6 +464,17 @@ describe("cài đặt MCP trong Cài đặt tài khoản", () => {
       document.dispatchEvent(new Event("visibilitychange"));
     });
     expect(reads).toBe(3);
+    connections = [connection("grant-chatgpt", "ChatGPT")];
+    fireEvent.click(screen.getByRole("button", { name: "Hướng dẫn ChatGPT" }));
+    const link = screen.getByRole("link", { name: "Plugins trên ChatGPT" });
+    link.addEventListener("click", e => e.preventDefault());
+    fireEvent.click(link);
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(await screen.findByText("ChatGPT")).toBeTruthy();
+    expect(reads).toBe(4);
   });
 
   it("tải lại quyền lỗi thì báo lỗi thay vì kết luận chưa có quyền", async () => {

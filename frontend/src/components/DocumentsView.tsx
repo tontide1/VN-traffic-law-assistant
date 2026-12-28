@@ -252,8 +252,8 @@ export function DocumentsView({ onBack }: { onBack: () => void }) {
               {docs && docs.length === 0 && <p className="text-ink-mute">Chưa có văn bản nào.</p>}
               {docs && docs.length > 0 && (
                 <div className="overflow-x-auto rounded-xl border-[1.5px] border-line-2 bg-surface shadow-[var(--shadow-sm)]">
-                  <table className="w-full min-w-[560px] border-collapse">
-                    <thead className="bg-surface-2 border-b border-line-2">
+                  <table className="w-full border-collapse max-sm:block max-sm:[&_tbody]:block max-sm:[&_tr]:block max-sm:[&_td]:block max-sm:[&_td]:py-1 max-sm:[&_tr]:py-2">
+                    <thead className="bg-surface-2 border-b border-line-2 max-sm:sr-only">
                       <tr>
                         <th className={th}>Số hiệu</th>
                         <th className={th}>Tên văn bản</th>
@@ -264,9 +264,9 @@ export function DocumentsView({ onBack }: { onBack: () => void }) {
                       {docs.map((d) => (
                         <tr key={d.doc_id} onClick={() => void openDetail(d.doc_id, null)}
                           className={`border-b border-line last:border-b-0 cursor-pointer hover:bg-surface-2 transition-colors ${openedDocId === d.doc_id ? "bg-brand-50" : ""}`}>
-                          <td className={`${td} font-mono whitespace-nowrap`}>{d.so_hieu}</td>
+                          <td className={`${td} font-mono font-semibold text-brand-600`}><button type="button" className="text-left">{d.so_hieu}</button></td>
                           <td className={td}>{d.ten}</td>
-                          <td className={`${td} whitespace-nowrap`}>{trangThaiLabel(d.trang_thai)}</td>
+                          <td className={`${td} text-[13px] font-medium`}>{trangThaiLabel(d.trang_thai)}</td>
                         </tr>
                       ))}
                     </tbody>
