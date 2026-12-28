@@ -72,7 +72,8 @@ interface CopilotContextValue {
   resumeInvestigation: (runId: number) => Promise<void>;
   openFromFeedback: (kind: string, id: number) => Promise<CopilotCase>;
   sendCompanion: (message: string, uiMode?: "docked" | "float" | "collapsed") => Promise<CompanionReply>;
-  confirmWrite: (confirmation: ProposedConfirmation) => Promise<void>;
+  confirmWrite: (confirmation: ProposedConfirmation) => Promise<unknown>;
+  lawCheckRevision: number;
 }
 
 const CopilotContext = createContext<CopilotContextValue | null>(null);
@@ -98,6 +99,7 @@ export function CopilotProvider({
   const [casesError, setCasesError] = useState<string | null>(null);
   const [navigation, setNavigation] = useState<CompanionUiAction | null>(null);
   const [tabContext, setTabContext] = useState<CompanionContext | null>(null);
+  const [lawCheckRevision, setLawCheckRevision] = useState(0);
   useEffect(() => {
     if (navigation && navigation.tab !== activeTab) setNavigation(null);
   }, [activeTab, navigation]);
@@ -468,10 +470,14 @@ export function CopilotProvider({
 
   const confirmWrite = useCallback(
     async (confirmation: ProposedConfirmation) => {
-      await proposeConfirmWrite(confirmation);
+      const result = await proposeConfirmWrite(confirmation);
+      if (confirmation.action === "run_law_check" || confirmation.action === "update_law_schedule") {
+        setLawCheckRevision((n) => n + 1);
+      }
       refreshBudget();
       refreshCases();
       refreshCase();
+      return result;
     },
     [refreshBudget, refreshCase, refreshCases],
   );
@@ -507,6 +513,7 @@ export function CopilotProvider({
       openFromFeedback,
       sendCompanion,
       confirmWrite,
+      lawCheckRevision,
     }),
     [
       activeRun,
@@ -516,6 +523,7 @@ export function CopilotProvider({
       cases,
       casesError,
       confirmWrite,
+      lawCheckRevision,
       detailError,
       detailLoading,
       openFromFeedback,

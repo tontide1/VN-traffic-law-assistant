@@ -314,6 +314,9 @@ describe("Admin Law Check & AI Copilot UI", () => {
     await waitFor(() => {
       expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/api/admin/law-check/run"))).toBe(true);
     });
+    // Sau khi xác nhận, Copilot hiển thị ngay kết quả kiểm tra trong khung chat
+    await screen.findByText(/Kết quả kiểm tra 168\/2024\/NĐ-CP/i);
+    expect(screen.getByText(/Phát hiện Nghị định 99\/2026\/NĐ-CP/i)).toBeTruthy();
   });
 
   it("persists active tab, Law Check filter/query/provision draft, and Copilot mode across F5 reload", async () => {

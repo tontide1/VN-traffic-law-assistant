@@ -63,7 +63,7 @@ function AdminWorkspace({
       companion={<AgentCompanion mode={agentMode} onModeChange={setAgentMode} activeTab={tab} />}
     >
       {tab === "cases" ? (
-        <LawCheckPage onRefreshBudget={copilot.refreshBudget} />
+        <LawCheckPage onRefreshBudget={copilot.refreshBudget} refreshKey={copilot.lawCheckRevision} />
       ) : (
         <AdminTabs
           tab={tab}

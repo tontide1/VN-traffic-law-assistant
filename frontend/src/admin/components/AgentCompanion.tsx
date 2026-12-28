@@ -55,6 +55,72 @@ interface AgentMessage {
 
 const nowTime = () => new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
 
+const LAW_STATUS_LABEL: Record<string, string> = {
+  up_to_date: "Còn hiệu lực",
+  outdated: "Có sửa đổi",
+  repealed: "Hết hiệu lực",
+  unverified: "Chưa xác minh",
+  error: "Lỗi",
+  running: "Đang kiểm tra",
+};
+
+function formatConfirmationOutcome(confirmation: ProposedConfirmation, raw: unknown): string | null {
+  const obj = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
+  if (confirmation.action === "run_law_check" && obj) {
+    const res = obj.result && typeof obj.result === "object" ? (obj.result as Record<string, unknown>) : null;
+    if (res) {
+      const docId = typeof res.doc_id === "string" ? res.doc_id : "";
+      const prov = typeof res.provision_ref === "string" && res.provision_ref ? ` · ${res.provision_ref}` : "";
+      const statusKey = typeof res.status === "string" ? res.status : "unverified";
+      const statusLabel = LAW_STATUS_LABEL[statusKey] ?? statusKey;
+      const cost = typeof res.cost_usd === "number" ? usd(res.cost_usd) : null;
+      const summary = typeof res.summary === "string" ? res.summary.trim() : "";
+      const lines: string[] = [
+        `### Kết quả kiểm tra ${docId}${prov}`,
+        `- Trạng thái: **${statusLabel}**${cost ? ` · Chi phí: \`${cost}\`` : ""}`,
+      ];
+      if (summary) lines.push("", summary);
+      const amending = Array.isArray(res.amending_docs) ? res.amending_docs : [];
+      if (amending.length > 0) {
+        lines.push("", "**Văn bản sửa đổi / bổ sung phát hiện**");
+        for (const item of amending) {
+          if (!item || typeof item !== "object") continue;
+          const a = item as Record<string, unknown>;
+          const num = typeof a.doc_number === "string" ? a.doc_number : "";
+          const title = typeof a.title === "string" && a.title ? ` — ${a.title}` : "";
+          const eff = typeof a.effective_on === "string" && a.effective_on ? ` (hiệu lực ${a.effective_on})` : "";
+          const note = typeof a.note === "string" && a.note ? `: ${a.note}` : "";
+          const link = typeof a.url === "string" && a.url ? ` ([Nguồn](${a.url}))` : "";
+          lines.push(`- **${num}**${title}${eff}${note}${link}`);
+        }
+      }
+      const sources = Array.isArray(res.sources) ? res.sources : [];
+      if (sources.length > 0) {
+        lines.push("", "**Nguồn đối chiếu**");
+        for (const s of sources.slice(0, 4)) {
+          if (!s || typeof s !== "object") continue;
+          const src = s as Record<string, unknown>;
+          const url = typeof src.url === "string" ? src.url : "";
+          const title = typeof src.title === "string" && src.title ? src.title : url;
+          if (url) lines.push(`- [${title}](${url})`);
+        }
+      }
+      return lines.join("\n");
+    }
+    const job = obj.active_job && typeof obj.active_job === "object" ? (obj.active_job as Record<string, unknown>) : null;
+    if (job) {
+      const completed = typeof job.completed === "number" ? job.completed : 0;
+      const total = typeof job.total === "number" ? job.total : 0;
+      return `Đã khởi chạy kiểm tra toàn bộ văn bản (**${completed}/${total}**). Bạn có thể theo dõi tiến trình trực tiếp ở tab **Kiểm tra luật**.`;
+    }
+  }
+  if (confirmation.action === "update_law_schedule" && obj && typeof obj.enabled === "boolean") {
+    const days = typeof obj.interval_days === "number" ? obj.interval_days : 30;
+    return `Đã cập nhật lịch kiểm tra định kỳ **${days} ngày**: **${obj.enabled ? "Bật" : "Tắt"}**.`;
+  }
+  return null;
+}
+
 export function AgentCompanion({
   mode,
   onModeChange,
@@ -192,9 +258,10 @@ export function AgentCompanion({
     const key = `${messageId}:${index}`;
     setConfirmBusy(key);
     try {
-      await confirmWrite(confirmation);
-      setMessages((prev) =>
-        prev.map((m) =>
+      const outcome = await confirmWrite(confirmation);
+      const summaryReply = formatConfirmationOutcome(confirmation, outcome);
+      setMessages((prev) => {
+        const updated = prev.map((m) =>
           m.id === messageId && m.confirmations
             ? {
                 ...m,
@@ -203,8 +270,10 @@ export function AgentCompanion({
                 ),
               }
             : m,
-        ),
-      );
+        );
+        if (!summaryReply) return updated;
+        return [...updated, { id: nextId(), role: "agent", text: summaryReply, time: nowTime() }];
+      });
     } catch (e) {
       const detail = errorText(e, "Không thực hiện được thao tác xác nhận.");
       setMessages((prev) =>
@@ -374,7 +443,7 @@ export function AgentCompanion({
                             <button type="button" className="pressable mt-1 inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-brand-700 px-3.5 text-[13px] font-bold text-white shadow-[var(--shadow-xs)] hover:bg-brand-600 disabled:opacity-50"
                               disabled={confirmBusy === `${m.id}:${i}` || (c.missing_context?.length ?? 0) > 0}
                               onClick={() => void confirm(m.id, i)}>
-                              <CheckIcon /> Xác nhận
+                              <CheckIcon /> {confirmBusy === `${m.id}:${i}` ? "Đang chạy…" : "Xác nhận"}
                             </button>
                           )}
                           {c.error && <p role="alert" className="text-[12.5px] font-semibold text-err">{c.error}</p>}

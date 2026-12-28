@@ -746,36 +746,31 @@ export async function sendCompanionMessage(
   };
 }
 
-export async function proposeConfirmWrite(confirmation: ProposedConfirmation): Promise<void> {
+export async function proposeConfirmWrite(confirmation: ProposedConfirmation): Promise<unknown> {
   const { action, case_id, feedback_kind, feedback_id, account_id } = confirmation;
   const data = Object.keys(confirmation.payload).length ? confirmation.payload : confirmation.body;
   if (action === "close_feedback") {
     if (!feedback_kind || feedback_id == null) {
       throw new ApiError(400, "Thẻ xác nhận thiếu thông tin phản hồi.");
     }
-    await closeFeedback(feedback_kind, feedback_id, {
+    return await closeFeedback(feedback_kind, feedback_id, {
       resolution_note: str(data.resolution_note) ?? undefined,
       linked_case_id: case_id ?? undefined,
     });
-    return;
   }
   if (action === "close_case") {
     if (case_id == null) throw new ApiError(400, "Thẻ xác nhận thiếu mã hồ sơ.");
-    await closeCase(case_id);
-    return;
+    return await closeCase(case_id);
   }
   if (action === "lock_account" || action === "unlock_account") {
     if (account_id == null) throw new ApiError(400, "Thẻ xác nhận thiếu mã tài khoản.");
-    await call<unknown>("POST", `/api/admin/accounts/${account_id}/lock`, { locked: action === "lock_account" });
-    return;
+    return await call<unknown>("POST", `/api/admin/accounts/${account_id}/lock`, { locked: action === "lock_account" });
   }
   if (action === "run_law_check") {
-    await call<unknown>("POST", "/api/admin/law-check/run", data);
-    return;
+    return await call<unknown>("POST", "/api/admin/law-check/run", data);
   }
   if (action === "update_law_schedule") {
-    await call<unknown>("PUT", "/api/admin/law-check/schedule", data);
-    return;
+    return await call<unknown>("PUT", "/api/admin/law-check/schedule", data);
   }
   throw new ApiError(400, "Thẻ xác nhận không có thao tác ghi được hỗ trợ.");
 }

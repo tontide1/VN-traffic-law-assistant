@@ -87,7 +87,13 @@ function StatusBadge({ status }: { status: LawCheckStatus | null }) {
   );
 }
 
-export function LawCheckPage({ onRefreshBudget }: { onRefreshBudget?: () => void }) {
+export function LawCheckPage({
+  onRefreshBudget,
+  refreshKey = 0,
+}: {
+  onRefreshBudget?: () => void;
+  refreshKey?: number;
+}) {
   const restored = useMemo(readLawCheckState, []);
   const [docs, setDocs] = useState<LawCheckDocument[]>([]);
   const [schedule, setSchedule] = useState<LawCheckSchedule | null>(null);
@@ -129,8 +135,8 @@ export function LawCheckPage({ onRefreshBudget }: { onRefreshBudget?: () => void
   }, []);
 
   useEffect(() => {
-    void loadOverview();
-  }, [loadOverview]);
+    void loadOverview(refreshKey > 0);
+  }, [loadOverview, refreshKey]);
 
   // Khi đang chạy batch toàn bộ, tự cập nhật tiến trình mỗi 3 giây.
   useEffect(() => {
