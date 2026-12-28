@@ -78,6 +78,7 @@ services:
     environment:
       <<: *api-database-env
       CORPUS_DIR: /srv/corpus_v2
+      COPILOT_EVIDENCE_DIR: /srv/copilot-evidence
     volumes: *corpus-mount
     depends_on:
       postgres:
@@ -92,6 +93,7 @@ services:
     environment:
       <<: *api-database-env
       CORPUS_DIR: /srv/corpus_v2
+      COPILOT_EVIDENCE_DIR: /srv/copilot-evidence
       # Tham số hành vi pipeline nằm trong config/pipeline.toml bake vào image (ADR-0009);
       # muốn đổi cho deployment thì build image riêng — không nhận env override (F2-review).
       EMBEDDING_BASE_URL: http://embedding-service:8002
@@ -126,7 +128,12 @@ services:
       GUEST_HOURLY_QUOTA: ${GUEST_HOURLY_QUOTA:-15}
       USER_DAILY_QUOTA: ${USER_DAILY_QUOTA:-100}
       MAX_CONCURRENT_CHATS: ${MAX_CONCURRENT_CHATS:-20}
-    volumes: *corpus-mount
+    volumes:
+      - type: bind
+        source: ${CORPUS_DIR_HOST:-../corpus_v2}
+        target: /srv/corpus_v2
+        read_only: true
+      - copilot_evidence:/srv/copilot-evidence
     depends_on:
       postgres:
         condition: service_healthy
@@ -201,6 +208,7 @@ services:
 
 volumes:
   pgdata:
+  copilot_evidence:
 
 networks:
   private:

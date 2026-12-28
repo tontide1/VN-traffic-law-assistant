@@ -24,8 +24,10 @@ COPY config ./config
 COPY src ./src
 RUN uv sync --frozen --no-dev
 
-# Chạy non-root: tiến trình không cần ghi vào filesystem của image.
-RUN useradd --create-home --uid 10001 app
+# Chạy non-root: chỉ cấp quyền ghi đúng thư mục snapshot bằng chứng Copilot (mount volume).
+RUN useradd --create-home --uid 10001 app \
+    && mkdir -p /srv/copilot-evidence \
+    && chown -R app:app /srv/copilot-evidence
 USER app
 
 EXPOSE 8000

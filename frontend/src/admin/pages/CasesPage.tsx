@@ -1093,24 +1093,24 @@ function RunEventList({ events }: { events: CopilotRunEvent[] }) {
         const costRaw = ev.data.cost_usd;
         const cost = typeof costRaw === "number" ? costRaw : null;
         return (
-          <li key={`${ev.seq ?? index}-${ev.type}`} className="px-3 py-2 text-[12px]">
+          <li key={`${ev.seq ?? index}-${ev.type}`} className="min-w-0 px-3 py-2 text-[12px]">
             <div className="flex items-center justify-between gap-2">
               <span className="font-semibold text-ink">{ev.type}</span>
-              <span className="flex items-center gap-2 font-mono text-[11px] text-ink-faint">
+              <span className="flex shrink-0 items-center gap-2 font-mono text-[11px] text-ink-faint">
                 {ev.seq != null && <span>#{ev.seq}</span>}
                 {cost != null && <span>{usd(cost)}</span>}
               </span>
             </div>
-            <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-ink-mute">
-              {node && <span>{node}</span>}
+            <div className="mt-0.5 flex min-w-0 flex-wrap gap-x-3 gap-y-0.5 text-ink-mute">
+              {node && <span className="min-w-0 [overflow-wrap:anywhere]">{node}</span>}
               {tool && (
-                <span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">
                   <code className="code">{tool}</code>
                 </span>
               )}
-              {source && <span className="break-all">{source}</span>}
-              {result && <span>{result}</span>}
-              {error && <span className="font-semibold text-err">{error}</span>}
+              {source && <span className="min-w-0 break-all">{source}</span>}
+              {result && <span className="min-w-0 max-w-full [overflow-wrap:anywhere]">{result}</span>}
+              {error && <span className="min-w-0 font-semibold text-err [overflow-wrap:anywhere]">{error}</span>}
             </div>
           </li>
         );

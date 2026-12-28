@@ -1769,3 +1769,47 @@ def test_tool_message_content_corpus_lookup_preserves_essentials_under_budget() 
     assert parsed["provision"]["address"] == "Điều 88 Khoản 2a"
     assert parsed["chunks"] and parsed["chunks"][0]["chunk_id"] == "c-0"
     assert "Nội dung chi tiết" in parsed["chunks"][0]["text"]
+
+
+def test_trim_history_for_budget_drops_oldest_turns_preserving_tool_pairs() -> None:
+    """Khi lịch sử vượt max_payload_utf8_bytes, bỏ nhóm lượt cũ nhất nhưng không tách rời assistant/tool."""
+    from types import SimpleNamespace
+
+    from traffic_law_chatbot.copilot.agent_graph import _json_bytes, _trim_history_for_budget
+
+    history: list[dict[str, Any]] = []
+    for i in range(8):
+        history.append(
+            {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [
+                    {"id": f"call-{i}", "type": "function", "function": {"name": "search_official", "arguments": "{}"}}
+                ],
+            }
+        )
+        history.append({"role": "tool", "tool_call_id": f"call-{i}", "name": "search_official", "content": "x" * 2800})
+
+    fake_deps = SimpleNamespace(
+        model="deepseek/deepseek-v4.1-flash",
+        provider_routing=SimpleNamespace(
+            sort=None,
+            allow_fallbacks=True,
+            max_price=SimpleNamespace(prompt=0.08, completion=0.4),
+        ),
+    )
+    trimmed, _, budget_payload = _trim_history_for_budget(
+        public_text="case #95",
+        history=history,
+        tools=[],
+        deps=fake_deps,  # type: ignore[arg-type]
+        max_tokens=2000,
+        max_bytes=12000,
+    )
+
+    assert _json_bytes(budget_payload) <= 12000
+    assert trimmed
+    assert trimmed[0]["role"] == "assistant"
+    # Lượt mới nhất (call-7) luôn được giữ trọn cả assistant lẫn tool.
+    assert trimmed[-1]["tool_call_id"] == "call-7"
+    assert trimmed[-2]["role"] == "assistant"

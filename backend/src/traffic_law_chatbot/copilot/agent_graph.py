@@ -1194,6 +1194,55 @@ async def _init_context(
     return st
 
 
+def _history_turn_groups(history: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
+    """Gom lịch sử thành từng nhóm (assistant + các tool liền sau) để không cắt đứt tool_call_id."""
+    groups: list[list[dict[str, Any]]] = []
+    for item in history:
+        if item.get("role") == "tool" and groups:
+            groups[-1].append(item)
+        else:
+            groups.append([item])
+    return groups
+
+
+def _max_payload_bytes(deps: AgentDependencies) -> int:
+    copilot_cfg = getattr(getattr(deps.budget, "_config", None), "copilot", None)
+    raw = getattr(copilot_cfg, "max_payload_utf8_bytes", None)
+    return int(raw) if isinstance(raw, int) and raw > 0 else 32768
+
+
+def _trim_history_for_budget(
+    *,
+    public_text: str,
+    history: list[dict[str, Any]],
+    tools: list[dict[str, Any]],
+    deps: AgentDependencies,
+    max_tokens: int,
+    max_bytes: int,
+) -> tuple[list[dict[str, Any]], list[Message], dict[str, object]]:
+    """Cắt dần các nhóm lượt cũ nhất khi payload sắp vượt max_payload_utf8_bytes."""
+    trimmed = list(history)
+    payload_messages = _build_llm_messages(public_text, trimmed)
+    budget_payload = _build_budget_payload(
+        messages=payload_messages, tools=tools, deps=deps, max_tokens=max_tokens
+    )
+    if _json_bytes(budget_payload) <= max_bytes:
+        return trimmed, payload_messages, budget_payload
+
+    groups = _history_turn_groups(trimmed)
+    while len(groups) > 1:
+        groups.pop(0)
+        trimmed = [msg for group in groups for msg in group]
+        payload_messages = _build_llm_messages(public_text, trimmed)
+        budget_payload = _build_budget_payload(
+            messages=payload_messages, tools=tools, deps=deps, max_tokens=max_tokens
+        )
+        if _json_bytes(budget_payload) <= max_bytes:
+            return trimmed, payload_messages, budget_payload
+
+    return trimmed, payload_messages, budget_payload
+
+
 async def _agent_decide(
     state: _AgentGraphState, deps: AgentDependencies, request: AgentRunRequest
 ) -> _AgentGraphState:
@@ -1232,13 +1281,17 @@ async def _agent_decide(
         st["terminal_reason"] = "privacy_violation"
         return st
     history = _scrub_history(st.get("messages", []), revoked_texts)
-    st["messages"] = history
-    payload_messages = _build_llm_messages(_render_public_payload(public_payload), history)
     tools = [dict(item) for item in openai_tool_definitions()]
     step_seq = _safe_int(st.get("step_count")) + 1
-    budget_payload = _build_budget_payload(
-        messages=payload_messages, tools=tools, deps=deps, max_tokens=limits.max_tokens
+    history, payload_messages, budget_payload = _trim_history_for_budget(
+        public_text=_render_public_payload(public_payload),
+        history=history,
+        tools=tools,
+        deps=deps,
+        max_tokens=limits.max_tokens,
+        max_bytes=_max_payload_bytes(deps),
     )
+    st["messages"] = history
     try:
         reservation = await deps.budget.reserve_call(
             owner_kind="run_call",
