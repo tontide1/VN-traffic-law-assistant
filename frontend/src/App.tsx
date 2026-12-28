@@ -274,6 +274,7 @@ function ChatApp() {
     enter(null);
   };
   const sidebar = <Sidebar list={convs} activeId={activeId} account={account}
+    onLanding={() => { setView("landing"); setPanel(null); setMenu(false); }}
     onNew={() => open(null)} onOpen={open} onOpenAt={openAt}
     onClose={() => setMenu(false)}
     onLogin={() => { setAuthModal(true); setMenu(false); }}
@@ -320,7 +321,6 @@ function ChatApp() {
       <main className="flex-1 h-full flex flex-col bg-dot-grid min-w-0">
         <Topbar title={active?.title ?? null} dark={dark} onGuide={() => setGuide(true)} onTheme={onTheme} onMenu={() => setMenu(true)}
           onDocuments={() => { setView("documents"); setPanel(null); setMenu(false); }}
-          onLanding={() => { setView("landing"); setPanel(null); setMenu(false); }}
           sidebarOpen={sidebarOpen} onSidebar={() => setSidebarOpen((v) => !v)} />
         {logoutState && <p role={logoutState === "error" ? "alert" : "status"} className="p-3 text-center text-sm bg-surface">
           {logoutState === "pending" ? "Đang đăng xuất…" : <><span className="text-err">Chưa đăng xuất được.</span> <button className="underline" onClick={signOut}>Thử lại</button></>}

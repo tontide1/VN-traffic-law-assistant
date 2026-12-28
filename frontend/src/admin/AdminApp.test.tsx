@@ -80,7 +80,7 @@ describe("ứng dụng quản trị: phiên riêng ở /api/admin", () => {
 
     await nav();
     expect(screen.getByRole("main")).toBeTruthy();
-    expect(screen.getByText(ADMIN.email)).toBeTruthy();
+    expect(screen.queryByText(ADMIN.email)).toBeNull();
     expect(await screen.findByText("Tổng lượt")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Tài khoản" }));
     expect(await screen.findByText("Chưa có tài khoản nào.")).toBeTruthy();

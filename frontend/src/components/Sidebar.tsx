@@ -13,6 +13,7 @@ interface Props {
   list: Conversation[];
   activeId: string | null;
   account: Account | null;
+  onLanding?: () => void;
   onNew: () => void;
   onOpen: (id: string) => void;
   /** Mở hội thoại và cuộn tới lượt có `traceId` (null = không cuộn). */
@@ -82,7 +83,7 @@ function serverRows(hits: ConversationSearchHit[], list: Conversation[], q: stri
   });
 }
 
-export function Sidebar({ list, activeId, account, onNew, onOpen, onOpenAt, onClose, onLogin, onProfile, onSettings, onHelp, onLogout }: Props) {
+export function Sidebar({ list, activeId, account, onLanding, onNew, onOpen, onOpenAt, onClose, onLogin, onProfile, onSettings, onHelp, onLogout }: Props) {
   const [searching, setSearching] = useState(false);
   const [text, setText] = useState("");
   const [query, setQuery] = useState("");
@@ -146,9 +147,8 @@ export function Sidebar({ list, activeId, account, onNew, onOpen, onOpenAt, onCl
       <div className="p-4 flex flex-col gap-3 flex-1 min-h-0">
         <div className="flex items-center justify-between py-1">
           <div className="flex items-center gap-2.5 min-w-0">
-            {/* Logo là lối về trang chủ: khách quen bấm logo như mọi app chat, và trang chủ
-                chính là "Cuộc trò chuyện mới" (cùng đích với nút bên dưới). */}
-            <button type="button" onClick={onNew} className="flex items-center gap-2.5 min-w-0 text-left rounded-lg transition-opacity hover:opacity-80" aria-label="Về cuộc trò chuyện mới" title="Cuộc trò chuyện mới">
+            {/* Bấm logo + tên sản phẩm mở trang giới thiệu (hoặc cuộc trò chuyện mới nếu không có onLanding). */}
+            <button type="button" onClick={onLanding ?? onNew} className="flex items-center gap-2.5 min-w-0 text-left rounded-lg transition-opacity hover:opacity-80" aria-label={onLanding ? "Về trang giới thiệu" : "Về cuộc trò chuyện mới"} title={onLanding ? "Trang giới thiệu" : "Cuộc trò chuyện mới"}>
               <div className="w-9 h-9 shrink-0 rounded-xl bg-ink flex items-center justify-center"><Logo size={28} compact /></div>
               <span className="sidebar-brand sidebar-brand-lg">Trợ lý luật giao thông</span>
             </button>

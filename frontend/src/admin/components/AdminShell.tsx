@@ -7,7 +7,6 @@ import {
   Moon,
   Scale,
   Settings,
-  ShieldCheck,
   Sun,
   Users,
   Wallet,
@@ -119,9 +118,6 @@ export function AdminShell({
             className={`hidden items-center rounded-xl border px-2.5 py-1.5 font-mono text-[12px] font-semibold md:inline-flex ${chipTone}`}
           >
             Copilot ${spent.toFixed(3)} / ${limit.toFixed(2)}
-          </span>
-          <span className="hidden max-w-[160px] truncate text-[13px] font-medium text-ink-mute lg:inline" title={email}>
-            <ShieldCheck className="mr-1 inline size-3.5 text-ink-faint" />{email}
           </span>
           {onToggleAgent && (
             <button
