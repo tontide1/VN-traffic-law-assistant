@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="418" viewBox="0 0 1200 418" role="img" aria-labelledby="title desc">
+  <title id="title">Provision chunking</title>
+  <desc id="desc">A child provision inherits the context of its parents. Retrieval follows amendment links to applicable evidence.</desc>
+    <defs>
+    <pattern id="grid" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="11" cy="11" r="1" fill="#303030"/>
+    </pattern>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path fill="#d6d6d6" d="M0 0 10 5 0 10Z"/>
+    </marker>
+    <style>
+      text { font: 20px 'Be Vietnam Pro', Arial, sans-serif; fill: #ccc; text-anchor: middle }
+      .bold, .heading { font-size: 25px; font-weight: 600; fill: #fff }
+      .heading { font-size: 37px; text-anchor: start }
+      .meta { font: 17px 'JetBrains Mono', monospace; fill: #ccc; letter-spacing: 1px }
+      .panel { fill: #202020; stroke: #505050; stroke-width: 1.5 }
+      .paper { fill: #f2f2f2 }
+      .ink { fill: #151515 }
+      .flow { stroke: #ddd; stroke-width: 2.5; fill: none; marker-end: url(#arrow) }
+      .tree { stroke: #888; stroke-width: 2; fill: none }
+    </style>
+  </defs>
+  <rect x="0" y="0" width="1200" height="418" rx="14" fill="#101010"/>
+  <rect width="1200" height="418" rx="14" fill="url(#grid)"/>
+  <text x="44" y="58" class="heading">Provision chunking</text>
+  <text x="1000" y="51" class="meta">ILLUSTRATIVE EXAMPLE</text>
+  <text x="210" y="113" class="meta">01 / LEGAL TREE</text>
+  <text x="600" y="113" class="meta">02 / INDEX TIME</text>
+  <text x="990" y="113" class="meta">03 / QUERY TIME</text>
+  <rect x="44" y="134" width="332" height="242" rx="14" class="panel"/>
+  <path class="tree" d="M86 201V314H117M86 244H117M139 254V282H172"/>
+  <text x="139" y="189" class="bold">Article 5</text>
+  <text x="176" y="250" class="bold">Clause 2</text>
+  <text x="228" y="290" class="bold">Point b</text>
+  <text x="176" y="324" class="body">Clause 3</text>
+  <path class="flow" d="M378 254H429"/>
+  <rect x="434" y="134" width="332" height="242" rx="14" class="paper"/>
+  <text x="600" y="184" class="bold ink">One indexed chunk</text>
+  <text x="600" y="230" class="ink">Article 5 · Clause 2</text>
+  <path d="M466 253H734" stroke="#aaa"/>
+  <text x="600" y="294" class="bold ink">Point b</text>
+  <text x="600" y="332" class="ink">Original wording</text>
+  <path class="flow" d="M768 254H819"/>
+  <rect x="824" y="134" width="332" height="242" rx="14" class="panel"/>
+  <text x="990" y="181" class="bold">Provision links</text>
+  <text x="990" y="226" class="body">Original provision</text>
+  <path class="flow" d="M990 238V289"/>
+  <text x="990" y="324" class="body">Amending provision</text>
+</svg>

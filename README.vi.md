@@ -2,58 +2,66 @@
 
 [English](README.md) · **Tiếng Việt**
 
-Trợ lý AI tra cứu pháp luật Việt Nam về **trật tự, an toàn giao thông đường bộ** và **hoạt động đường bộ**, dựa trên kho văn bản cấu trúc theo cây quy phạm (`corpus_v2`), bước cấu trúc pháp lý (VBHN/sửa đổi/bãi bỏ/hiệu lực tương lai), và kiểm trích dẫn tất định phân tầng.
+Đồ án tốt nghiệp về trợ lý tra cứu luật giao thông đường bộ Việt Nam. Người dùng có thể đối chiếu câu trả lời với văn bản gốc. Quản trị viên có thể theo dõi thay đổi pháp luật và điều tra phản hồi.
 
-[![Pipeline RAG: cắt đoạn theo cây điều khoản, truy hồi lai BM25 và pgvector, đối chiếu hiệu lực và kiểm tra trích dẫn trước khi trả lời](RAG-PIPELINE.png)](RAG-PIPELINE.png)
+## Tính năng chính
 
-## Kiến trúc & Công nghệ
+| Tính năng | Chức năng |
+|---|---|
+| **Provision Chunking** `NEW` | Mỗi đoạn giữ ngữ cảnh của cấp cha. Khi truy hồi, hệ thống theo liên kết pháp lý để tìm sửa đổi và nhận diện điều khoản bị bãi bỏ. |
+| **Hỏi đáp pháp luật** | Hỏi tiếp trong cùng hội thoại và mở nguyên văn Điều, Khoản, Điểm làm căn cứ. |
+| **Truy hồi lai** | Gộp thứ hạng tìm kiếm từ khóa và ngữ nghĩa bằng RRF, sau đó xếp hạng lại. |
+| **Kiểm tra trích dẫn** | Đối chiếu nhận định và số liệu với căn cứ. Sinh lại một lần, rồi từ chối nếu vẫn còn lỗi nghiêm trọng. |
+| **MCP** | Tra cứu cùng kho luật từ ChatGPT hoặc Claude qua OAuth 2.1. |
+| **Theo dõi hiệu lực** | Kiểm tra từng văn bản hoặc đặt lịch rà soát sửa đổi, bãi bỏ. |
+| **Admin Copilot** | Điều tra phản hồi người dùng và xem xét tác vụ trước khi phê duyệt. |
 
-- **Backend (`backend/`, `traffic_law_chatbot`)**: FastAPI, async `psycopg`, PostgreSQL + `pgvector` (exact cosine scan), BM25 Python thuần trong RAM, điều phối trực tuyến bằng LangGraph. Quản lý môi trường bằng `uv`.
-- **Embedding (`embedding-service/`)**: `AITeamVN/Vietnamese_Embedding` chạy ONNX Runtime CPU (CLS pooling + L2 normalize) sau API chuẩn OpenAI `/v1/embeddings`.
-- **LLM & Decision Models (OpenRouter)**: `typesafe/jev-1.14` (`/api/alpha/decisions`) cho Input Gate + Rerank; `deepseek/deepseek-v4.1-flash` cho Generator + Rewriter có điều kiện.
-- **Frontend (`frontend/`)**: React + Vite + Tailwind (Chat SPA + Admin SPA), quản lý bằng `bun`.
+## Kiến trúc hệ thống
 
-## Kiểm chứng nhanh
+### Đóng góp chính: Provision Chunking
 
-Chạy từ thư mục gốc với Docker Compose, `uv` và Bun. Dùng cơ sở dữ liệu riêng cho kiểm thử backend (`TEST_DATABASE_URL`), xem [CONTEXT.md](CONTEXT.md).
+Một điểm có thể nêu ngoại lệ mà không nhắc lại quy định ở khoản cha. **Cắt đoạn cha–con** giữ tiêu đề điều và lời dẫn của khoản cùng điểm đó. Khi truy hồi, hệ thống **lần theo đồ thị quan hệ pháp lý** để tìm văn bản sửa đổi thay vì chỉ dựa vào độ tương đồng. Khác với GraphRAG trong bảng bên dưới, phương pháp này dùng quan hệ có sẵn trong văn bản luật.
 
-```bash
-# PostgreSQL + pgvector dev (:5433)
-docker compose -f deploy/docker-compose.dev.yml up -d
+![Điểm b mang ngữ cảnh Điều 5 và Khoản 2. Khi truy hồi, hệ thống tra liên kết tới điều khoản sửa đổi.](docs/diagrams/chunking.vi.png)
 
-# Backend & Embedding Service
-(cd backend && uv run ruff check && uv run pytest)
-(cd embedding-service && uv run ruff check && uv run pytest)
+### Quy trình RAG
 
-# Frontend
-cd frontend
-bun install
-bun run test
-bun run build
-```
+![Lập chỉ mục ngoại tuyến, truy hồi, đối chiếu hiệu lực, sinh câu trả lời và kiểm trích dẫn](RAG-PIPELINE.png)
 
-## Chạy thử giao diện với dữ liệu mô phỏng
+### Web Chat, MCP và Web Admin
 
-Sau khi cài các gói frontend, mở hai terminal tại thư mục gốc:
+![Chat và MCP qua Cloudflare Tunnel đến Nginx. Admin chỉ truy cập cục bộ. FastAPI kết nối PostgreSQL, dịch vụ embedding và OpenRouter.](docs/diagrams/system.vi.png)
 
-```bash
-# Terminal 1
-cd frontend
-bun run mock
-```
+## So sánh kiến trúc
 
-```bash
-# Terminal 2
-cd frontend
-API_TARGET=http://127.0.0.1:8001 bun run dev
-```
+**G2** tăng 0,160 điểm Answer Correctness so với RAG mặc định. GraphRAG đạt điểm cao hơn ở cả sáu chỉ số chất lượng nhưng vượt cả giới hạn độ trễ lẫn chi phí.
+
+| Độ đo | G0 · RAG mặc định | G1 · GraphRAG | G2 · Provision RAG |
+|---|---:|---:|---:|
+| Answer Correctness (macro) | 0,742 | 0,918 | **0,902** |
+| Faithfulness | 0,822 | 0,947 | **0,943** |
+| Citation Precision (macro) | 0,763 | 0,948 | **0,928** |
+| Citation Recall (macro) | 0,798 | 0,928 | **0,910** |
+| Abstention (OOD) | 0,690 | 0,910 | **0,905** |
+| Recall@10 | 0,667 | 0,930 | **0,912** |
+| End-to-end p95 (≤ 5 s) | 4,92 s | 7,31 s | **3,04 s** |
+| Chi phí / 1.000 câu (≤ $1,00) | $0,64 | $2,29 | **$0,94** |
+
+[Báo cáo độc lập](docs/benchmarks/independent-benchmark.md) so sánh toàn bộ hệ thống, không đo riêng tác động của cách cắt đoạn. Kết quả được ghi nhận trước khi thay đổi cấu hình mô hình sinh câu trả lời.
+
+## Công nghệ
+
+| Thành phần | Công nghệ |
+|---|---|
+| Frontend | React, TypeScript, Vite, Tailwind CSS |
+| Backend | Python, FastAPI, LangGraph |
+| Truy hồi | PostgreSQL, pgvector, BM25, RRF |
+| Embedding | [AITeamVN/Vietnamese_Embedding](https://huggingface.co/AITeamVN/Vietnamese_Embedding) · ONNX Runtime (CPU) |
+| Mô hình | DeepSeek, Jev qua OpenRouter |
+| Hạ tầng | Docker, Nginx, Cloudflare Tunnel, GitHub Actions |
 
 ## Tài liệu
 
-- [AGENTS.md](AGENTS.md) — Điểm vào, tooling và ràng buộc cho AI agent.
-- [ARCHITECTURE.md](ARCHITECTURE.md) — Kiến trúc hai làn, bất biến hệ thống, các quyết định kiến trúc ([docs/adr/](docs/adr/)).
-- [GLOSSARY.md](GLOSSARY.md) — Từ điển thuật ngữ miền.
-- [CONTEXT.md](CONTEXT.md) — Bản đồ monorepo, lưu ý `corpus_v2`, hợp đồng HTTP/SSE và lệnh chạy.
-- [ROADMAP.md](ROADMAP.md) — Lộ trình M0–M4 và checklist triển khai P0–P9.
-- [docs/runbooks/legal-corpus-operations.md](docs/runbooks/legal-corpus-operations.md) — Vận hành pháp lý: theo dõi vbpl.vn, phê duyệt và phát hành/rollback corpus.
-- [HANDOFF.md](HANDOFF.md) — Ghi chú bàn giao giữa các phiên làm việc lớn.
+[Kiến trúc](ARCHITECTURE.md) · [Khởi chạy cục bộ](CONTEXT.md) · [Quyết định kiến trúc](docs/adr/)
+
+**Tác giả:** Phan Tấn Tài ([tontide1](https://github.com/tontide1))

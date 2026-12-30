@@ -2,60 +2,66 @@
 
 **English** · [Tiếng Việt](README.vi.md)
 
-An AI assistant that answers questions about **Vietnamese road traffic safety and road operations** with citations to the relevant legal provisions.
+A graduation project that answers questions about Vietnamese road traffic law with citations users can check. It also gives administrators tools to monitor legal changes and investigate feedback.
 
-The retrieval-augmented generation (RAG) pipeline preserves the hierarchy of articles, clauses, and points when splitting legal texts. It combines keyword and vector search, checks for amendments and repeals, and verifies citations against the retrieved evidence. If a serious citation error persists after one retry, the assistant declines to answer.
+## Key features
 
-[![RAG pipeline for Vietnamese traffic law: tree-based chunking, hybrid retrieval, legal validity checks and citation verification](RAG-PIPELINE.en.png)](RAG-PIPELINE.en.png)
+| Feature | What it does |
+|---|---|
+| **Provision Chunking** `NEW` | Each chunk carries its parent context. Retrieval follows legal links to find amendments and flag repealed provisions. |
+| **Legal Q&A** | Ask follow-up questions and open the exact article, clause or point behind an answer. |
+| **Hybrid retrieval** | Combine keyword and semantic search with reciprocal rank fusion (RRF), then rerank the candidates. |
+| **Citation checks** | Verify claims and numbers against the evidence. Retry once, then refuse to answer if a critical error remains. |
+| **MCP** | Search the same legal corpus from ChatGPT or Claude via OAuth 2.1. |
+| **Legal monitoring** | Check individual documents or schedule reviews for amendments and repeals. |
+| **Admin Copilot** | Investigate user feedback and review proposed actions before approving them. |
 
-## Architecture & technology
+## System architecture
 
-- **Backend (`backend/`, `traffic_law_chatbot`)**: FastAPI, async `psycopg`, PostgreSQL with `pgvector` for exact cosine search, and an in-memory BM25 implementation in Python. LangGraph orchestrates the query pipeline. Python environments are managed with `uv`.
-- **Embeddings (`embedding-service/`)**: `AITeamVN/Vietnamese_Embedding` runs on CPU with ONNX Runtime, CLS pooling, and L2 normalization behind an OpenAI-compatible `/v1/embeddings` endpoint.
-- **Models (OpenRouter)**: `typesafe/jev-1.14` handles input screening and reranking via `/api/alpha/decisions`. `deepseek/deepseek-v4.1-flash` generates answers and rewrites queries when needed.
-- **Frontend (`frontend/`)**: Chat and Admin single-page apps built with React, Vite, and Tailwind CSS, managed with Bun.
+### Core contribution: Provision Chunking
 
-## Quick checks
+A point can describe an exception without naming the rule it qualifies. **Parent–child chunking** keeps the article heading and clause introduction with that point. At query time, **graph-based retrieval** follows explicit amendment links rather than relying on text similarity alone. Unlike the full GraphRAG baseline below, this approach uses the relationships already present in legal documents.
 
-Run from the repository root with Docker Compose, `uv`, and Bun installed. Use a dedicated database for backend tests (`TEST_DATABASE_URL`); see [CONTEXT.md](CONTEXT.md).
+![Point b inherits context from Article 5 and Clause 2. Retrieval follows a link to the amending provision.](docs/diagrams/chunking.en.png)
 
-```bash
-# PostgreSQL + pgvector for development (port 5433)
-docker compose -f deploy/docker-compose.dev.yml up -d
+### RAG pipeline
 
-# Backend and embedding service
-(cd backend && uv run ruff check && uv run pytest)
-(cd embedding-service && uv run ruff check && uv run pytest)
+![Offline indexing and online retrieval, legal validity checks, answer generation and citation verification](RAG-PIPELINE.en.png)
 
-# Frontend
-cd frontend
-bun install
-bun run test
-bun run build
-```
+### Web Chat, MCP and Web Admin
 
-## Preview the chat UI with mock data
+![Chat and MCP reach Nginx via Cloudflare Tunnel. Admin stays local. FastAPI connects to PostgreSQL, the embedding service and OpenRouter.](docs/diagrams/system.en.png)
 
-After installing the frontend dependencies, open two terminals at the repository root:
+## Architecture comparison
 
-```bash
-# Terminal 1
-cd frontend
-bun run mock
-```
+**G2** improved answer correctness over baseline RAG by 0.160. GraphRAG scored higher on all six quality metrics, but exceeded both the latency and cost limits.
 
-```bash
-# Terminal 2
-cd frontend
-API_TARGET=http://127.0.0.1:8001 bun run dev
-```
+| Metric | G0 · Baseline RAG | G1 · GraphRAG | G2 · Provision RAG |
+|---|---:|---:|---:|
+| Answer Correctness (macro) | 0.742 | 0.918 | **0.902** |
+| Faithfulness | 0.822 | 0.947 | **0.943** |
+| Citation Precision (macro) | 0.763 | 0.948 | **0.928** |
+| Citation Recall (macro) | 0.798 | 0.928 | **0.910** |
+| Abstention (OOD) | 0.690 | 0.910 | **0.905** |
+| Recall@10 | 0.667 | 0.930 | **0.912** |
+| End-to-end p95 (≤ 5 s) | 4.92 s | 7.31 s | **3.04 s** |
+| Cost per 1,000 queries (≤ $1.00) | $0.64 | $2.29 | **$0.94** |
+
+The [independent benchmark](docs/benchmarks/independent-benchmark.md) compares complete pipelines, not chunking alone. These results predate the current generator settings.
+
+## Tech stack
+
+| Layer | Technologies |
+|---|---|
+| Frontend | React, TypeScript, Vite, Tailwind CSS |
+| Backend | Python, FastAPI, LangGraph |
+| Retrieval | PostgreSQL, pgvector, BM25, RRF |
+| Embedding | [AITeamVN/Vietnamese_Embedding](https://huggingface.co/AITeamVN/Vietnamese_Embedding) · ONNX Runtime (CPU) |
+| Models | DeepSeek, Jev via OpenRouter |
+| Infrastructure | Docker, Nginx, Cloudflare Tunnel, GitHub Actions |
 
 ## Documentation (Vietnamese)
 
-- [AGENTS.md](AGENTS.md) — Tooling and repository conventions for coding agents.
-- [ARCHITECTURE.md](ARCHITECTURE.md) — Offline indexing, online retrieval, system invariants, and [architecture decisions](docs/adr/).
-- [GLOSSARY.md](GLOSSARY.md) — Legal and technical terminology.
-- [CONTEXT.md](CONTEXT.md) — Repository layout, `corpus_v2` notes, HTTP/SSE contracts, and local setup.
-- [ROADMAP.md](ROADMAP.md) — Milestones M0–M4 and implementation checklists P0–P9.
-- [Legal corpus operations](docs/runbooks/legal-corpus-operations.md) — Monitoring vbpl.vn, approving changes, releasing updates, and rolling back the corpus.
-- [HANDOFF.md](HANDOFF.md) — Engineering handoff notes.
+[Architecture](ARCHITECTURE.md) · [Local setup](CONTEXT.md) · [Design decisions](docs/adr/)
+
+**Author:** Phan Tấn Tài ([tontide1](https://github.com/tontide1))

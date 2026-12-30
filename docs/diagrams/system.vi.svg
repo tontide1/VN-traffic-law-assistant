@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="620" viewBox="0 0 1200 620" role="img" aria-labelledby="title desc">
+  <title id="title">Kiến trúc hệ thống</title>
+  <desc id="desc">Chat và MCP qua đường hầm công khai. Admin chỉ truy cập cục bộ. Nginx định tuyến đến FastAPI và các dịch vụ.</desc>
+    <defs>
+    <pattern id="grid" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="11" cy="11" r="1" fill="#303030"/>
+    </pattern>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path fill="#d6d6d6" d="M0 0 10 5 0 10Z"/>
+    </marker>
+    <style>
+      text { font: 20px 'Be Vietnam Pro', Arial, sans-serif; fill: #ccc; text-anchor: middle }
+      .bold, .heading { font-size: 25px; font-weight: 600; fill: #fff }
+      .heading { font-size: 37px; text-anchor: start }
+      .meta { font: 17px 'JetBrains Mono', monospace; fill: #ccc; letter-spacing: 1px }
+      .panel { fill: #202020; stroke: #505050; stroke-width: 1.5 }
+      .paper { fill: #f2f2f2 }
+      .ink { fill: #151515 }
+      .flow { stroke: #ddd; stroke-width: 2.5; fill: none; marker-end: url(#arrow) }
+      .tree { stroke: #888; stroke-width: 2; fill: none }
+    </style>
+  </defs>
+  <rect x="0" y="0" width="1200" height="620" rx="14" fill="#101010"/>
+  <rect width="1200" height="620" rx="14" fill="url(#grid)"/>
+  <text x="44" y="58" class="heading">Kiến trúc hệ thống</text>
+  <rect x="44" y="94" width="692" height="98" rx="14" class="panel"/><text x="390" y="133" class="bold">Web Chat   +   MCP</text><text x="390" y="167" class="body">Giao diện React · ChatGPT và Claude qua OAuth 2.1</text>
+  <rect x="782" y="94" width="374" height="98" rx="14" class="panel"/><text x="969" y="133" class="bold">Web Admin</text><text x="969" y="167" class="body">Chỉ truy cập cục bộ</text>
+  <path class="flow" d="M390 192V263"/>
+  <text x="523" y="236" class="meta">Cloudflare Tunnel</text>
+  <path class="flow" d="M969 192V263"/>
+  <text x="1046" y="236" class="meta">Nội bộ</text>
+  <rect x="44" y="267" width="1112" height="58" rx="14" class="panel"/>
+  <text x="600" y="304" class="bold">Nginx   /   Phân tuyến công khai và nội bộ</text>
+  <path class="flow" d="M390 326V359"/>
+  <path class="flow" d="M969 326V359"/>
+  <rect x="44" y="363" width="1112" height="100" rx="14" class="paper"/>
+  <text x="600" y="403" class="bold ink">FastAPI</text>
+  <text x="600" y="438" class="ink">RAG với LangGraph · Trả lời qua SSE · Công cụ MCP · Kiểm tra luật · Copilot quản trị</text>
+  <path class="flow" d="M210 464V503"/>
+  <path class="flow" d="M600 464V503"/>
+  <path class="flow" d="M990 464V503"/>
+  <rect x="44" y="507" width="332" height="98" rx="14" class="panel"/><text x="210" y="546" class="bold">PostgreSQL</text><text x="210" y="580" class="body">pgvector · Lịch sử chat</text>
+  <rect x="434" y="507" width="332" height="98" rx="14" class="panel"/><text x="600" y="546" class="bold">Dịch vụ embedding</text><text x="600" y="580" class="body">ONNX Runtime · CPU</text>
+  <rect x="824" y="507" width="332" height="98" rx="14" class="panel"/><text x="990" y="546" class="bold">OpenRouter</text><text x="990" y="580" class="body">Jev · DeepSeek</text>
+</svg>
