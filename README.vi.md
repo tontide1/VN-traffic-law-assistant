@@ -20,9 +20,9 @@
 
 ### Đóng góp chính: Provision Chunking
 
-Một điểm có thể nêu ngoại lệ mà không nhắc lại quy định ở khoản cha. **Cắt đoạn cha–con** giữ tiêu đề điều và lời dẫn của khoản cùng điểm đó. Khi truy hồi, hệ thống **lần theo đồ thị quan hệ pháp lý** để tìm văn bản sửa đổi thay vì chỉ dựa vào độ tương đồng. Khác với GraphRAG trong bảng bên dưới, phương pháp này dùng quan hệ có sẵn trong văn bản luật.
+Đọc riêng **điểm h**, ta biết hành vi vi phạm nhưng chưa biết ai bị phạt và mức phạt bao nhiêu. Đoạn trích giữ lời dẫn của **Điều 6** và **Khoản 5** để trả lời cả hai câu hỏi. Khi truy hồi, hệ thống lần theo quan hệ sửa đổi để đối chiếu hiệu lực.
 
-![Điểm b mang ngữ cảnh Điều 5 và Khoản 2. Khi truy hồi, hệ thống tra liên kết tới điều khoản sửa đổi.](docs/diagrams/chunking.vi.png)
+![Nghị định 168/2024/NĐ-CP → Điều 6 → Khoản 5 → Điểm h. Recall@10 tăng từ 64,8% lên 84,9% trên 400 câu hỏi trước khi xếp hạng lại.](docs/diagrams/chunking.vi.png)
 
 ### Quy trình RAG
 

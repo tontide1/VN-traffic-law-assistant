@@ -20,9 +20,9 @@ A graduation project that answers questions about Vietnamese road traffic law wi
 
 ### Core contribution: Provision Chunking
 
-A point can describe an exception without naming the rule it qualifies. **Parent–child chunking** keeps the article heading and clause introduction with that point. At query time, **graph-based retrieval** follows explicit amendment links rather than relying on text similarity alone. Unlike the full GraphRAG baseline below, this approach uses the relationships already present in legal documents.
+**Point h** describes the violation, but who does it apply to, and what is the fine? The chunk keeps the heading of **Article 6** and the introduction to **Clause 5** to answer both questions. At query time, retrieval follows amendment links to check which provisions apply.
 
-![Point b inherits context from Article 5 and Clause 2. Retrieval follows a link to the amending provision.](docs/diagrams/chunking.en.png)
+![Decree 168/2024/NĐ-CP → Article 6 → Clause 5 → Point h. Recall@10 rose from 64.8% to 84.9% on 400 development queries before reranking.](docs/diagrams/chunking.en.png)
 
 ### RAG pipeline
 
