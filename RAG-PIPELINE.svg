@@ -2,127 +2,129 @@
   
   <defs>
     <marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#204195"/>
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#303030"/>
     </marker>
     <marker id="arrGold" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#B57600"/>
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#101010"/>
     </marker>
     <marker id="arrMuted" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#5B6880"/>
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#565656"/>
     </marker>
   </defs>
   <style>
     text { font-family: "Liberation Sans", Arial, sans-serif; }
   </style>
 
+  <rect width="1200" height="720" fill="#FFFFFF"/>
+
   <!-- Lane I: Offline -->
-  <rect x="12" y="12" width="1176" height="202" rx="14" fill="#F7F9FD" stroke="#CFD9EC" stroke-width="1.5"/>
-  <rect x="30" y="26" width="210" height="30" rx="6" fill="#204195"/>
+  <rect x="12" y="12" width="1176" height="202" rx="14" fill="#F8F8F8" stroke="#CACACA" stroke-width="1.5"/>
+  <rect x="30" y="26" width="210" height="30" rx="6" fill="#303030"/>
   <text x="44" y="46" font-size="14" font-weight="700" fill="#FFFFFF">I · OFFLINE PIPELINE</text>
 
   <!-- Stage 1 -->
-  <rect x="38" y="72" width="308" height="122" rx="10" fill="#FFFFFF" stroke="#CFD9EC" stroke-width="1.5"/>
-  <text x="58" y="103" font-size="18" font-weight="700" fill="#204195">1 · Chuẩn hóa &amp; phân rã cây</text>
-  <text x="58" y="133" font-size="15" fill="#182235">50 văn bản · 32.040 dòng nút</text>
-  <text x="58" y="158" font-size="15" fill="#5B6880">1.239 điều · 4.947 quan hệ tham chiếu</text>
+  <rect x="38" y="72" width="308" height="122" rx="10" fill="#FFFFFF" stroke="#CACACA" stroke-width="1.5"/>
+  <text x="58" y="103" font-size="18" font-weight="700" fill="#303030">1 · Chuẩn hóa &amp; phân rã cây</text>
+  <text x="58" y="133" font-size="15" fill="#252525">50 văn bản · 32.040 dòng nút</text>
+  <text x="58" y="158" font-size="15" fill="#565656">1.239 điều · 4.947 quan hệ tham chiếu</text>
 
-  <line x1="346" y1="133" x2="438" y2="133" stroke="#204195" stroke-width="2" marker-end="url(#arr)"/>
-  <text x="392" y="121" font-size="12" font-weight="700" fill="#5B6880" text-anchor="middle">CÂY VĂN BẢN</text>
+  <line x1="346" y1="133" x2="438" y2="133" stroke="#303030" stroke-width="2" marker-end="url(#arr)"/>
+  <text x="392" y="121" font-size="12" font-weight="700" fill="#565656" text-anchor="middle">CÂY VĂN BẢN</text>
 
   <!-- Stage 2 -->
-  <rect x="444" y="72" width="308" height="122" rx="10" fill="#FFF9EA" stroke="#FCB625" stroke-width="2.2"/>
-  <text x="464" y="103" font-size="18" font-weight="700" fill="#B57600">2 · Provision-tree chunking</text>
-  <text x="464" y="133" font-size="15" fill="#182235">Trần 512 / 768 / 1.024 token</text>
-  <text x="464" y="158" font-size="15" fill="#5B6880">Luôn mang lời dẫn của nút cha</text>
+  <rect x="444" y="72" width="308" height="122" rx="10" fill="#EEEEEE" stroke="#444444" stroke-width="2.2"/>
+  <text x="464" y="103" font-size="18" font-weight="700" fill="#101010">2 · Provision-tree chunking</text>
+  <text x="464" y="133" font-size="15" fill="#252525">Trần 512 / 768 / 1.024 token</text>
+  <text x="464" y="158" font-size="15" fill="#565656">Luôn mang lời dẫn của nút cha</text>
 
-  <line x1="752" y1="133" x2="844" y2="133" stroke="#204195" stroke-width="2" marker-end="url(#arr)"/>
-  <text x="798" y="121" font-size="12" font-weight="700" fill="#5B6880" text-anchor="middle">CHUNK</text>
+  <line x1="752" y1="133" x2="844" y2="133" stroke="#303030" stroke-width="2" marker-end="url(#arr)"/>
+  <text x="798" y="121" font-size="12" font-weight="700" fill="#565656" text-anchor="middle">CHUNK</text>
 
   <!-- Stage 3 -->
-  <rect x="850" y="72" width="314" height="122" rx="10" fill="#FFFFFF" stroke="#CFD9EC" stroke-width="1.5"/>
-  <text x="870" y="103" font-size="18" font-weight="700" fill="#204195">3 · Indexing song song</text>
-  <text x="870" y="133" font-size="15" fill="#182235">BM25 (k1=1,5 · b=0,75)</text>
-  <text x="870" y="158" font-size="15" fill="#5B6880">Nhúng 1.024 chiều · ONNX Runtime CPU</text>
+  <rect x="850" y="72" width="314" height="122" rx="10" fill="#FFFFFF" stroke="#CACACA" stroke-width="1.5"/>
+  <text x="870" y="103" font-size="18" font-weight="700" fill="#303030">3 · Indexing song song</text>
+  <text x="870" y="133" font-size="15" fill="#252525">BM25 (k1=1,5 · b=0,75)</text>
+  <text x="870" y="158" font-size="15" fill="#565656">Nhúng 1.024 chiều · ONNX Runtime CPU</text>
 
   <!-- Shared Index -->
-  <line x1="1006" y1="194" x2="1006" y2="262" stroke="#204195" stroke-width="2"/>
-  <line x1="1006" y1="262" x2="808" y2="262" stroke="#204195" stroke-width="2" marker-end="url(#arr)"/>
-  <text x="910" y="252" font-size="12" font-weight="700" fill="#5B6880" text-anchor="middle">GHI CHỈ MỤC</text>
+  <line x1="1006" y1="194" x2="1006" y2="262" stroke="#303030" stroke-width="2"/>
+  <line x1="1006" y1="262" x2="808" y2="262" stroke="#303030" stroke-width="2" marker-end="url(#arr)"/>
+  <text x="910" y="252" font-size="12" font-weight="700" fill="#565656" text-anchor="middle">GHI CHỈ MỤC</text>
 
-  <rect x="394" y="232" width="408" height="72" rx="12" fill="#EBF1FC" stroke="#204195" stroke-width="2"/>
-  <text x="598" y="261" font-size="17" font-weight="700" fill="#162E6B" text-anchor="middle">Kho chỉ mục (pgvector · cosine 1.024)</text>
-  <text x="598" y="287" font-size="15" fill="#204195" text-anchor="middle">PostgreSQL · BM25 · 3.190 chunk · 28 văn bản</text>
+  <rect x="394" y="232" width="408" height="72" rx="12" fill="#E1E1E1" stroke="#303030" stroke-width="2"/>
+  <text x="598" y="261" font-size="17" font-weight="700" fill="#141414" text-anchor="middle">Kho chỉ mục (pgvector · cosine 1.024)</text>
+  <text x="598" y="287" font-size="15" fill="#303030" text-anchor="middle">PostgreSQL · BM25 · 3.190 chunk · 28 văn bản</text>
 
-  <line x1="598" y1="304" x2="598" y2="354" stroke="#204195" stroke-width="2" marker-end="url(#arr)"/>
-  <text x="614" y="334" font-size="12" font-weight="700" fill="#5B6880">ĐỌC CHỈ MỤC</text>
+  <line x1="598" y1="304" x2="598" y2="354" stroke="#303030" stroke-width="2" marker-end="url(#arr)"/>
+  <text x="614" y="334" font-size="12" font-weight="700" fill="#565656">ĐỌC CHỈ MỤC</text>
 
   <!-- Lane II: Online -->
-  <rect x="12" y="346" width="1176" height="362" rx="14" fill="#F7F9FD" stroke="#CFD9EC" stroke-width="1.5"/>
-  <rect x="30" y="360" width="210" height="30" rx="6" fill="#204195"/>
+  <rect x="12" y="346" width="1176" height="362" rx="14" fill="#F8F8F8" stroke="#CACACA" stroke-width="1.5"/>
+  <rect x="30" y="360" width="210" height="30" rx="6" fill="#303030"/>
   <text x="44" y="380" font-size="14" font-weight="700" fill="#FFFFFF">II · ONLINE PIPELINE</text>
 
   <!-- User node -->
-  <rect x="38" y="408" width="138" height="108" rx="10" fill="#FFFFFF" stroke="#CFD9EC" stroke-width="1.5"/>
-  <text x="107" y="456" font-size="17" font-weight="700" fill="#182235" text-anchor="middle">Người dùng</text>
-  <text x="107" y="482" font-size="14" fill="#5B6880" text-anchor="middle">Đặt câu hỏi</text>
+  <rect x="38" y="408" width="138" height="108" rx="10" fill="#FFFFFF" stroke="#CACACA" stroke-width="1.5"/>
+  <text x="107" y="456" font-size="17" font-weight="700" fill="#252525" text-anchor="middle">Người dùng</text>
+  <text x="107" y="482" font-size="14" fill="#565656" text-anchor="middle">Đặt câu hỏi</text>
 
-  <line x1="176" y1="462" x2="232" y2="462" stroke="#204195" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="176" y1="462" x2="232" y2="462" stroke="#303030" stroke-width="2" marker-end="url(#arr)"/>
 
   <!-- Stage 4 -->
-  <rect x="238" y="408" width="260" height="108" rx="10" fill="#FFFFFF" stroke="#CFD9EC" stroke-width="1.5"/>
-  <text x="256" y="438" font-size="17" font-weight="700" fill="#204195">4 · Cổng vào &amp; phân tích</text>
-  <text x="256" y="466" font-size="15" fill="#182235">Jev phân tích ý định</text>
-  <text x="256" y="490" font-size="15" fill="#5B6880">Trích địa chỉ pháp lý</text>
+  <rect x="238" y="408" width="260" height="108" rx="10" fill="#FFFFFF" stroke="#CACACA" stroke-width="1.5"/>
+  <text x="256" y="438" font-size="17" font-weight="700" fill="#303030">4 · Cổng vào &amp; phân tích</text>
+  <text x="256" y="466" font-size="15" fill="#252525">Jev phân tích ý định</text>
+  <text x="256" y="490" font-size="15" fill="#565656">Trích địa chỉ pháp lý</text>
 
-  <line x1="498" y1="462" x2="546" y2="462" stroke="#204195" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="498" y1="462" x2="546" y2="462" stroke="#303030" stroke-width="2" marker-end="url(#arr)"/>
 
   <!-- Stage 5 -->
-  <rect x="552" y="408" width="290" height="108" rx="10" fill="#FFFFFF" stroke="#CFD9EC" stroke-width="1.5"/>
-  <text x="570" y="438" font-size="17" font-weight="700" fill="#204195">5 · Hybrid retrieval + RRF</text>
-  <text x="570" y="466" font-size="15" fill="#182235">BM25 + Dense embedding</text>
-  <text x="570" y="490" font-size="15" fill="#5B6880">Gộp RRF (k=60) → 20 ứng viên</text>
+  <rect x="552" y="408" width="290" height="108" rx="10" fill="#FFFFFF" stroke="#CACACA" stroke-width="1.5"/>
+  <text x="570" y="438" font-size="17" font-weight="700" fill="#303030">5 · Hybrid retrieval + RRF</text>
+  <text x="570" y="466" font-size="15" fill="#252525">BM25 + Dense embedding</text>
+  <text x="570" y="490" font-size="15" fill="#565656">Gộp RRF (k=60) → 20 ứng viên</text>
 
-  <line x1="842" y1="462" x2="890" y2="462" stroke="#204195" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="842" y1="462" x2="890" y2="462" stroke="#303030" stroke-width="2" marker-end="url(#arr)"/>
 
   <!-- Stage 6 -->
-  <rect x="896" y="408" width="268" height="108" rx="10" fill="#FFFFFF" stroke="#CFD9EC" stroke-width="1.5"/>
-  <text x="914" y="438" font-size="17" font-weight="700" fill="#204195">6 · Rerank (Jev)</text>
-  <text x="914" y="466" font-size="15" fill="#182235">Xếp lại 20 → 10 ứng viên</text>
-  <text x="914" y="490" font-size="15" fill="#5B6880">Độ trễ và chi phí đo riêng</text>
+  <rect x="896" y="408" width="268" height="108" rx="10" fill="#FFFFFF" stroke="#CACACA" stroke-width="1.5"/>
+  <text x="914" y="438" font-size="17" font-weight="700" fill="#303030">6 · Rerank (Jev)</text>
+  <text x="914" y="466" font-size="15" fill="#252525">Xếp lại 20 → 10 ứng viên</text>
+  <text x="914" y="490" font-size="15" fill="#565656">Độ trễ và chi phí đo riêng</text>
 
-  <line x1="1030" y1="516" x2="1030" y2="564" stroke="#B57600" stroke-width="2.2" marker-end="url(#arrGold)"/>
+  <line x1="1030" y1="516" x2="1030" y2="564" stroke="#101010" stroke-width="2.2" marker-end="url(#arrGold)"/>
 
   <!-- Stage 7 (HIGHLIGHTED) -->
-  <rect x="896" y="570" width="268" height="118" rx="10" fill="#FFF9EA" stroke="#FCB625" stroke-width="2.4"/>
-  <text x="914" y="600" font-size="17" font-weight="700" fill="#B57600">7 · Bước cấu trúc pháp lý</text>
-  <text x="914" y="628" font-size="15" fill="#182235">• Tra hiệu lực</text>
-  <text x="914" y="652" font-size="15" fill="#182235">• Tra địa chỉ Điều/Khoản/Điểm</text>
-  <text x="914" y="675" font-size="13" font-weight="700" fill="#B57600">Lớp riêng của kiến trúc này</text>
+  <rect x="896" y="570" width="268" height="118" rx="10" fill="#EEEEEE" stroke="#444444" stroke-width="2.4"/>
+  <text x="914" y="600" font-size="17" font-weight="700" fill="#101010">7 · Bước cấu trúc pháp lý</text>
+  <text x="914" y="628" font-size="15" fill="#252525">• Tra hiệu lực</text>
+  <text x="914" y="652" font-size="15" fill="#252525">• Tra địa chỉ Điều/Khoản/Điểm</text>
+  <text x="914" y="675" font-size="13" font-weight="700" fill="#101010">Lớp riêng của kiến trúc này</text>
 
-  <line x1="896" y1="629" x2="848" y2="629" stroke="#B57600" stroke-width="2.2" marker-end="url(#arrGold)"/>
+  <line x1="896" y1="629" x2="848" y2="629" stroke="#101010" stroke-width="2.2" marker-end="url(#arrGold)"/>
 
   <!-- Stage 8 -->
-  <rect x="552" y="570" width="290" height="118" rx="10" fill="#FFFFFF" stroke="#CFD9EC" stroke-width="1.5"/>
-  <text x="570" y="602" font-size="17" font-weight="700" fill="#204195">8 · Sinh câu trả lời</text>
-  <text x="570" y="630" font-size="15" fill="#182235">Mô hình sinh văn bản</text>
-  <text x="570" y="655" font-size="15" fill="#5B6880">10 chunk (~3.010 token) + rubric</text>
+  <rect x="552" y="570" width="290" height="118" rx="10" fill="#FFFFFF" stroke="#CACACA" stroke-width="1.5"/>
+  <text x="570" y="602" font-size="17" font-weight="700" fill="#303030">8 · Sinh câu trả lời</text>
+  <text x="570" y="630" font-size="15" fill="#252525">Mô hình sinh văn bản</text>
+  <text x="570" y="655" font-size="15" fill="#565656">10 chunk (~3.010 token) + rubric</text>
 
-  <line x1="552" y1="629" x2="504" y2="629" stroke="#204195" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="552" y1="629" x2="504" y2="629" stroke="#303030" stroke-width="2" marker-end="url(#arr)"/>
 
   <!-- Stage 9 (HIGHLIGHTED) -->
-  <rect x="238" y="570" width="260" height="118" rx="10" fill="#FFF9EA" stroke="#FCB625" stroke-width="2.4"/>
-  <text x="256" y="600" font-size="17" font-weight="700" fill="#B57600">9 · Kiểm tra trích dẫn</text>
-  <text x="256" y="628" font-size="15" fill="#182235">Đối chiếu tất định với bằng chứng</text>
-  <text x="256" y="652" font-size="15" fill="#182235">Sai → sinh lại 1 lần</text>
-  <text x="256" y="675" font-size="13" font-weight="700" fill="#B57600">Nặng → từ chối · nhẹ → cảnh báo</text>
+  <rect x="238" y="570" width="260" height="118" rx="10" fill="#EEEEEE" stroke="#444444" stroke-width="2.4"/>
+  <text x="256" y="600" font-size="17" font-weight="700" fill="#101010">9 · Kiểm tra trích dẫn</text>
+  <text x="256" y="628" font-size="15" fill="#252525">Đối chiếu tất định với bằng chứng</text>
+  <text x="256" y="652" font-size="15" fill="#252525">Sai → sinh lại 1 lần</text>
+  <text x="256" y="675" font-size="13" font-weight="700" fill="#101010">Nặng → từ chối · nhẹ → cảnh báo</text>
 
-  <line x1="238" y1="629" x2="182" y2="629" stroke="#204195" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="238" y1="629" x2="182" y2="629" stroke="#303030" stroke-width="2" marker-end="url(#arr)"/>
 
   <!-- Stage 10 -->
-  <rect x="38" y="570" width="138" height="118" rx="10" fill="#FFFFFF" stroke="#CFD9EC" stroke-width="1.5"/>
-  <text x="107" y="606" font-size="16" font-weight="700" fill="#204195" text-anchor="middle">10 · Trả lời</text>
-  <text x="107" y="633" font-size="14" fill="#182235" text-anchor="middle">Kèm đoạn trích</text>
-  <text x="107" y="657" font-size="14" fill="#5B6880" text-anchor="middle">&amp; ghi trace</text>
+  <rect x="38" y="570" width="138" height="118" rx="10" fill="#FFFFFF" stroke="#CACACA" stroke-width="1.5"/>
+  <text x="107" y="606" font-size="16" font-weight="700" fill="#303030" text-anchor="middle">10 · Trả lời</text>
+  <text x="107" y="633" font-size="14" fill="#252525" text-anchor="middle">Kèm đoạn trích</text>
+  <text x="107" y="657" font-size="14" fill="#565656" text-anchor="middle">&amp; ghi trace</text>
 
-  <line x1="107" y1="570" x2="107" y2="522" stroke="#204195" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="107" y1="570" x2="107" y2="522" stroke="#303030" stroke-width="2" marker-end="url(#arr)"/>
 </svg>
