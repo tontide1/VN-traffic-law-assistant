@@ -1,41 +1,61 @@
 # VN Traffic Law Assistant
 
-Trợ lý AI tra cứu pháp luật Việt Nam về **trật tự, an toàn giao thông đường bộ** và **hoạt động đường bộ**, dựa trên kho văn bản cấu trúc theo cây quy phạm (`corpus_v2`), bước cấu trúc pháp lý (VBHN/sửa đổi/bãi bỏ/hiệu lực tương lai), và kiểm trích dẫn tất định phân tầng.
+**English** · [Tiếng Việt](README.vi.md)
 
-[![Pipeline RAG: cắt đoạn theo cây điều khoản, truy hồi lai BM25 và pgvector, đối chiếu hiệu lực và kiểm tra trích dẫn trước khi trả lời](RAG-PIPELINE.png)](RAG-PIPELINE.png)
+An AI assistant that answers questions about **Vietnamese road traffic safety and road operations** with citations to the relevant legal provisions.
 
-## Kiến trúc & Công nghệ
+The retrieval-augmented generation (RAG) pipeline preserves the hierarchy of articles, clauses, and points when splitting legal texts. It combines keyword and vector search, checks for amendments and repeals, and verifies citations against the retrieved evidence. If a serious citation error persists after one retry, the assistant declines to answer.
 
-- **Backend (`backend/`, `traffic_law_chatbot`)**: FastAPI, async `psycopg`, PostgreSQL + `pgvector` (exact cosine scan), BM25 Python thuần trong RAM, điều phối trực tuyến bằng LangGraph. Quản lý môi trường bằng `uv`.
-- **Embedding (`embedding-service/`)**: `AITeamVN/Vietnamese_Embedding` chạy ONNX Runtime CPU (CLS pooling + L2 normalize) sau API chuẩn OpenAI `/v1/embeddings`.
-- **LLM & Decision Models (OpenRouter)**: `typesafe/jev-1.14` (`/api/alpha/decisions`) cho Input Gate + Rerank; `deepseek/deepseek-v4.1-flash` cho Generator + Rewriter có điều kiện.
-- **Frontend (`frontend/`)**: React + Vite + Tailwind (Chat SPA + Admin SPA), quản lý bằng `bun`.
+[![RAG pipeline for Vietnamese traffic law: tree-based chunking, hybrid retrieval, legal validity checks and citation verification](RAG-PIPELINE.en.png)](RAG-PIPELINE.en.png)
 
-## Khởi chạy & Kiểm chứng nhanh
+## Architecture & technology
+
+- **Backend (`backend/`, `traffic_law_chatbot`)**: FastAPI, async `psycopg`, PostgreSQL with `pgvector` for exact cosine search, and an in-memory BM25 implementation in Python. LangGraph orchestrates the query pipeline. Python environments are managed with `uv`.
+- **Embeddings (`embedding-service/`)**: `AITeamVN/Vietnamese_Embedding` runs on CPU with ONNX Runtime, CLS pooling, and L2 normalization behind an OpenAI-compatible `/v1/embeddings` endpoint.
+- **Models (OpenRouter)**: `typesafe/jev-1.14` handles input screening and reranking via `/api/alpha/decisions`. `deepseek/deepseek-v4.1-flash` generates answers and rewrites queries when needed.
+- **Frontend (`frontend/`)**: Chat and Admin single-page apps built with React, Vite, and Tailwind CSS, managed with Bun.
+
+## Quick checks
+
+Run from the repository root with Docker Compose, `uv`, and Bun installed. Use a dedicated database for backend tests (`TEST_DATABASE_URL`); see [CONTEXT.md](CONTEXT.md).
 
 ```bash
-# PostgreSQL + pgvector dev (:5433)
+# PostgreSQL + pgvector for development (port 5433)
 docker compose -f deploy/docker-compose.dev.yml up -d
 
-# Backend & Embedding Service
-cd backend && uv run ruff check && uv run pytest
-cd embedding-service && uv run ruff check && uv run pytest
+# Backend and embedding service
+(cd backend && uv run ruff check && uv run pytest)
+(cd embedding-service && uv run ruff check && uv run pytest)
 
 # Frontend
 cd frontend
 bun install
 bun run test
 bun run build
-bun run mock                      # Mock SSE server (port 8001)
+```
+
+## Preview the chat UI with mock data
+
+After installing the frontend dependencies, open two terminals at the repository root:
+
+```bash
+# Terminal 1
+cd frontend
+bun run mock
+```
+
+```bash
+# Terminal 2
+cd frontend
 API_TARGET=http://127.0.0.1:8001 bun run dev
 ```
 
-## Tài liệu
+## Documentation (Vietnamese)
 
-- [AGENTS.md](AGENTS.md) — Điểm vào, tooling và ràng buộc cho AI agent.
-- [ARCHITECTURE.md](ARCHITECTURE.md) — Kiến trúc hai làn, bất biến hệ thống, mục lục 9 ADR ([docs/adr/](docs/adr/)).
-- [GLOSSARY.md](GLOSSARY.md) — Từ điển thuật ngữ miền.
-- [CONTEXT.md](CONTEXT.md) — Bản đồ monorepo, lưu ý `corpus_v2`, hợp đồng HTTP/SSE và lệnh chạy.
-- [ROADMAP.md](ROADMAP.md) — Lộ trình M0–M4 và checklist triển khai P0–P9.
-- [docs/runbooks/legal-corpus-operations.md](docs/runbooks/legal-corpus-operations.md) — Vận hành pháp lý: theo dõi vbpl.vn, phê duyệt và phát hành/rollback corpus.
-- [HANDOFF.md](HANDOFF.md) — Ghi chú bàn giao giữa các phiên làm việc lớn.
+- [AGENTS.md](AGENTS.md) — Tooling and repository conventions for coding agents.
+- [ARCHITECTURE.md](ARCHITECTURE.md) — Offline indexing, online retrieval, system invariants, and [architecture decisions](docs/adr/).
+- [GLOSSARY.md](GLOSSARY.md) — Legal and technical terminology.
+- [CONTEXT.md](CONTEXT.md) — Repository layout, `corpus_v2` notes, HTTP/SSE contracts, and local setup.
+- [ROADMAP.md](ROADMAP.md) — Milestones M0–M4 and implementation checklists P0–P9.
+- [Legal corpus operations](docs/runbooks/legal-corpus-operations.md) — Monitoring vbpl.vn, approving changes, releasing updates, and rolling back the corpus.
+- [HANDOFF.md](HANDOFF.md) — Engineering handoff notes.

@@ -1,0 +1,140 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 858" width="1200" height="858" role="img" aria-labelledby="title desc">
+  <title id="title">RAG architecture for Vietnamese traffic law</title>
+  <desc id="desc">Legal texts are split along provision boundaries and indexed by keyword and vector. Each query goes through hybrid retrieval and reranking. The system checks which provisions apply, generates an answer, verifies citations and blocks serious errors.</desc>
+  <defs>
+    <pattern id="grid" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="11" cy="11" r="1" fill="#303030"/>
+    </pattern>
+    <linearGradient id="surface" x2="0" y2="1">
+      <stop stop-color="#242424"/><stop offset="1" stop-color="#1b1b1b"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path fill="#d6d6d6" d="M0 0 10 5 0 10Z"/>
+    </marker>
+    <style>
+      text { font-family: 'Be Vietnam Pro', Arial, sans-serif; fill: #fafafa; font-size: 24px; font-weight: 600 }
+      .meta, .step { font-family: 'JetBrains Mono', monospace; font-size: 17px; letter-spacing: 1.5px; font-weight: 500; fill: #bcbcbc }
+      .step { text-anchor: end }
+      .body { font-size: 20px; font-weight: 400; fill: #c8c8c8 }
+      .card { fill: url(#surface); stroke: #494949; stroke-width: 1.5 }
+      .focus .card { fill: #f2f2f2; stroke: #fff }
+      .focus text { fill: #111 }
+      .focus .body, .focus .step { fill: #414141 }
+      .icon { fill: none; stroke: #eee; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round }
+      .focus .icon { stroke: #171717 }
+      .flow { fill: none; stroke: #d6d6d6; stroke-width: 2.5; marker-end: url(#arrow) }
+    </style>
+  </defs>
+  <rect width="1200" height="858" rx="22" fill="#101010"/>
+  <rect width="1200" height="858" rx="22" fill="url(#grid)"/>
+
+  <text x="44" y="66" style="font-size:40px;font-weight:700;letter-spacing:-1px">RAG for Vietnamese traffic law</text>
+  <g transform="translate(877 40)">
+    <rect y="5" width="15" height="15" rx="3" fill="#f2f2f2"/>
+    <text x="28" y="19" class="meta" style="letter-spacing:0">Legal safeguards</text>
+  </g>
+
+  <!-- Offline indexing -->
+  <text x="46" y="125" class="meta">OFFLINE  /  INDEXING</text>
+  <path d="M340 119H1154" stroke="#444"/>
+  <g transform="translate(46 146)">
+    <rect class="card" width="332" height="152" rx="15"/>
+    <g class="icon" transform="translate(24 19)">
+      <path d="M5 1H21L29 9V31H5ZM21 1V10H29M11 16H23M11 22H19"/>
+    </g>
+    <text class="step" x="308" y="43">01</text>
+    <text x="24" y="85">Legal hierarchy</text>
+    <text x="24" y="122" class="body">Article → Clause → Point</text>
+  </g>
+  <path class="flow" d="M380 222H430"/>
+  <g class="focus" transform="translate(434 146)">
+    <rect class="card" width="332" height="152" rx="15"/>
+    <g class="icon" transform="translate(24 19)">
+      <rect x="1" y="1" width="11" height="9" rx="2"/><rect x="18" y="12" width="13" height="7" rx="2"/><rect x="18" y="24" width="13" height="7" rx="2"/>
+      <path d="M6 11V27.5H18M6 15.5H18"/>
+    </g>
+    <text class="step" x="308" y="43">02</text>
+    <text x="24" y="85">Tree-based chunking</text>
+    <text x="24" y="122" class="body">Keep provisions in context</text>
+  </g>
+  <path class="flow" d="M768 222H818"/>
+  <g transform="translate(822 146)">
+    <rect class="card" width="332" height="152" rx="15"/>
+    <g class="icon" transform="translate(24 19)">
+      <ellipse cx="16" cy="6" rx="14" ry="5"/><path d="M2 6V26C2 33 30 33 30 26V6M2 16C2 23 30 23 30 16"/>
+    </g>
+    <text class="step" x="308" y="43">03</text>
+    <text x="24" y="85">Search indexes</text>
+    <text x="24" y="122" class="body">BM25 + pgvector</text>
+  </g>
+  <path class="flow" d="M988 300V318Q988 332 974 332H614Q600 332 600 346V364"/>
+
+  <!-- Online retrieval and generation -->
+  <text x="46" y="339" class="meta">ONLINE  /  PER QUERY</text>
+  <path d="M340 333H558" stroke="#444"/>
+  <g transform="translate(46 368)">
+    <rect class="card" width="332" height="152" rx="15"/>
+    <g class="icon" transform="translate(24 19)">
+      <path d="M7 2H25Q31 2 31 8V19Q31 25 25 25H14L5 31V25Q1 24 1 19V8Q1 2 7 2ZM8 11H24M8 17H18"/>
+    </g>
+    <text class="step" x="308" y="43">04</text>
+    <text x="24" y="85">Query analysis</text>
+    <text x="24" y="122" class="body">Identify intent and citations</text>
+  </g>
+  <path class="flow" d="M380 444H430"/>
+  <g transform="translate(434 368)">
+    <rect class="card" width="332" height="152" rx="15"/>
+    <g class="icon" transform="translate(24 19)">
+      <circle cx="13" cy="13" r="11"/><path d="M21 21L31 31M8 11H18M8 16H14"/>
+    </g>
+    <text class="step" x="308" y="43">05</text>
+    <text x="24" y="85">Hybrid retrieval</text>
+    <text x="24" y="122" class="body">Keyword + vector → RRF</text>
+  </g>
+  <path class="flow" d="M768 444H818"/>
+  <g transform="translate(822 368)">
+    <rect class="card" width="332" height="152" rx="15"/>
+    <g class="icon" transform="translate(24 19)">
+      <path d="M2 5H20M2 13H15M2 21H10M25 4V29M19 23L25 29 31 23"/>
+    </g>
+    <text class="step" x="308" y="43">06</text>
+    <text x="24" y="85">Reranking</text>
+    <text x="24" y="122" class="body">Jev · Up to 20 candidates</text>
+  </g>
+  <path class="flow" d="M988 522V560"/>
+  <g class="focus" transform="translate(822 564)">
+    <rect class="card" width="332" height="152" rx="15"/>
+    <g class="icon" transform="translate(24 19)">
+      <path d="M16 1V30M7 30H25M3 8L16 5 29 8M6 8L1 20H11ZM26 8L21 20H31ZM1 20Q6 27 11 20M21 20Q26 27 31 20"/>
+    </g>
+    <text class="step" x="308" y="43">07</text>
+    <text x="24" y="85">Legal validity</text>
+    <text x="24" y="122" class="body">Check changes and repeals</text>
+  </g>
+  <path class="flow" d="M820 640H770"/>
+  <g transform="translate(434 564)">
+    <rect class="card" width="332" height="152" rx="15"/>
+    <g class="icon" transform="translate(24 19)">
+      <path d="M3 23L22 4Q25 1 28 4L30 6Q32 9 29 12L10 30 1 31ZM19 7L26 15M17 30H31"/>
+    </g>
+    <text class="step" x="308" y="43">08</text>
+    <text x="24" y="85">Answer generation</text>
+    <text x="24" y="122" class="body">DeepSeek · Up to 10 excerpts</text>
+  </g>
+  <path class="flow" d="M432 640H382"/>
+  <g class="focus" transform="translate(46 564)">
+    <rect class="card" width="332" height="152" rx="15"/>
+    <g class="icon" transform="translate(24 19)">
+      <path d="M16 1L29 6V14Q29 25 16 32Q3 25 3 14V6ZM10 16L14 20 23 11"/>
+    </g>
+    <text class="step" x="308" y="43">09</text>
+    <text x="24" y="85">Citation checks</text>
+    <text x="24" y="122" class="body">Retry once on failure</text>
+  </g>
+  <path class="flow" d="M212 718V756"/>
+  <rect x="46" y="760" width="1108" height="64" rx="14" fill="#222" stroke="#555"/>
+  <text x="70" y="800" class="meta">10</text>
+  <text x="124" y="801">Answer with sources</text>
+  <path d="M402 776V808" stroke="#626262"/>
+  <text x="434" y="800" class="body">Warn on numeric mismatches · Refuse on critical errors</text>
+</svg>
