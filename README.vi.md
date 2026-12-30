@@ -1,4 +1,4 @@
-# VN Traffic Law Assistant
+# Vietnam Traffic Law AI Platform
 
 [English](README.md) · **Tiếng Việt**
 
