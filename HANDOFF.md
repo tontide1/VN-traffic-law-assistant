@@ -15,6 +15,12 @@ Không ghi bí mật, khoá API, nội dung `.env`.
 
 ---
 
+## Phiên 2026-12-30 — Nghiệm thu video giới thiệu sản phẩm
+
+- Người dùng duyệt bản **5:54** tại `.scratch/product-demo/output/under-6m/showcase.mp4`, không phải bản 9:50 hoặc 7:52. Đã đóng checklist trong `.scratch/product-demo/spec.md`; xem `progress.md` cùng thư mục để tìm nguồn dựng và lịch sử duyệt.
+- Kiểm chứng trong thư mục bản cuối: `ffprobe`, `node check-master.mjs`, `node split-final.mjs` và giải mã FFmpeg đạt. 10.633 khung 1080p30, 8 chương, 28 clip khớp dữ liệu hình bản tổng. Không còn cảnh chờ duyệt.
+- Chỉ ghi bàn giao vào Git trên nền `dca52f5`. Video, bản ghi và dự án dựng nằm ngoài Git, không có trong bản clone mới. Không tự công khai nguồn hoặc chạy lại thao tác demo. Cảnh 23 dùng một lượt kiểm tra riêng, không chứng minh lịch định kỳ đã chạy.
+
 ## Phiên 2026-12-28 — Tinh giản Chat và Admin sau rà soát UI/UX
 
 - **Thay đổi**: `frontend/src/App.tsx` và `components/` phân biệt lỗi tải với lịch sử rỗng, giữ nháp trong bộ nhớ theo hội thoại, xác nhận trước khi bật Jev và tải lại quyền khi trở về từ liên kết ChatGPT. `frontend/src/admin/` mở Tổng quan mặc định, thu gọn thống kê, điều hướng và bảng trên màn hình nhỏ. Cả hai ứng dụng báo lỗi khi đăng xuất thất bại.
