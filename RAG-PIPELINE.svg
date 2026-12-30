@@ -1,130 +1,140 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" width="1200" height="720">
-  
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 858" width="1200" height="858" role="img" aria-labelledby="title desc">
+  <title id="title">Kiến trúc RAG cho tra cứu luật giao thông Việt Nam</title>
+  <desc id="desc">Văn bản được cắt theo cây điều khoản và lập chỉ mục từ khóa lẫn vector. Mỗi câu hỏi được phân tích, truy hồi lai và xếp hạng. Hệ thống đối chiếu hiệu lực trước khi sinh câu trả lời, kiểm tra trích dẫn và chặn lỗi nghiêm trọng.</desc>
   <defs>
-    <marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#303030"/>
+    <pattern id="grid" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="11" cy="11" r="1" fill="#303030"/>
+    </pattern>
+    <linearGradient id="surface" x2="0" y2="1">
+      <stop stop-color="#242424"/><stop offset="1" stop-color="#1b1b1b"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path fill="#d6d6d6" d="M0 0 10 5 0 10Z"/>
     </marker>
-    <marker id="arrGold" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#101010"/>
-    </marker>
-    <marker id="arrMuted" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#565656"/>
-    </marker>
+    <style>
+      text { font-family: 'Be Vietnam Pro', Arial, sans-serif; fill: #fafafa; font-size: 24px; font-weight: 600 }
+      .meta, .step { font-family: 'JetBrains Mono', monospace; font-size: 17px; letter-spacing: 1.5px; font-weight: 500; fill: #bcbcbc }
+      .step { text-anchor: end }
+      .body { font-size: 20px; font-weight: 400; fill: #c8c8c8 }
+      .card { fill: url(#surface); stroke: #494949; stroke-width: 1.5 }
+      .focus .card { fill: #f2f2f2; stroke: #fff }
+      .focus text { fill: #111 }
+      .focus .body, .focus .step { fill: #414141 }
+      .icon { fill: none; stroke: #eee; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round }
+      .focus .icon { stroke: #171717 }
+      .flow { fill: none; stroke: #d6d6d6; stroke-width: 2.5; marker-end: url(#arrow) }
+    </style>
   </defs>
-  <style>
-    text { font-family: "Liberation Sans", Arial, sans-serif; }
-  </style>
+  <rect width="1200" height="858" rx="22" fill="#101010"/>
+  <rect width="1200" height="858" rx="22" fill="url(#grid)"/>
 
-  <rect width="1200" height="720" fill="#FFFFFF"/>
+  <text x="44" y="66" style="font-size:40px;font-weight:700;letter-spacing:-1px">RAG cho luật giao thông Việt Nam</text>
+  <g transform="translate(877 40)">
+    <rect y="5" width="15" height="15" rx="3" fill="#f2f2f2"/>
+    <text x="28" y="19" class="meta" style="letter-spacing:0">Xử lý riêng cho luật</text>
+  </g>
 
-  <!-- Lane I: Offline -->
-  <rect x="12" y="12" width="1176" height="202" rx="14" fill="#F8F8F8" stroke="#CACACA" stroke-width="1.5"/>
-  <rect x="30" y="26" width="210" height="30" rx="6" fill="#303030"/>
-  <text x="44" y="46" font-size="14" font-weight="700" fill="#FFFFFF">I · OFFLINE PIPELINE</text>
+  <!-- Offline indexing -->
+  <text x="46" y="125" class="meta">OFFLINE  /  LẬP CHỈ MỤC</text>
+  <path d="M340 119H1154" stroke="#444"/>
+  <g transform="translate(46 146)">
+    <rect class="card" width="332" height="152" rx="15"/>
+    <g class="icon" transform="translate(24 19)">
+      <path d="M5 1H21L29 9V31H5ZM21 1V10H29M11 16H23M11 22H19"/>
+    </g>
+    <text class="step" x="308" y="43">01</text>
+    <text x="24" y="85">Cây văn bản luật</text>
+    <text x="24" y="122" class="body">Điều → Khoản → Điểm</text>
+  </g>
+  <path class="flow" d="M380 222H430"/>
+  <g class="focus" transform="translate(434 146)">
+    <rect class="card" width="332" height="152" rx="15"/>
+    <g class="icon" transform="translate(24 19)">
+      <rect x="1" y="1" width="11" height="9" rx="2"/><rect x="18" y="12" width="13" height="7" rx="2"/><rect x="18" y="24" width="13" height="7" rx="2"/>
+      <path d="M6 11V27.5H18M6 15.5H18"/>
+    </g>
+    <text class="step" x="308" y="43">02</text>
+    <text x="24" y="85">Cắt đoạn theo cây</text>
+    <text x="24" y="122" class="body">Giữ ngữ cảnh điều khoản</text>
+  </g>
+  <path class="flow" d="M768 222H818"/>
+  <g transform="translate(822 146)">
+    <rect class="card" width="332" height="152" rx="15"/>
+    <g class="icon" transform="translate(24 19)">
+      <ellipse cx="16" cy="6" rx="14" ry="5"/><path d="M2 6V26C2 33 30 33 30 26V6M2 16C2 23 30 23 30 16"/>
+    </g>
+    <text class="step" x="308" y="43">03</text>
+    <text x="24" y="85">Kho chỉ mục</text>
+    <text x="24" y="122" class="body">BM25 + pgvector</text>
+  </g>
+  <path class="flow" d="M988 300V318Q988 332 974 332H614Q600 332 600 346V364"/>
 
-  <!-- Stage 1 -->
-  <rect x="38" y="72" width="308" height="122" rx="10" fill="#FFFFFF" stroke="#CACACA" stroke-width="1.5"/>
-  <text x="58" y="103" font-size="18" font-weight="700" fill="#303030">1 · Chuẩn hóa &amp; phân rã cây</text>
-  <text x="58" y="133" font-size="15" fill="#252525">50 văn bản · 32.040 dòng nút</text>
-  <text x="58" y="158" font-size="15" fill="#565656">1.239 điều · 4.947 quan hệ tham chiếu</text>
-
-  <line x1="346" y1="133" x2="438" y2="133" stroke="#303030" stroke-width="2" marker-end="url(#arr)"/>
-  <text x="392" y="121" font-size="12" font-weight="700" fill="#565656" text-anchor="middle">CÂY VĂN BẢN</text>
-
-  <!-- Stage 2 -->
-  <rect x="444" y="72" width="308" height="122" rx="10" fill="#EEEEEE" stroke="#444444" stroke-width="2.2"/>
-  <text x="464" y="103" font-size="18" font-weight="700" fill="#101010">2 · Provision-tree chunking</text>
-  <text x="464" y="133" font-size="15" fill="#252525">Trần 512 / 768 / 1.024 token</text>
-  <text x="464" y="158" font-size="15" fill="#565656">Luôn mang lời dẫn của nút cha</text>
-
-  <line x1="752" y1="133" x2="844" y2="133" stroke="#303030" stroke-width="2" marker-end="url(#arr)"/>
-  <text x="798" y="121" font-size="12" font-weight="700" fill="#565656" text-anchor="middle">CHUNK</text>
-
-  <!-- Stage 3 -->
-  <rect x="850" y="72" width="314" height="122" rx="10" fill="#FFFFFF" stroke="#CACACA" stroke-width="1.5"/>
-  <text x="870" y="103" font-size="18" font-weight="700" fill="#303030">3 · Indexing song song</text>
-  <text x="870" y="133" font-size="15" fill="#252525">BM25 (k1=1,5 · b=0,75)</text>
-  <text x="870" y="158" font-size="15" fill="#565656">Nhúng 1.024 chiều · ONNX Runtime CPU</text>
-
-  <!-- Shared Index -->
-  <line x1="1006" y1="194" x2="1006" y2="262" stroke="#303030" stroke-width="2"/>
-  <line x1="1006" y1="262" x2="808" y2="262" stroke="#303030" stroke-width="2" marker-end="url(#arr)"/>
-  <text x="910" y="252" font-size="12" font-weight="700" fill="#565656" text-anchor="middle">GHI CHỈ MỤC</text>
-
-  <rect x="394" y="232" width="408" height="72" rx="12" fill="#E1E1E1" stroke="#303030" stroke-width="2"/>
-  <text x="598" y="261" font-size="17" font-weight="700" fill="#141414" text-anchor="middle">Kho chỉ mục (pgvector · cosine 1.024)</text>
-  <text x="598" y="287" font-size="15" fill="#303030" text-anchor="middle">PostgreSQL · BM25 · 3.190 chunk · 28 văn bản</text>
-
-  <line x1="598" y1="304" x2="598" y2="354" stroke="#303030" stroke-width="2" marker-end="url(#arr)"/>
-  <text x="614" y="334" font-size="12" font-weight="700" fill="#565656">ĐỌC CHỈ MỤC</text>
-
-  <!-- Lane II: Online -->
-  <rect x="12" y="346" width="1176" height="362" rx="14" fill="#F8F8F8" stroke="#CACACA" stroke-width="1.5"/>
-  <rect x="30" y="360" width="210" height="30" rx="6" fill="#303030"/>
-  <text x="44" y="380" font-size="14" font-weight="700" fill="#FFFFFF">II · ONLINE PIPELINE</text>
-
-  <!-- User node -->
-  <rect x="38" y="408" width="138" height="108" rx="10" fill="#FFFFFF" stroke="#CACACA" stroke-width="1.5"/>
-  <text x="107" y="456" font-size="17" font-weight="700" fill="#252525" text-anchor="middle">Người dùng</text>
-  <text x="107" y="482" font-size="14" fill="#565656" text-anchor="middle">Đặt câu hỏi</text>
-
-  <line x1="176" y1="462" x2="232" y2="462" stroke="#303030" stroke-width="2" marker-end="url(#arr)"/>
-
-  <!-- Stage 4 -->
-  <rect x="238" y="408" width="260" height="108" rx="10" fill="#FFFFFF" stroke="#CACACA" stroke-width="1.5"/>
-  <text x="256" y="438" font-size="17" font-weight="700" fill="#303030">4 · Cổng vào &amp; phân tích</text>
-  <text x="256" y="466" font-size="15" fill="#252525">Jev phân tích ý định</text>
-  <text x="256" y="490" font-size="15" fill="#565656">Trích địa chỉ pháp lý</text>
-
-  <line x1="498" y1="462" x2="546" y2="462" stroke="#303030" stroke-width="2" marker-end="url(#arr)"/>
-
-  <!-- Stage 5 -->
-  <rect x="552" y="408" width="290" height="108" rx="10" fill="#FFFFFF" stroke="#CACACA" stroke-width="1.5"/>
-  <text x="570" y="438" font-size="17" font-weight="700" fill="#303030">5 · Hybrid retrieval + RRF</text>
-  <text x="570" y="466" font-size="15" fill="#252525">BM25 + Dense embedding</text>
-  <text x="570" y="490" font-size="15" fill="#565656">Gộp RRF (k=60) → 20 ứng viên</text>
-
-  <line x1="842" y1="462" x2="890" y2="462" stroke="#303030" stroke-width="2" marker-end="url(#arr)"/>
-
-  <!-- Stage 6 -->
-  <rect x="896" y="408" width="268" height="108" rx="10" fill="#FFFFFF" stroke="#CACACA" stroke-width="1.5"/>
-  <text x="914" y="438" font-size="17" font-weight="700" fill="#303030">6 · Rerank (Jev)</text>
-  <text x="914" y="466" font-size="15" fill="#252525">Xếp lại 20 → 10 ứng viên</text>
-  <text x="914" y="490" font-size="15" fill="#565656">Độ trễ và chi phí đo riêng</text>
-
-  <line x1="1030" y1="516" x2="1030" y2="564" stroke="#101010" stroke-width="2.2" marker-end="url(#arrGold)"/>
-
-  <!-- Stage 7 (HIGHLIGHTED) -->
-  <rect x="896" y="570" width="268" height="118" rx="10" fill="#EEEEEE" stroke="#444444" stroke-width="2.4"/>
-  <text x="914" y="600" font-size="17" font-weight="700" fill="#101010">7 · Bước cấu trúc pháp lý</text>
-  <text x="914" y="628" font-size="15" fill="#252525">• Tra hiệu lực</text>
-  <text x="914" y="652" font-size="15" fill="#252525">• Tra địa chỉ Điều/Khoản/Điểm</text>
-  <text x="914" y="675" font-size="13" font-weight="700" fill="#101010">Lớp riêng của kiến trúc này</text>
-
-  <line x1="896" y1="629" x2="848" y2="629" stroke="#101010" stroke-width="2.2" marker-end="url(#arrGold)"/>
-
-  <!-- Stage 8 -->
-  <rect x="552" y="570" width="290" height="118" rx="10" fill="#FFFFFF" stroke="#CACACA" stroke-width="1.5"/>
-  <text x="570" y="602" font-size="17" font-weight="700" fill="#303030">8 · Sinh câu trả lời</text>
-  <text x="570" y="630" font-size="15" fill="#252525">Mô hình sinh văn bản</text>
-  <text x="570" y="655" font-size="15" fill="#565656">10 chunk (~3.010 token) + rubric</text>
-
-  <line x1="552" y1="629" x2="504" y2="629" stroke="#303030" stroke-width="2" marker-end="url(#arr)"/>
-
-  <!-- Stage 9 (HIGHLIGHTED) -->
-  <rect x="238" y="570" width="260" height="118" rx="10" fill="#EEEEEE" stroke="#444444" stroke-width="2.4"/>
-  <text x="256" y="600" font-size="17" font-weight="700" fill="#101010">9 · Kiểm tra trích dẫn</text>
-  <text x="256" y="628" font-size="15" fill="#252525">Đối chiếu tất định với bằng chứng</text>
-  <text x="256" y="652" font-size="15" fill="#252525">Sai → sinh lại 1 lần</text>
-  <text x="256" y="675" font-size="13" font-weight="700" fill="#101010">Nặng → từ chối · nhẹ → cảnh báo</text>
-
-  <line x1="238" y1="629" x2="182" y2="629" stroke="#303030" stroke-width="2" marker-end="url(#arr)"/>
-
-  <!-- Stage 10 -->
-  <rect x="38" y="570" width="138" height="118" rx="10" fill="#FFFFFF" stroke="#CACACA" stroke-width="1.5"/>
-  <text x="107" y="606" font-size="16" font-weight="700" fill="#303030" text-anchor="middle">10 · Trả lời</text>
-  <text x="107" y="633" font-size="14" fill="#252525" text-anchor="middle">Kèm đoạn trích</text>
-  <text x="107" y="657" font-size="14" fill="#565656" text-anchor="middle">&amp; ghi trace</text>
-
-  <line x1="107" y1="570" x2="107" y2="522" stroke="#303030" stroke-width="2" marker-end="url(#arr)"/>
+  <!-- Online retrieval and generation -->
+  <text x="46" y="339" class="meta">ONLINE  /  MỖI LƯỢT HỎI</text>
+  <path d="M340 333H558" stroke="#444"/>
+  <g transform="translate(46 368)">
+    <rect class="card" width="332" height="152" rx="15"/>
+    <g class="icon" transform="translate(24 19)">
+      <path d="M7 2H25Q31 2 31 8V19Q31 25 25 25H14L5 31V25Q1 24 1 19V8Q1 2 7 2ZM8 11H24M8 17H18"/>
+    </g>
+    <text class="step" x="308" y="43">04</text>
+    <text x="24" y="85">Phân tích câu hỏi</text>
+    <text x="24" y="122" class="body">Xác định ý định và điều luật</text>
+  </g>
+  <path class="flow" d="M380 444H430"/>
+  <g transform="translate(434 368)">
+    <rect class="card" width="332" height="152" rx="15"/>
+    <g class="icon" transform="translate(24 19)">
+      <circle cx="13" cy="13" r="11"/><path d="M21 21L31 31M8 11H18M8 16H14"/>
+    </g>
+    <text class="step" x="308" y="43">05</text>
+    <text x="24" y="85">Truy hồi lai</text>
+    <text x="24" y="122" class="body">Từ khóa + ngữ nghĩa → RRF</text>
+  </g>
+  <path class="flow" d="M768 444H818"/>
+  <g transform="translate(822 368)">
+    <rect class="card" width="332" height="152" rx="15"/>
+    <g class="icon" transform="translate(24 19)">
+      <path d="M2 5H20M2 13H15M2 21H10M25 4V29M19 23L25 29 31 23"/>
+    </g>
+    <text class="step" x="308" y="43">06</text>
+    <text x="24" y="85">Xếp hạng lại</text>
+    <text x="24" y="122" class="body">Jev · Tối đa 20 ứng viên</text>
+  </g>
+  <path class="flow" d="M988 522V560"/>
+  <g class="focus" transform="translate(822 564)">
+    <rect class="card" width="332" height="152" rx="15"/>
+    <g class="icon" transform="translate(24 19)">
+      <path d="M16 1V30M7 30H25M3 8L16 5 29 8M6 8L1 20H11ZM26 8L21 20H31ZM1 20Q6 27 11 20M21 20Q26 27 31 20"/>
+    </g>
+    <text class="step" x="308" y="43">07</text>
+    <text x="24" y="85">Đối chiếu hiệu lực</text>
+    <text x="24" y="122" class="body">Xét sửa đổi, bãi bỏ</text>
+  </g>
+  <path class="flow" d="M820 640H770"/>
+  <g transform="translate(434 564)">
+    <rect class="card" width="332" height="152" rx="15"/>
+    <g class="icon" transform="translate(24 19)">
+      <path d="M3 23L22 4Q25 1 28 4L30 6Q32 9 29 12L10 30 1 31ZM19 7L26 15M17 30H31"/>
+    </g>
+    <text class="step" x="308" y="43">08</text>
+    <text x="24" y="85">Sinh câu trả lời</text>
+    <text x="24" y="122" class="body">DeepSeek · Tối đa 10 đoạn</text>
+  </g>
+  <path class="flow" d="M432 640H382"/>
+  <g class="focus" transform="translate(46 564)">
+    <rect class="card" width="332" height="152" rx="15"/>
+    <g class="icon" transform="translate(24 19)">
+      <path d="M16 1L29 6V14Q29 25 16 32Q3 25 3 14V6ZM10 16L14 20 23 11"/>
+    </g>
+    <text class="step" x="308" y="43">09</text>
+    <text x="24" y="85">Kiểm tra trích dẫn</text>
+    <text x="24" y="122" class="body">Nếu sai, sinh lại một lần</text>
+  </g>
+  <path class="flow" d="M212 718V756"/>
+  <rect x="46" y="760" width="1108" height="64" rx="14" fill="#222" stroke="#555"/>
+  <text x="70" y="800" class="meta">10</text>
+  <text x="124" y="801">Trả lời kèm căn cứ</text>
+  <path d="M402 776V808" stroke="#626262"/>
+  <text x="434" y="800" class="body">Cảnh báo nếu còn lệch số liệu · Từ chối nếu lỗi nghiêm trọng</text>
 </svg>

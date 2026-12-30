@@ -2,7 +2,7 @@
 
 Trợ lý AI tra cứu pháp luật Việt Nam về **trật tự, an toàn giao thông đường bộ** và **hoạt động đường bộ**, dựa trên kho văn bản cấu trúc theo cây quy phạm (`corpus_v2`), bước cấu trúc pháp lý (VBHN/sửa đổi/bãi bỏ/hiệu lực tương lai), và kiểm trích dẫn tất định phân tầng.
 
-![Pipeline](RAG-PIPELINE.png)
+[![Pipeline RAG: cắt đoạn theo cây điều khoản, truy hồi lai BM25 và pgvector, đối chiếu hiệu lực và kiểm tra trích dẫn trước khi trả lời](RAG-PIPELINE.png)](RAG-PIPELINE.png)
 
 ## Kiến trúc & Công nghệ
 
