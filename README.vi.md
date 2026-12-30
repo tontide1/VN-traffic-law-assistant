@@ -4,6 +4,10 @@
 
 Đồ án tốt nghiệp về trợ lý tra cứu luật giao thông đường bộ Việt Nam. Người dùng có thể đối chiếu câu trả lời với văn bản gốc. Quản trị viên có thể theo dõi thay đổi pháp luật và điều tra phản hồi.
 
+**[Xem video giới thiệu trên YouTube](https://youtu.be/FrAa14QQRGY)**
+
+[![Xem video giới thiệu trên YouTube](https://i.ytimg.com/vi/FrAa14QQRGY/mqdefault.jpg)](https://youtu.be/FrAa14QQRGY)
+
 ## Tính năng chính
 
 | Tính năng | Chức năng |

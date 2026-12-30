@@ -4,6 +4,10 @@
 
 A graduation project that answers questions about Vietnamese road traffic law with citations users can check. It also gives administrators tools to monitor legal changes and investigate feedback.
 
+**[Watch the product showcase on YouTube](https://youtu.be/FrAa14QQRGY)**
+
+[![Watch the product showcase on YouTube](https://i.ytimg.com/vi/FrAa14QQRGY/mqdefault.jpg)](https://youtu.be/FrAa14QQRGY)
+
 ## Key features
 
 | Feature | What it does |
