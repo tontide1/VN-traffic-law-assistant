@@ -4,6 +4,13 @@
 
 A graduation project that answers questions about Vietnamese road traffic law with citations users can check. It also gives administrators tools to monitor legal changes and investigate feedback.
 
+<details>
+<summary><strong>First Prize — Graduation Thesis Poster</strong> · Department of Data Science, IUH</summary>
+
+<img src="docs/awards/top1-thesis-IUH-DS-K18.jpg" alt="First Prize — Graduation Thesis Poster — Department of Data Science, IUH" width="560" />
+
+</details>
+
 **[Watch the product showcase on YouTube](https://youtu.be/FrAa14QQRGY)**
 
 [![Watch the product showcase on YouTube](https://i.ytimg.com/vi/FrAa14QQRGY/mqdefault.jpg)](https://youtu.be/FrAa14QQRGY)

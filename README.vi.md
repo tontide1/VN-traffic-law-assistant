@@ -4,6 +4,13 @@
 
 Đồ án tốt nghiệp về trợ lý tra cứu luật giao thông đường bộ Việt Nam. Người dùng có thể đối chiếu câu trả lời với văn bản gốc. Quản trị viên có thể theo dõi thay đổi pháp luật và điều tra phản hồi.
 
+<details>
+<summary><strong>Giải Nhất Poster Luận văn tốt nghiệp</strong> · Bộ môn Khoa học Dữ liệu, IUH</summary>
+
+<img src="docs/awards/top1-thesis-IUH-DS-K18.jpg" alt="Giải Nhất Poster Luận văn tốt nghiệp — Bộ môn Khoa học Dữ liệu, IUH" width="560" />
+
+</details>
+
 **[Xem video giới thiệu trên YouTube](https://youtu.be/FrAa14QQRGY)**
 
 [![Xem video giới thiệu trên YouTube](https://i.ytimg.com/vi/FrAa14QQRGY/mqdefault.jpg)](https://youtu.be/FrAa14QQRGY)
